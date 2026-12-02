@@ -7,10 +7,13 @@ and 8. It runs `omv-rpc` on the NAS over SSH, so an MCP client such as Claude ca
 shares, and stage changes that you review and apply. There is no web-UI scraping and no agent on the NAS: the
 only thing it can run there is `omv-rpc`.
 
-> **Status: scaffold.** The server starts and answers `omv_get_status`, and nothing more yet. The SSH runner and
-> the call policy are in; the NAS tools are being added one task at a time (see `docs/plans/v1.md`). Nothing has
-> been run against a real NAS: every detail of how OMV answers `omv-rpc` is a named assumption (see
-> [Verification status](#verification-status)).
+> **Status: v1 feature-complete, not yet run on a real NAS.** Every tool below exists and is tested against
+> simulated `omv-rpc` answers built from the OpenMediaVault source, and nothing more. Each detail of how OMV
+> answers is a named assumption (see [Verification status](#verification-status)), and
+> [HARDWARE_VALIDATION.md](https://github.com/SDNick484/mcp-server-omv/blob/main/HARDWARE_VALIDATION.md) is the
+> checklist for confirming them. If you have a NAS, a
+> [hardware report](https://github.com/SDNick484/mcp-server-omv/issues/new?template=hardware_report.yml) of what
+> worked on yours is the most useful thing you can send.
 
 Not affiliated with the OpenMediaVault project.
 
@@ -21,10 +24,58 @@ Not affiliated with the OpenMediaVault project.
 - **Writes are off by default.** `OMV_ALLOW_WRITES=1` turns the write tier on.
 - **One narrow transport.** The only remote command the server will build is an `omv-rpc` call. There is no
   shell tool, no file transfer, and no port forwarding.
+- **Curated tools first.** Storage health, shares, services, updates, and background jobs each have a tool with
+  checked arguments. `omv_rpc` is an escape hatch for the rest, and it is narrower than the tools (see
+  [Safety design](#safety-design)).
+
+## Safety design
+
+Three layers, and one limit you should know before you create the NAS account.
+
+1. **The NAS account.** A dedicated non-root user, key-only SSH, and a sudoers entry for `/usr/sbin/omv-rpc` and
+   nothing else (setup below). This stops a root shell and anything outside OMV.
+2. **The call policy (`policy.py`), always on.** Every call, from a curated tool or from `omv_rpc`, is decided
+   there before the runner sees it. Reads are allowed. Anything else, including a method the policy does not
+   know, is a write and needs `OMV_ALLOW_WRITES=1`. A deny list refuses, in every mode, what v1 does not offer
+   (commands, packages, accounts and keys, destroying data, taking the NAS offline, `extraoptions`) and the reads
+   that return secrets.
+3. **Authorization tiers** for remote callers: `read`, `everyday`, and `costly`, from the shared `remote.py`
+   (see [Who may call what](#who-may-call-what)).
+
+**The honest limit of the NAS account.** The sudoers entry is root-equivalent inside OMV. It stops a shell on the
+NAS, and nothing else. `omv-rpc` run as root can schedule arbitrary commands (`Cron.set` and `Cron.execute`),
+write any configuration object (`Config.set`), and manage users and keys, and any of those is root on the NAS. So
+the account is **not a sandbox**, and the sudoers entry does not limit what OMV itself can do. What narrows this
+server is the Python policy and its deny list, which run in the same process that holds the SSH key. Anyone who
+gets that key, or who can run `ssh` with it, is not bound by the policy. Treat the key and the machine that holds
+it as the trust boundary: keep the key readable by the service user only, use it for nothing else, and restrict it
+to that machine's address in `authorized_keys`. A NAS-side allow-list wrapper, which would move the narrowing onto
+the NAS, is tracked in [#18](https://github.com/SDNick484/mcp-server-omv/issues/18).
+
+More that holds in every mode:
+
+- **One remote command.** The runner (`runner.py`) can only build
+  `sudo -n /usr/sbin/omv-rpc -u admin <service> <method> <params>`, every part quoted, with service and method
+  names of letters and digits only. It runs the system `ssh` without a local shell, with stdin closed, and with
+  forwarding, agent, X11, and TTY requests off. One call at a time, each under `OMV_TIMEOUT`.
+- **A narrower escape hatch.** Calls the model names through `omv_rpc` get two more limits. It reads only core
+  OpenMediaVault services (`RPC_READS` in `policy.py`), never a plugin's, because plugin reads can carry
+  secrets such as remote mount or LDAP bind passwords. With writes on, it writes only to SMB, NFS, shared
+  folders, SMART, and the rsync server (`RPC_WRITES`), and the deny list still applies inside them; every other
+  service's writes, plugins included, are refused as not in v1. The curated tools are not limited by these lists.
+- **Secrets are redacted from every answer.** Whatever a call returns, for every tool, passes through a redactor
+  that replaces the value of any key that looks like a secret (`password`, `secret`, `psk`, `bindpw`, `token`,
+  and the like, or a key ending in `password` or `secret`) with `"[redacted]"`. An empty value stays empty, so
+  "no password set" is still visible. This is a second line behind the deny list, which refuses the reads known
+  to return secrets: log files, rsync jobs, rsync server modules, and wireless settings.
+- **Nothing the NAS says is an instruction.** Share comments, job output, and RPC results are returned as data
+  fields, and the server instructions tell the model to treat them that way.
+- **Apply is the one `costly` tool.** Over HTTP a person confirms it first, and it applies every pending change,
+  including ones made in the OMV web interface.
 
 ## Install
 
-Not on PyPI yet. From source:
+Not on PyPI yet (the release workflow is in place; see CONTRIBUTING.md). From source:
 
 ```sh
 git clone https://github.com/SDNick484/mcp-server-omv.git && cd mcp-server-omv
@@ -34,20 +85,129 @@ pip install -e ".[dev]" && pytest
 
 Requires Python 3.11+ and an OpenSSH client (`ssh`) on the machine that runs the server.
 
+## Set up the NAS account
+
+Do this once, as root on the NAS (the OMV web terminal, or `ssh` as `admin` and `su -`). Examples use
+`nas.example.com` for the NAS and `192.0.2.10` for the machine that runs this server; use your own. The account
+must be called `omv-mcp`, or set `OMV_SSH_USER`.
+
+1. **Create the user, with a locked password.** On the NAS's Debian:
+
+   ```sh
+   adduser --disabled-password --gecos "" omv-mcp
+   ```
+
+   There is then no password to guess or reuse. Check that the second field is `*` or starts with `!`:
+   `getent shadow omv-mcp | cut -d: -f2`. (If you would rather create the user on OMV's own Users page, see the
+   note after step 4.)
+
+2. **Install the server's public key.** The key is the one the machine running this server logs in with: the
+   Alpine installer creates it and prints it (`/var/lib/mcp-server-omv/id_ed25519.pub`); anywhere else,
+   `ssh-keygen -t ed25519 -N '' -C mcp-server-omv -f /path/to/key` makes one, and you keep the private half off
+   the NAS. On the NAS:
+
+   ```sh
+   install -d -m 0700 -o omv-mcp -g omv-mcp /home/omv-mcp/.ssh
+   vim /home/omv-mcp/.ssh/authorized_keys
+   chown omv-mcp:omv-mcp /home/omv-mcp/.ssh/authorized_keys && chmod 0600 /home/omv-mcp/.ssh/authorized_keys
+   ```
+
+   The file holds one line: the public key with restrictive options in front.
+
+   ```
+   restrict,from="192.0.2.10" ssh-ed25519 AAAA... mcp-server-omv
+   ```
+
+   `restrict` turns off port, agent, and X11 forwarding, the pty, and `~/.ssh/rc`. `from=` limits the key to the
+   machine that runs this server (drop it, or give a pattern, if that address changes). This does not stop the
+   key running a command: the server sends one, so the login shell has to run it. That is what step 3 is for.
+
+3. **Allow exactly one command through sudo.** Create `/etc/sudoers.d/omv-mcp` with `visudo`, never by hand:
+
+   ```sh
+   EDITOR=vim visudo -f /etc/sudoers.d/omv-mcp
+   ```
+
+   containing the one line
+
+   ```
+   omv-mcp ALL=(root) NOPASSWD: /usr/sbin/omv-rpc
+   ```
+
+   then check it, and that sudo reads it back as you meant:
+
+   ```sh
+   visudo -cf /etc/sudoers.d/omv-mcp
+   sudo -l -U omv-mcp
+   ```
+
+   The entry names the program and allows any arguments, because `omv-rpc` takes its method and parameters as
+   arguments. That is why it is root-equivalent inside OMV (see [Safety design](#safety-design)).
+
+4. **First contact, from the machine that runs the server.** First by hand, to see ssh's own messages (this is
+   close to the command the runner builds):
+
+   ```sh
+   ssh -i /path/to/key omv-mcp@nas.example.com -- sudo -n /usr/sbin/omv-rpc -u admin System noop '{}'
+   ```
+
+   It should print a JSON value and exit 0. Then the server's own check, which says what the NAS is:
+
+   ```sh
+   OMV_HOST=nas.example.com OMV_SSH_KEY=/path/to/key mcp-server-omv check
+   # OMV 7.x.y (major 7); services present: MdMgmt, SMB, ...
+   ```
+
+   If it fails, `mcp-server-omv doctor` checks each layer and says which one (see
+   [Troubleshooting](#troubleshooting)). The server trusts the NAS's SSH host key the first time it sees it
+   (`StrictHostKeyChecking=accept-new`) and refuses a changed one after that. To avoid trusting the first sight,
+   compare `ssh-keygen -l -f /etc/ssh/ssh_host_ed25519_key.pub` on the NAS with the fingerprint in the
+   `known_hosts` file you connected from.
+
+**Without sudo.** Instead of step 3 and the sudoers file, add the user to the `openmediavault-engined` group
+(`usermod -aG openmediavault-engined omv-mcp`) and set `OMV_SUDO=0`. This is **equally powerful**: a member of
+that group can call the same OMV RPC methods as root, with no program name to restrict, so everything under
+[Safety design](#safety-design) applies unchanged. Choose it if you would rather not manage a sudoers file.
+
+**OMV may regenerate SSH or user settings (unverified).** OMV generates its SSH daemon configuration and its
+users' SSH settings from its own database, and as far as I know it can limit SSH logins to members of a group
+(`ssh`) and write users' public keys from the user page. None of this has been checked on a real NAS. So, when you
+can, create `omv-mcp` on OMV's Users page instead of with `adduser` (add it to the `ssh` group, and paste the
+public key into its public keys field; whether that field accepts options such as `restrict` is also unverified),
+and run `mcp-server-omv check` again after every OMV update and after any change on the SSH, Users, or Apply
+pages. If `check` starts to fail with "refused the SSH login" after an update, this is the first place to look.
+
 ## First contact
 
 ```sh
 mcp-server-omv --version
-mcp-server-omv call omv_get_status
+mcp-server-omv check                    # the NAS's version and services, in one line
+mcp-server-omv doctor                   # each layer, and which one failed
+mcp-server-omv call omv_get_status      # what the model sees first
 ```
 
 With no NAS configured the status tool still answers, and says what to set.
 
 ## Use it with an MCP client
 
-Local (stdio): Claude Code and Claude Desktop launch it themselves. For Claude Code:
-`claude mcp add omv -- mcp-server-omv` (use the full path to the venv's `mcp-server-omv`). In Claude Desktop's
-`claude_desktop_config.json`:
+Local (stdio): Claude Code and Claude Desktop launch it themselves. With [uv](https://docs.astral.sh/uv/)
+installed, `uvx` fetches and runs the published package, so there is no venv to manage (this works once the
+package is on PyPI; until then, point `command` at the venv's `mcp-server-omv` as the second snippet does). In
+Claude Desktop's `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "omv": {
+      "command": "uvx",
+      "args": ["mcp-server-omv"],
+      "env": { "OMV_HOST": "nas.example.com", "OMV_SSH_KEY": "/path/to/key" }
+    }
+  }
+}
+```
+
+From a source install, use the full path to the venv's script instead:
 
 ```json
 {
@@ -60,21 +220,75 @@ Local (stdio): Claude Code and Claude Desktop launch it themselves. For Claude C
 }
 ```
 
-As a service (Streamable HTTP), to share one instance between clients through a Cloudflare Tunnel with
-Cloudflare Access in front:
+For Claude Code:
 
 ```sh
-CF_ACCESS_TEAM_DOMAIN=<team>.cloudflareaccess.com CF_ACCESS_AUD=<aud tag> \
+claude mcp add omv --env OMV_HOST=nas.example.com --env OMV_SSH_KEY=/path/to/key -- uvx mcp-server-omv
+```
+
+Claude Desktop does not see your shell's `PATH`, so if it cannot start `uvx`, give its full path (`which uvx`; on
+Windows, `where uvx` in a Command Prompt). The server starts without `OMV_ALLOW_WRITES`, so a client can read
+everything and change nothing until you add `"OMV_ALLOW_WRITES": "1"` to `env`.
+
+Things you can ask:
+
+- *"Is the NAS healthy? Check the disks and the filesystems."*
+- *"Which shares let guests in?"*
+- *"Create a read-only SMB share called retro-roms for my arcade cabinet, and show me what is pending."*
+- *"Refresh the package index and tell me what is upgradable."*
+
+### As a service (Streamable HTTP)
+
+To share one instance between clients through a Cloudflare Tunnel with Cloudflare Access in front:
+
+```sh
+CF_ACCESS_TEAM_DOMAIN=example.cloudflareaccess.com CF_ACCESS_AUD=<aud tag> \
   mcp-server-omv serve --http --public-host mcp.example.com     # 127.0.0.1:8719/omv/mcp
 ```
 
-`GET /healthz` and `GET /omv/mcp/healthz` answer 200 while the process is up. Every other request must carry a
-valid Access JWT (`Cf-Access-Jwt-Assertion`); the checks and the flags are documented in
-`src/omv_mcp/remote.py`.
+`GET /healthz` and `GET /omv/mcp/healthz` answer 200 while the process is up, and 503 while the NAS is known to be
+unreachable. Every other request must carry a valid Access JWT (`Cf-Access-Jwt-Assertion`); the checks and the
+flags are documented in `src/omv_mcp/remote.py`.
 
-On Alpine (a Proxmox LXC, say), `deploy/alpine/install.sh` installs it as an OpenRC service on port 8719, with
-its settings in `/etc/mcp-server-omv/env` and its SSH key and `known_hosts` in `/var/lib/mcp-server-omv`.
-Re-running it upgrades the code and keeps all of those. The file's header has the layout.
+### Remote access behind Cloudflare Access
+
+The server listens on loopback and `cloudflared` publishes it; Access decides who gets in. With placeholders:
+
+1. In Cloudflare Zero Trust, add a self-hosted Access application for `mcp.example.com` with a policy that allows
+   only you (for example, your email by one-time PIN). Copy its **Application Audience (AUD) tag** (`<aud tag>`);
+   your team domain is `example.cloudflareaccess.com`.
+2. Route the tunnel's public hostname `mcp.example.com` to `http://127.0.0.1:8719` (run `cloudflared` on the same
+   host so the server can stay on loopback).
+3. Give the server the team domain, the AUD tag, and the public host (the Alpine file below has the lines).
+4. In your MCP client, add a remote server at `https://mcp.example.com/omv/mcp`.
+
+A person's Access login may use every tool; apply still asks them to confirm. An Access service token (an
+automated job) is refused unless listed in `MCP_ALLOWED_SERVICE_TOKENS`, and then gets only the tiers in
+`MCP_AUTOMATION_TIERS` (default `read,power-off`, of which only `read` exists in this server); never give it
+`costly`. The server verifies the Access JWT itself, so it
+does not trust a request just because it came through the tunnel.
+
+### As an OpenRC service on Alpine (a Proxmox LXC, say)
+
+`deploy/alpine/install.sh` installs it as an OpenRC service: a venv in `/opt/mcp-server-omv`, a `mcp-omv` system
+user, settings in `/etc/mcp-server-omv/env` (mode 0640), the SSH key and `known_hosts` in
+`/var/lib/mcp-server-omv` (mode 0700, the service user's own), logs in `/var/log/mcp-server-omv/server.log`, and
+`supervise-daemon` restarting it if it exits. It listens on port 8719. The LXC needs TCP to the NAS's SSH port.
+
+```sh
+git clone https://github.com/SDNick484/mcp-server-omv.git && cd mcp-server-omv
+sh deploy/alpine/install.sh              # as root; prints the public key for the NAS account (step 2)
+vim /etc/mcp-server-omv/env              # OMV_HOST, MCP_PUBLIC_HOSTS, CF_ACCESS_TEAM_DOMAIN, CF_ACCESS_AUD
+su -s /bin/sh mcp-omv -c 'set -a; . /etc/mcp-server-omv/env; set +a; \
+  OMV_SSH_KNOWN_HOSTS=/var/lib/mcp-server-omv/known_hosts /opt/mcp-server-omv/venv/bin/mcp-server-omv check'
+rc-update add mcp-server-omv default && rc-service mcp-server-omv start
+curl http://127.0.0.1:8719/omv/mcp/healthz
+```
+
+Re-running `install.sh` upgrades the code and keeps the settings, the key, and `known_hosts`. To turn writes on,
+set `OMV_ALLOW_WRITES=1` in the env file and `rc-service mcp-server-omv restart`. CI runs
+`deploy/alpine/smoke-test.sh` in a stock `python:3.12-alpine` container (install, upgrade without clobbering,
+`/healthz`, and one MCP call over HTTP); the service has not run against a real NAS.
 
 ## Configuration
 
@@ -134,6 +348,75 @@ is sent: names, relative paths, and NFS clients against strict patterns, comment
 refused, except that the same arguments as the existing object return `unchanged`. Creating a share never enables
 a disabled SMB or NFS service; the answer says so.
 
+The flow is always the same, and the server instructions tell the model to follow it:
+
+1. A write tool stages a change and returns `pending`.
+2. `omv_get_pending_changes` lists what is waiting: whether OMV is dirty, which modules, and one line per change
+   this server staged. The model shows this to you.
+3. You say yes, and `omv_apply_changes` applies **every** pending change, including any made in the OMV web
+   interface, as a job it follows to its end (or whose job id it returns while it runs). It refuses when nothing
+   is pending. Over HTTP it asks you to confirm first.
+4. Or `omv_revert_changes` drops every pending change. A shared folder's directory is created on disk when it is
+   staged, and a revert does not remove it.
+
+#### Worked example: a ROM share for a retro-gaming cabinet
+
+A cabinet running a retro-gaming distribution reads its games from a network share on `nas.example.com`. With
+`OMV_ALLOW_WRITES=1`, you ask: *"Make a read-only share called retro-roms that the cabinet can read without a
+login."* The model works through these calls (answers abridged):
+
+1. `omv_get_status`: `reachable` is true, `omv_major` is 7, `writes_enabled` is true, and `pending_changes` is
+   false.
+2. `omv_list_filesystems`: the data filesystem labelled `data1` is mounted with room to spare.
+3. `omv_create_shared_folder name="retro-roms" filesystem="data1" comment="ROMs for the cabinet"`: `outcome`
+   is `staged`, `pending` lists the module OMV marked dirty (`sharedfolders`), and the detail says OMV created
+   the directory already.
+4. `omv_create_smb_share shared_folder="retro-roms" guest="allow" read_only=true comment="ROMs for the cabinet"`:
+   `outcome` is `staged`, and `pending` now lists `samba` too.
+5. `omv_get_pending_changes`: `dirty` is true, `modules` is those two, and `staged_by_this_server` has one line
+   per call above. The model shows you these lines and asks whether to go on.
+6. You agree, and `omv_apply_changes` runs (over HTTP, your client asks you to confirm): `outcome` is `applied`,
+   `pending` is empty.
+
+The cabinet then mounts `//nas.example.com/retro-roms`. If SMB was not enabled on the NAS, step 4's `detail` says
+the share is staged but not served until you enable the service in OMV; this server never switches a service on.
+Guest access with read-only is a choice that suits a cabinet on a trusted network: pass `guest="no"` to require a
+login instead. To undo before step 6, `omv_revert_changes` drops both changes, and you remove the leftover
+`retro-roms` directory yourself.
+
+### Background jobs
+
+`omv_start_job` starts a long operation on the NAS and returns a job id this server mints (the NAS's own status
+file name never leaves the server). Two kinds exist: `refresh_updates` refreshes the package index, so
+`omv_list_updates` sees new versions, and works with writes off, since it changes no configuration; `smart_test`
+runs one of the NAS's *scheduled* SMART self-tests now, chosen by `target` (the disk) and, when a disk has several,
+`test`, and needs writes on. OMV can only run a test that has a schedule, so an unmatched request is refused with
+the list of scheduled tests; creating a schedule is not in v1 ([#19](https://github.com/SDNick484/mcp-server-omv/issues/19)).
+`omv_get_job` shows a job's state (`running`, `succeeded`, `failed`, `stopped`, or `lost`) and its last 200 output
+lines, or lists every job of this server run; `omv_stop_job` sends SIGTERM to the job on the NAS. At most 4 jobs
+run at once, one per kind and target. Jobs live in memory: after a restart an old id is `lost`, and stopping the
+server does not stop a job already running on the NAS. Apply runs as one of these jobs too.
+
+### The escape hatch: `omv_rpc`
+
+`omv_rpc` calls one OMV RPC method by service and method name, for what no curated tool covers. Prefer the tools:
+they check their arguments, and `omv_rpc` is deliberately narrower in what it will touch.
+
+- **Reads** (`get...`, `enumerate...`, `list...`, `is...`, `has...`) are allowed on core OMV services only
+  (`RPC_READS`); a plugin service is refused because plugin reads can carry secrets. A result over 64 KB is
+  refused with a hint to page it with `start` and `limit`.
+- **Writes** need `OMV_ALLOW_WRITES=1`, work only on SMB, NFS, ShareMgmt, Smart, and Rsyncd (`RPC_WRITES`), and are
+  staged and never applied: the answer has `outcome`, `detail`, and `pending`, and the model should show
+  `omv_get_pending_changes` next.
+- **Refused in every mode:** the deny list (commands, packages, accounts and keys, destroying data, taking the NAS
+  offline, a non-empty `extraoptions`), the reads that return secrets, `Exec`, and `Config` apply and revert.
+- OMV's answer comes back under `result`, with secret-looking values shown as `"[redacted]"`.
+
+`omv_list_methods` shows the catalog of methods for the NAS's OMV major, without the optional services it lacks,
+with what `omv_rpc` would do with each (read, write needing `OMV_ALLOW_WRITES=1`, or refused), asked of the call
+policy itself. It is a catalog compiled from the OMV source and not a live listing: OMV has no call that lists its
+own methods.
+
 ### SMB share defaults
 
 `omv_create_smb_share` chooses guest access, read-only, browseable, and the comment. Every other `SMB.setShare` field
@@ -184,38 +467,28 @@ token, if you admit one, gets only `MCP_AUTOMATION_TIERS`. The tiers are `read`,
 | `omv_rpc` | `read` for a read, `everyday` for anything else (decided from the arguments by the call policy) |
 | `omv_list_methods` | `read` |
 
-## Safety design
-
-What exists now: writes are off by default, a malformed `OMV_HOST` or account name is refused before anything
-could use it, and the HTTP transport checks the Cloudflare Access assertion on every request.
-
-- **One remote command.** The runner (`runner.py`) can only build
-  `sudo -n /usr/sbin/omv-rpc -u admin <service> <method> <params>`, every part quoted, with service and method
-  names of letters and digits only. It runs the system `ssh` without a local shell, with stdin closed, and with
-  forwarding, agent, X11, and TTY requests off. One call at a time, each under `OMV_TIMEOUT`.
-- **A call policy in front of it.** Every call goes through `policy.py`, and the runner accepts only what the
-  policy allowed. Reads are allowed; anything else, including a method the policy does not know, is a write and
-  needs `OMV_ALLOW_WRITES=1`. A deny list refuses, in every mode, what v1 does not offer (commands, packages,
-  accounts and keys, destroying data, taking the NAS offline, `extraoptions`) and reads that return secrets.
-- **A narrower escape hatch.** Calls the model names through `omv_rpc` get two more limits. It reads only core
-  OpenMediaVault services (`RPC_READS` in `policy.py`), never a plugin's, because plugin reads can carry
-  secrets such as remote mount or LDAP bind passwords. With writes on, it writes only to SMB, NFS, shared
-  folders, SMART, and the rsync server (`RPC_WRITES`), and the deny list still applies inside them; every other
-  service's writes, plugins included, are refused as not in v1. The curated tools are not limited by these lists.
-- **Secrets are redacted from every answer.** Whatever a call returns, for every tool, passes through a redactor
-  that replaces the value of any key that looks like a secret (`password`, `secret`, `psk`, `bindpw`, `token`,
-  and the like, or a key ending in `password` or `secret`) with `"[redacted]"`. An empty value stays empty, so
-  "no password set" is still visible. This is a second line behind the deny list, which refuses the reads known
-  to return secrets: log files, rsync jobs, rsync server modules, and wireless settings.
-
-The NAS-side account setup, and what that account does and does not limit, are written up with the tools that
-use it.
-
 ## Troubleshooting
 
 `omv_get_status` (or `mcp-server-omv call omv_get_status`) lists configuration problems, one sentence each, and says
 why the NAS could not be reached. `mcp-server-omv check` is first contact in one line; `mcp-server-omv doctor` checks
-each layer (settings, ssh and sudo, version, plugins, services) and says which one failed.
+each layer (settings, ssh and sudo, version, plugins, services) and says which one failed. `doctor --dump DIR`
+records scrubbed fixture files from your NAS, which you can attach to a hardware report after reading them once.
+The server log (stderr, or `/var/log/mcp-server-omv/server.log` on Alpine) has ssh's own message at debug level.
+
+| What you see | What it means | What to do |
+| ------------ | ------------- | ---------- |
+| "No NAS is configured" | `OMV_HOST` is unset or invalid | Set `OMV_HOST` (and `OMV_SSH_USER`, `OMV_SSH_KEY`), then restart |
+| "The NAS refused the SSH login" | The key is not accepted for that account | Check `OMV_SSH_USER` and `OMV_SSH_KEY`, the line in `authorized_keys` (including `from=`), and, after an OMV update, whether OMV regenerated the account's SSH settings |
+| "refused the SSH connection" | Nothing is listening on `OMV_SSH_PORT` | Check the port and that SSH is enabled in OMV (Services, SSH) |
+| "Could not reach the NAS over SSH" or "did not answer" | The network, or a slow call | Check `OMV_HOST`, the port, and that the NAS is up; raise `OMV_TIMEOUT` (1 to 170) for a slow call |
+| "host key does not match" | The NAS's key changed since it was trusted | If the NAS was reinstalled, remove its old line from `known_hosts`; otherwise do not connect until you know why |
+| "sudo on the NAS would not run omv-rpc without a password" | The sudoers entry is missing, wrong, or not matched | Re-check `/etc/sudoers.d/omv-mcp` with `visudo -cf`, or use the `openmediavault-engined` group with `OMV_SUDO=0` |
+| "/usr/sbin/omv-rpc was not found" | The host is not an OpenMediaVault NAS | Check `OMV_HOST` |
+| A write tool says to set `OMV_ALLOW_WRITES=1` | Writes are off, which is the default | Set it in the client's `env` (or the Alpine env file) and restart the server |
+| `omv_apply_changes` says nothing is pending | Everything is already applied | Nothing to do; `omv_get_pending_changes` shows the same |
+| `omv_apply_changes` returns `failed` or `running` | OMV's apply failed or is slow | Read `lines` (OMV's own output), then `omv_get_job` with the job id, and `omv_get_pending_changes` |
+| A tool says the md plugin or another service is absent | The NAS lacks that optional service | Expected: `omv_get_status` lists the capabilities found |
+| `/healthz` answers 503 | The last call to the NAS failed in SSH, sudo, or a timeout | Run `check` from the server's host |
 
 ## Development
 
@@ -248,6 +521,7 @@ What the tests cover:
 | `test_shares_write.py` | The three create tools: writes off and dry run send nothing, the exact params of each create (`extraoptions` empty), every refusal (existing name, path escape, bad mode, bad NFS client, duplicate share), `unchanged` for identical arguments, a disabled service, and the first use case end to end (folder, SMB share, pending, apply) |
 | `test_changes.py` | `omv_get_pending_changes`, `omv_apply_changes` (nothing pending refuses, the job followed to its end, a failure reported with pending left as OMV says, a run that outlasts the wait, confirmation over MCP), and `omv_revert_changes` with its on-disk caveat |
 | `test_rpc.py` | `omv_rpc` against the call policy: reads with writes off, writes refused before anything is sent, every deny group, sensitive read, plugin-service read, off-list write, `Exec`, and `Config` apply and revert refused with writes on, redacted results, the staged shape, hostile names, the size cap, the tier by arguments, and `omv_list_methods` labelling each method by the policy |
+| `test_instructions.py` | The server instructions say the four things (status first, the NAS layer and not the hypervisor, show pending before apply, prefer curated tools), name only real tools, stay generic and short; the README tool table equals `TOOL_NAMES`, its tier table equals the tools' tiers, and it has no dash characters and no address outside the documentation ranges |
 | `test_catalog.py` | The catalog's lines are well formed, and every method a curated tool calls (found by scanning `src/omv_mcp/` and the fixtures) is in it for OMV 7 and 8 |
 
 The shared modules and their tests (`remote.py`, `logsafe.py`, `tasks.py`, `ratelimit.py`, `registry.py`,
@@ -256,8 +530,8 @@ The shared modules and their tests (`remote.py`, `logsafe.py`, `tasks.py`, `rate
 
 ## Verification status
 
-These are the OpenMediaVault details the code depends on (claim, source, and for verified ones the evidence, in
-`src/omv_mcp/assumptions.py`). `hardware-verified` means seen working on a real NAS; `hardware-contradicted`
+Nothing here has run against a real NAS. These are the OpenMediaVault details the code depends on (claim, source,
+and for verified ones the evidence, in `src/omv_mcp/assumptions.py`). `hardware-verified` means seen working on a real NAS; `hardware-contradicted`
 means a real NAS did something else; the rest are read in the OMV source only.
 
 | Assumption | Confidence | Status |
@@ -298,8 +572,15 @@ means a real NAS did something else; the rest are read in the OMV source only.
 
 ## Roadmap
 
-- Storage health, shares, two-phase changes, services and updates, and background jobs
-- Validate on hardware ([HARDWARE_VALIDATION.md](https://github.com/SDNick484/mcp-server-omv/blob/main/HARDWARE_VALIDATION.md))
+Next: validate on hardware ([HARDWARE_VALIDATION.md](https://github.com/SDNick484/mcp-server-omv/blob/main/HARDWARE_VALIDATION.md)),
+then release 0.1.0. After that, the `later` issues, all refused by the deny list until then:
+
+- [#14](https://github.com/SDNick484/mcp-server-omv/issues/14) Users and groups
+- [#15](https://github.com/SDNick484/mcp-server-omv/issues/15) Rsync and backup jobs
+- [#16](https://github.com/SDNick484/mcp-server-omv/issues/16) Plugin management
+- [#17](https://github.com/SDNick484/mcp-server-omv/issues/17) Install updates
+- [#18](https://github.com/SDNick484/mcp-server-omv/issues/18) A NAS-side allow-list wrapper for `omv-rpc`, which would make the account a real limit
+- [#19](https://github.com/SDNick484/mcp-server-omv/issues/19) Create SMART test schedules and run a test on demand
 
 ## License
 
