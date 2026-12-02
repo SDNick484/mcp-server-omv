@@ -405,7 +405,7 @@ async def test_create_nfs_share_refusals_send_no_write(nas, writes_on, args, exp
 @pytest.mark.parametrize(("tool", "args"), CREATES[1:])
 async def test_a_share_on_an_absent_service_is_refused(nas, writes_on, tool, args):
     service = "SMB" if "smb" in tool else "NFS"
-    nas.fail(service, "getSettings", 404, f"RPC service '{service}' not found.")
+    nas.fail(service, "getSettings", 0, f"RPC service '{service}' not found.")
     async with Client(server.mcp) as c:
         text = await refused(c, tool, **args)
     assert f"{service} is not available on this NAS" in text

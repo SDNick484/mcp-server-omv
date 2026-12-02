@@ -39,7 +39,7 @@ from .runner import Failure, Runner, SshRunner, transport_error
 log = logging.getLogger(__name__)
 
 SUPPORTED_MAJORS = (7, 8)
-NOT_FOUND = 404  # ASSUMPTION O-404-MISSING: the code omv-rpc reports for a service or method that does not exist
+NOT_FOUND = 404  # the code older readings of the OMV source expected for "not found"; still accepted (is_not_found)
 LIST_PAGE = 100  # rows per request in ``list_all``
 LIST_MAX = 10_000  # rows ``list_all`` will collect before it gives up and says so
 
@@ -52,6 +52,11 @@ SECRET_KEYS = frozenset(
 SECRET_SUFFIXES = ("password", "secret")
 REDACTED = "[redacted]"
 
+# ASSUMPTION O-404-MISSING: OMV answers a call to a service or method that does not exist with error code 0 (like
+# every other error) and one of these two messages, so the message decides; a validation error is not "not found".
+_NO_SERVICE = re.compile(r"RPC service '(?P<service>[^']*)' not found\.?")
+_NO_METHOD = re.compile(r"The method '(?P<method>[^']*)' does not exist for the RPC service '(?P<service>[^']*)'\.?")
+
 # ASSUMPTION O-VERSION-STRING: System.getInformation's ``version`` starts with the major, as in "7.7.24-7 (Sandworm)".
 _VERSION = re.compile(r"\s*(\d+)\.\d+")
 
@@ -62,7 +67,7 @@ class OptionalService:
 
     ``plugin`` is the package that provides it, when one does: the plugin list then decides, with no call to the
     service. Otherwise (or when the plugin list could not be read) one harmless read, ``probe_method``, decides:
-    OMV's 404 means absent. Every probe is a read the call policy allows.
+    OMV's "not found" (``is_not_found``) means absent. Every probe is a read the call policy allows.
     """
 
     name: str
@@ -82,6 +87,23 @@ OPTIONAL_SERVICES: tuple[OptionalService, ...] = (
     OptionalService("Apt", None, "enumerateUpgraded"),
 )
 SERVICE_NAMES = tuple(spec.name for spec in OPTIONAL_SERVICES)
+
+
+def is_not_found(exc: OmvRpcError) -> bool:
+    """Whether OMV's error says the service, or the method on it, that this call named does not exist.
+
+    OMV 8 answers every error with code 0, so the message decides: ``RPC service 'S' not found.`` or ``The method
+    'M' does not exist for the RPC service 'S'.``, naming this call's own service (and method). A message about
+    some other service, a validation error, or any other refusal is not "not found". Code 404 is accepted too.
+    """
+    if exc.code == NOT_FOUND:
+        return True
+    text = exc.omv_message.strip()
+    if (match := _NO_SERVICE.fullmatch(text)) is not None:
+        return match["service"].casefold() == exc.service.casefold()
+    if (match := _NO_METHOD.fullmatch(text)) is not None:
+        return (match["service"].casefold(), match["method"]) == (exc.service.casefold(), exc.method)
+    return False
 
 
 def is_secret_key(key: object) -> bool:
@@ -290,11 +312,12 @@ class OmvClient:
         return frozenset(row["name"] for row in entries if row.get("installed") in (True, 1)), True
 
     async def _probe(self, spec: OptionalService) -> bool:
-        """One harmless read of the service. OMV's 404 means it is not there; any other answer means it is."""
+        """One harmless read of the service. OMV's "not found" means it is not there; any other answer, an error
+        included, means it is."""
         try:
             await self.call(spec.name, spec.probe_method, spec.probe_params)
         except OmvRpcError as exc:
-            return exc.code != NOT_FOUND  # ASSUMPTION O-404-MISSING
+            return not is_not_found(exc)  # ASSUMPTION O-404-MISSING
         return True
 
     # --- list RPCs -------------------------------------------------------------------------------

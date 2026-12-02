@@ -73,7 +73,7 @@ def test_mask_keeps_the_last_four_and_never_more():
 
 
 async def test_list_disks_without_the_smart_service_says_so(fake_runner):
-    fake_runner.fail("Smart", "getList", 404, "RPC service 'Smart' not found.")
+    fake_runner.fail("Smart", "getList", 0, "RPC service 'Smart' not found.")
     out = await call("omv_list_disks")
     assert out["smart_available"] is False and out["count"] == 4
     assert all("smart_status" not in d and "temperature_c" not in d for d in out["disks"])
@@ -172,7 +172,7 @@ async def test_disk_health_needs_a_device(fake_runner):
 
 
 async def test_disk_health_without_the_smart_service_is_refused_in_a_sentence(fake_runner):
-    fake_runner.fail("Smart", "getList", 404, "RPC service 'Smart' not found.")
+    fake_runner.fail("Smart", "getList", 0, "RPC service 'Smart' not found.")
     assert "no SMART service" in await refused("omv_get_disk_health", {"device": "/dev/sda"})
 
 
@@ -394,10 +394,16 @@ async def test_raid_arrays_with_a_degraded_one(fake_runner):
     ]
 
 
-async def test_raid_treats_a_404_from_a_plugin_that_vanished_as_unavailable(fake_runner):
-    fake_runner.fail("MdMgmt", "enumerateDevices", 404, "RPC service 'MdMgmt' not found.")
+async def test_raid_treats_not_found_from_a_plugin_that_vanished_as_unavailable(fake_runner):
+    fake_runner.fail("MdMgmt", "enumerateDevices", 0, "RPC service 'MdMgmt' not found.")
     out = await call("omv_list_raid_arrays")
     assert out["available"] is False and "openmediavault-md" in out["reason"]
+
+
+async def test_raid_a_code_0_error_that_is_not_not_found_is_not_hidden(fake_runner):
+    # OMV 8 answers every error with code 0: only "not found" means the plugin went away (O-404-MISSING).
+    fake_runner.fail("MdMgmt", "enumerateDevices", 0, "Failed to execute command 'mdadm --detail --scan'.")
+    assert "mdadm --detail" in await refused("omv_list_raid_arrays", {})
 
 
 async def test_raid_other_errors_are_not_hidden(fake_runner):

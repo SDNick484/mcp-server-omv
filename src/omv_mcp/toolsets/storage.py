@@ -22,7 +22,7 @@ from pydantic import Field
 from typing_extensions import TypedDict
 
 from ..app import get_client, mcp
-from ..client import NOT_FOUND, OmvClient
+from ..client import OmvClient, is_not_found
 from ..errors import OmvError, OmvRpcError
 from ..remote import tier
 from ..sizes import Size, size
@@ -602,7 +602,7 @@ async def omv_list_raid_arrays() -> RaidList:
         # and state); the service is absent exactly when the plugin is not installed
         rows = _rows(await client.call("MdMgmt", "enumerateDevices"), "MdMgmt.enumerateDevices")
     except OmvRpcError as exc:
-        if exc.code == NOT_FOUND:
+        if is_not_found(exc):  # ASSUMPTION O-404-MISSING: the plugin went away since the capabilities were read
             return {"available": False, "reason": NO_MD_PLUGIN, "count": 0, "arrays": []}
         raise
     arrays = [a for row in rows if (a := _array(row)) is not None]

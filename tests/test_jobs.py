@@ -117,7 +117,7 @@ async def test_a_failed_job_is_an_rpc_error_from_get_output(fake_runner):
         "Exec",
         "getOutput",
         out("Err:1 http://deb.example.com stable InRelease\n", 46, True),
-        fake_runner.rpc_error("Exec", "getOutput", 500, message),
+        fake_runner.rpc_error("Exec", "getOutput", 0, message),  # OMV 8 sends code 0 for every error
     )
     async with Client(server.mcp) as c:
         started = await call(c, "omv_start_job", kind="refresh_updates")
@@ -127,9 +127,23 @@ async def test_a_failed_job_is_an_rpc_error_from_get_output(fake_runner):
     assert got["lines"][0] == "Err:1 http://deb.example.com stable InRelease"
     assert message in got["lines"][-1]
     # The NAS's words are only in lines; detail is this server's own sentence.
-    assert "error 500" in got["detail"] and "Ignore" not in got["detail"] and "apt-get" not in got["detail"]
+    assert "error 0" in got["detail"] and "Ignore" not in got["detail"] and "apt-get" not in got["detail"]
     assert len(fake_runner.calls_to("Exec", "getOutput")) == 2
     never_is_running(fake_runner)
+
+
+async def test_a_status_file_that_is_gone_ends_the_job_and_is_not_a_missing_service(fake_runner):
+    # On OMV 8.8.1 a read after the file was deleted failed with code 0 and this message (hardware run 1, step 8).
+    # It is about the job, so the job ends failed; nothing reads it as "the Exec service is not there".
+    gone = f"Failed to open file (filename={APT_FILE}, mode=r)."
+    fake_runner.script("Exec", "getOutput", fake_runner.rpc_error("Exec", "getOutput", 0, gone))
+    async with Client(server.mcp) as c:
+        started = await call(c, "omv_start_job", kind="refresh_updates")
+        await ended(started["job"])
+        got = await call(c, "omv_get_job", job_id=started["job"])
+    assert got["state"] == "failed"
+    assert got["lines"][-1].endswith("Failed to open file (filename=<status file>, mode=r).")
+    assert "bgstatus" not in json.dumps(got)  # the status file's name never leaves the server
 
 
 async def test_a_job_whose_nas_stops_answering_is_lost(fake_runner):

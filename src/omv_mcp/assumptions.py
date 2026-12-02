@@ -155,23 +155,27 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
     ),
     Assumption(
         "O-404-MISSING",
-        "A call to a service or method that does not exist makes omv-rpc exit 1 with an error whose `code` is 404, "
-        "and any other answer from a service (a result, or an error with another code) means the service is there. "
-        "The optional-service probes (SMB.getSettings, NFS.getSettings, Rsyncd.getSettings, Smart.getList, "
+        "A call to a service or method that does not exist makes omv-rpc exit 1 with an error whose `code` is 0, as "
+        "for every other OMV error, and whose message is `RPC service '<service>' not found.` or `The method "
+        "'<method>' does not exist for the RPC service '<service>'.`, so only the message tells \"not found\" from a "
+        "refusal. Any other answer from a service (a result, or any other error) means the service is there. The "
+        "optional-service probes (SMB.getSettings, NFS.getSettings, Rsyncd.getSettings, Smart.getList, "
         "Apt.enumerateUpgraded, MdMgmt.enumerateDevices) name methods that exist on the service when it is present.",
         "openmediavault source, the RPC dispatcher's 'RPC service not found' and 'method not found' exceptions "
-        "(7.x and master); docs/plans/v1.md section 3 notes it is unverified that the exact text reaches stderr",
+        "(7.x and master), which led to the first claim (code 404); corrected to what hardware run 1 saw",
         "medium",
-        status="hardware-contradicted",
+        status="hardware-verified",
         note=(
-            "Hardware run 1, steps 1, 2, and 5. A missing service, a missing method, and the MdMgmt probe all "
-            "exit 1 with the error JSON, but `code` is 0, never 404; so are OMV's validation errors and a "
-            "failed job's error. The messages are `RPC service 'X' not found.` and `The method 'X' does not "
-            "exist for the RPC service 'System'.` client.py treats any code but 404 as \"the service is "
-            'there", so its probe wrongly says present when the plugin list cannot be read; on this NAS the '
-            "capabilities come from the plugin list, which is why nothing visibly broke. The "
-            "MdMgmt.enumerateDevices.error.json fixture and about 15 tests simulate 404. Issue #36. Code and "
-            "fixtures are unchanged in the run's PR."
+            "Hardware run 1, steps 1, 2, and 5, on 8.2.7. Corrected: the claim said the code was 404. A missing "
+            "service, a missing method, and the MdMgmt probe on a NAS without the md plugin each exited 1 with "
+            "the error JSON, code 0, and the two messages above (`RPC service 'NoSuchService' not found.`, "
+            "`The method 'noSuchMethod' does not exist for the RPC service 'System'.`); OMV's validation errors "
+            "and a failed job's error were code 0 too, with other messages. The SMB, NFS, Rsyncd, Smart, and Apt "
+            "probes answered, so those methods exist. Issue #36 then changed the code to fit: client.py's "
+            "is_not_found decides from the message (naming the call's own service and method, ignoring case in "
+            "the service name) and still accepts 404, and the probe, the RAID tool, the MdMgmt error fixture, "
+            "and the tests use it. That code has not been re-run on a NAS (HARDWARE_VALIDATION.md step 2). "
+            "Not seen: OMV 7, and these messages on 8.8.1."
         ),
     ),
     Assumption(

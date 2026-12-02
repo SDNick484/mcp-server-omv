@@ -46,7 +46,7 @@ def client_for(fake) -> OmvClient:
 
 
 def service_absent(fake_runner, service: str) -> None:
-    fake_runner.fail(service, "getSettings", 404, f"RPC service '{service}' not found.")
+    fake_runner.fail(service, "getSettings", 0, f"RPC service '{service}' not found.")
 
 
 # --- omv_list_shared_folders ---------------------------------------------------------------------

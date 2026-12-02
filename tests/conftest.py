@@ -88,7 +88,7 @@ class FakeRunner:
         async def test_x(fake_runner):
             fake_runner.answer("System", "getInformation", {...})      # this result, every call
             fake_runner.script("Exec", "getOutput", r1, r2, error)     # one per call, in order; then answer/fail
-            fake_runner.fail("Smart", "getList", 404, "RPC service 'Smart' not found.")   # OMV error, every call
+            fake_runner.fail("Smart", "getList", 0, "RPC service 'Smart' not found.")   # OMV error, every call
             fake_runner.offline(Failure.UNREACHABLE)                   # every call fails before OMV
             ...
             assert fake_runner.calls == [("System", "getInformation", {})]

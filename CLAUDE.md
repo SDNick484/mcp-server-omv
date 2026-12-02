@@ -173,10 +173,11 @@ authored as `Nick Andrade <SDNick484@users.noreply.github.com>`.
 
 Every v1 tool exists (see `TOOL_NAMES`), with the SSH runner, the call policy, the Alpine service, and the release
 workflow. Hardware run 1 (2026-12-01 and 2026-12-02, one OMV NAS in a virtual machine, OMV 8.2.7 then 8.8.1, all 11
-steps of HARDWARE_VALIDATION.md) is recorded there and in `assumptions.py`: 8 assumptions `hardware-verified`, 5
+steps of HARDWARE_VALIDATION.md) is recorded there and in `assumptions.py`: 9 assumptions `hardware-verified`, 4
 `hardware-contradicted`, and 18 still `simulator-only` (a note on each says which part was seen). Trust a claim only as
-far as its status says. The contradicted ones are open issues, #36 to #40, and the code still relies on them until those
-land: errors are code 0 and not 404, `dirtyModules` is an object while changes are pending, `NFS.setShare` needs a
+far as its status says. Since the run, #36 is fixed (errors are code 0, so `client.is_not_found` decides "not found"
+from OMV's message), not yet re-run on a NAS. The contradicted ones are open issues, #37 to #40, and the code still
+relies on them until those land: `dirtyModules` is an object while changes are pending, `NFS.setShare` needs a
 non-empty `extraoptions`, SMB is named `samba`, and the catalog lists 8 methods the NAS lacks. The run found no md plugin,
 SMART, labelled filesystem, or second NFS export to test, and OMV 7 was not seen. The hand-built fixtures still differ from
 a real NAS in the ways `tests/fixtures/README.md` lists (#42).

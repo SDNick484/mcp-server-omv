@@ -9,11 +9,12 @@ only thing it can run there is `omv-rpc`.
 
 > **Status: v1 feature-complete, run once on a real NAS.** Every tool below exists. The first hardware run
 > (2026-12-01 and 2026-12-02: one OpenMediaVault NAS in a virtual machine, OMV 8.2.7 and then 8.8.1) checked the 31
-> OMV details the code depends on (see [Verification status](#verification-status)): 8 of the 31 held (3 of them
-> after the claim was corrected), 5 did not, and 18 are not confirmed yet, mostly because that NAS had no md
+> OMV details the code depends on (see [Verification status](#verification-status)): 9 of the 31 held (4 of them
+> after the claim was corrected), 4 did not, and 18 are not confirmed yet, mostly because that NAS had no md
 > plugin, no SMART data, one NFS export, and no external drive. What did not hold is filed as issues
 > [#36](https://github.com/SDNick484/mcp-server-omv/issues/36) to
-> [#44](https://github.com/SDNick484/mcp-server-omv/issues/44) and is not fixed yet, so today:
+> [#44](https://github.com/SDNick484/mcp-server-omv/issues/44). #36 (OMV's error code) is fixed in the code and waits
+> for a hardware re-check; the rest are not fixed yet, so today:
 > `omv_list_services` cannot show SMB's settings (OMV names it `samba`), `omv_create_nfs_share` is refused by
 > OMV 8.2.7, `omv_get_status` and the write tools do not name the pending modules, `omv_get_disk_health` reports a
 > disk without SMART data as failing, `omv_list_updates` does not show the installed version, and
@@ -559,7 +560,7 @@ issue that changes the code; the rest are read in the OMV source only, and a not
 | `O-INFO-FIELDS` | medium | hardware-contradicted |
 | `O-VERSION-STRING` | medium | hardware-verified |
 | `O-PLUGIN-LIST` | medium | simulator-only |
-| `O-404-MISSING` | medium | hardware-contradicted |
+| `O-404-MISSING` | medium | hardware-verified |
 | `O-SERVICES-STATUS` | medium | hardware-contradicted |
 | `O-APT-LIST` | low | simulator-only |
 | `O-SHARE-FIELDS` | medium | simulator-only |

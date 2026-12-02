@@ -325,8 +325,12 @@ class JobTable:
                 )
             except OmvRpcError as exc:
                 # ASSUMPTION O-EXEC-OUTPUT: a job that failed surfaces as an RPC error from getOutput.
+                # Any error ends the job here, whatever its code (OMV 8 sends 0 for all of them, O-404-MISSING), and
+                # none is read as "not found": a status file that is already gone ("Failed to open file ... mode=r")
+                # is about the job, not a missing Exec service. That message names the file, which never leaves the
+                # server, so it is replaced in the line kept.
                 job._flush()
-                job._lines.append(clean_line(str(exc)))
+                job._lines.append(clean_line(str(exc).replace(job._filename, "<status file>")))
                 if job._stopping:
                     job._end("stopped", "Stopped by omv_stop_job: the job was sent SIGTERM.")
                 else:

@@ -228,7 +228,11 @@ def rpc_error(stderr: str, service: str, method: str) -> OmvError:
             code = int(error["code"])
             message = _first_line(error["message"]) or "no message"
             return OmvRpcError(
-                f"OMV refused {service}.{method} (error {code}): {message}", code=code, service=service, method=method
+                f"OMV refused {service}.{method} (error {code}): {message}",
+                code=code,
+                service=service,
+                method=method,
+                omv_message=message,
             )
     log.debug("omv-rpc %s.%s failed with unreadable stderr: %s", service, method, stderr[:2000])
     return transport_error(Failure.RPC_UNREADABLE)

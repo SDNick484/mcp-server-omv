@@ -295,7 +295,7 @@ async def test_nothing_runs_without_a_nas_configured(stub, spawned):
 # --- every failure has its own message --------------------------------------------------------------
 TRACE = "#0 /usr/share/php/openmediavault/rpc/rpc.inc(186): SECRET-TRACE-LINE"
 RPC_ERROR = json.dumps(
-    {"response": None, "error": {"code": 404, "message": "RPC service 'Foo' not found.", "trace": TRACE}}
+    {"response": None, "error": {"code": 0, "message": "RPC service 'Foo' not found.", "trace": TRACE}}
 )
 
 FAILURES = [
@@ -357,8 +357,8 @@ async def test_an_rpc_error_carries_code_and_message_and_never_the_trace(stub, c
     with pytest.raises(OmvRpcError) as caught:
         await SshRunner(settings(), ssh=SSH).run(permit("Foo", "getThing"))
     error = caught.value
-    assert error.code == 404 and (error.service, error.method) == ("Foo", "getThing")
-    assert str(error) == "OMV refused Foo.getThing (error 404): RPC service 'Foo' not found."
+    assert error.code == 0 and (error.service, error.method) == ("Foo", "getThing")
+    assert str(error) == "OMV refused Foo.getThing (error 0): RPC service 'Foo' not found."
     assert "SECRET-TRACE-LINE" not in str(error)
     above_debug = [r.getMessage() for r in caplog.records if r.levelno > logging.DEBUG]
     assert not any("SECRET-TRACE-LINE" in m for m in above_debug)
@@ -368,7 +368,7 @@ async def test_an_rpc_error_carries_code_and_message_and_never_the_trace(stub, c
 @pytest.mark.anyio
 async def test_an_rpc_error_after_php_notices_is_still_read(stub):
     stub.plan(stdout="", stderr="PHP Notice: x in y on line 3\n" + RPC_ERROR + "\n", exit=1)
-    with pytest.raises(OmvRpcError, match="error 404"):
+    with pytest.raises(OmvRpcError, match="error 0"):
         await SshRunner(settings(), ssh=SSH).run(permit("Foo", "getThing"))
 
 
@@ -464,10 +464,10 @@ async def test_the_fake_takes_answers_scripts_and_errors(fake_runner):
     assert await client.call("Foo", "getThing") == {"n": 3}
     assert await client.call("Foo", "getThing") == {"n": "after"}
 
-    fake_runner.fail("Smart", "getList", 404, "RPC service 'Smart' not found.")
+    fake_runner.fail("Smart", "getList", 0, "RPC service 'Smart' not found.")
     with pytest.raises(OmvRpcError) as caught:
         await client.call("Smart", "getList", {"start": 0, "limit": None})
-    assert caught.value.code == 404
+    assert caught.value.code == 0
     assert fake_runner.calls_to("Smart", "getList") == [{"start": 0, "limit": None}]
 
 
@@ -497,13 +497,13 @@ async def test_the_fake_raises_error_fixtures_through_the_real_parser(tmp_path, 
     import tests.conftest as conftest
 
     (tmp_path / "omv7").mkdir()
-    error = {"_source": "test", "response": None, "error": {"code": 404, "message": "gone", "trace": TRACE}}
+    error = {"_source": "test", "response": None, "error": {"code": 0, "message": "gone", "trace": TRACE}}
     (tmp_path / "omv7" / "Foo.getGone.error.json").write_text(json.dumps(error))
     (tmp_path / "omv7" / "Foo.getGone.json").write_text(json.dumps({"_source": "test", "x": 1}))
     monkeypatch.setattr(conftest, "FIXTURES", tmp_path)
     with pytest.raises(OmvRpcError) as caught:
         await OmvClient(settings(), FakeRunner()).call("Foo", "getGone")
-    assert caught.value.code == 404 and "SECRET-TRACE-LINE" not in str(caught.value)
+    assert caught.value.code == 0 and "SECRET-TRACE-LINE" not in str(caught.value)
 
 
 def test_a_fixture_without_its_source_does_not_load(tmp_path):

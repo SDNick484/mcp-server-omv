@@ -96,9 +96,10 @@ async def test_secret_looking_values_in_a_result_come_back_redacted(fake_runner)
 
 
 async def test_an_omv_error_is_reported(fake_runner):
-    fake_runner.fail("System", "getNothing", 404, "RPC method 'getNothing' not found.", trace="#0 secret")
+    message = "The method 'getNothing' does not exist for the RPC service 'System'."
+    fake_runner.fail("System", "getNothing", 0, message, trace="#0 secret")
     error, text = await rpc_call("System", "getNothing")
-    assert error and "not found" in text and "#0 secret" not in text
+    assert error and message in text and "#0 secret" not in text
 
 
 # --- the size cap -------------------------------------------------------------------------------

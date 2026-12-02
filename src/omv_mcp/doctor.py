@@ -240,7 +240,10 @@ class Report:
 
 
 def _service_detail(name: str, present: bool, source: str) -> str:
-    how = "the plugin list says so" if source == "plugin" else "a probe call " + ("answered" if present else "got 404")
+    if source == "plugin":
+        how = "the plugin list says so"
+    else:
+        how = "a probe call " + ("answered" if present else "was told it does not exist")
     return f"{name} {'present' if present else 'absent'} ({how})"
 
 
@@ -333,13 +336,12 @@ async def run_doctor(client: OmvClient, *, dump_dir: Path | None = None) -> Repo
 
 
 # --- the dump --------------------------------------------------------------------------------------
-_RPC_MESSAGE = re.compile(r"\(error \d+\): (.*)\Z", re.S)
 
 
 async def dump(client: OmvClient, directory: Path, version: str, warnings: list[str]) -> list[str]:
     """Call everything in ``DUMP_CALLS`` and write each answer, scrubbed, as a fixture file under
-    ``directory/omv<major>/``. An OMV error is recorded too, as ``<Service>.<method>.error.json``: a 404 for a
-    plugin that is not installed is exactly what a test needs. Returns the paths written."""
+    ``directory/omv<major>/``. An OMV error is recorded too, as ``<Service>.<method>.error.json``: the "not found"
+    answer for a plugin that is not installed is exactly what a test needs. Returns the paths written."""
     from .client import parse_major
 
     major = parse_major(version)
@@ -349,8 +351,7 @@ async def dump(client: OmvClient, directory: Path, version: str, warnings: list[
         try:
             result = await client.call(service, method, params)
         except OmvRpcError as exc:
-            message = _RPC_MESSAGE.search(str(exc))
-            error = {"code": exc.code, "message": message.group(1) if message else str(exc), "trace": ""}
+            error = {"code": exc.code, "message": exc.omv_message or str(exc), "trace": ""}
             recorded.append((service, method, True, {"response": None, "error": error}))
         except OmvTransportError:
             raise

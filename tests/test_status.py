@@ -13,9 +13,9 @@ import pytest
 from mcp import Client
 
 from omv_mcp import policy, server
-from omv_mcp.client import OPTIONAL_SERVICES, SERVICE_NAMES, OmvClient, parse_major
+from omv_mcp.client import OPTIONAL_SERVICES, SERVICE_NAMES, OmvClient, is_not_found, parse_major
 from omv_mcp.config import load_settings
-from omv_mcp.errors import OmvError
+from omv_mcp.errors import OmvError, OmvRpcError
 from omv_mcp.runner import Failure, transport_error
 from omv_mcp.sizes import human_bytes, size, to_bytes
 from tests.conftest import FIXTURES, FakeRunner, load_fixture
@@ -110,21 +110,65 @@ async def test_a_plugin_that_is_absent_is_not_probed(fake_runner):
     ]
 
 
-async def test_a_probe_404_means_the_service_is_absent(fake_runner):
-    fake_runner.fail("NFS", "getSettings", 404, "RPC service 'NFS' not found.")
+async def test_a_probe_told_not_found_means_the_service_is_absent(fake_runner):
+    # What OMV 8.2.7 sent for a missing service (hardware run 1): code 0, not 404 (O-404-MISSING).
+    fake_runner.fail("NFS", "getSettings", 0, "RPC service 'NFS' not found.")
     services = (await get_status())["capabilities"]["services"]
     assert services["NFS"] is False
     assert all(services[name] for name in SERVICE_NAMES if name != "NFS")
 
 
-async def test_a_probe_error_that_is_not_404_means_the_service_answered(fake_runner):
+async def test_a_probe_error_that_is_not_not_found_means_the_service_answered(fake_runner):
     fake_runner.fail("Rsyncd", "getSettings", 5000, "Something inside the service failed.")
     assert (await get_status())["capabilities"]["services"]["Rsyncd"] is True
 
 
+NOT_FOUND_CASES = [
+    # (code, OMV's message, absent?) for a probe of Smart.getList. OMV 8 sends code 0 for every error.
+    (0, "RPC service 'Smart' not found.", True),
+    (0, "RPC service 'smart' not found.", True),  # service names are matched ignoring case
+    (0, "The method 'getList' does not exist for the RPC service 'Smart'.", True),
+    (404, "RPC service 'Smart' not found.", True),  # the code the OMV source reading expected, still accepted
+    (404, "anything at all", True),
+    # Not "not found": a validation error, a failure inside the service, or a missing service it called itself.
+    (0, "start: The value 'x' is not an integer.", False),
+    (0, "Failed to execute command 'smartctl --scan'.", False),
+    (0, "RPC service 'Foo' not found.", False),
+    (0, "The method 'getList' does not exist for the RPC service 'Foo'.", False),
+    (0, "The method 'getOther' does not exist for the RPC service 'Smart'.", False),
+    (0, "Smart says: RPC service 'Smart' not found.", False),
+    (0, "", False),
+]
+
+
+@pytest.mark.parametrize(("code", "message", "absent"), NOT_FOUND_CASES)
+async def test_not_found_is_decided_by_the_message_and_never_by_code_0(fake_runner, code, message, absent):
+    fake_runner.fail("Plugin", "enumeratePlugins", 0, "Could not list plugins.")  # so every service is probed
+    fake_runner.fail("Smart", "getList", code, message)
+    caps = await client_for(fake_runner).capabilities()
+    assert caps.services["Smart"] is (not absent)
+    assert caps.sources["Smart"] == "probe"
+
+
+@pytest.mark.parametrize(("code", "message", "absent"), NOT_FOUND_CASES)
+def test_is_not_found_on_the_error_itself(code, message, absent):
+    error = FakeRunner.rpc_error("Smart", "getList", code, message)
+    assert isinstance(error, OmvRpcError)
+    assert is_not_found(error) is absent
+
+
+async def test_a_missing_md_plugin_with_an_unreadable_plugin_list_is_absent_on_omv8(fake_runner):
+    # The real OMV 8.2.7 answer to the MdMgmt probe (the omv8 error fixture): code 0 and "not found", so absent.
+    fake_runner.major = 8
+    fake_runner.fail("Plugin", "enumeratePlugins", 0, "Could not list plugins.")
+    caps = await client_for(fake_runner).capabilities()
+    assert caps.services["MdMgmt"] is False and caps.sources["MdMgmt"] == "probe"
+    assert fake_runner.calls_to("MdMgmt", "enumerateDevices") == [{}]
+
+
 async def test_an_unreadable_plugin_list_falls_back_to_probing(fake_runner):
     fake_runner.fail("Plugin", "enumeratePlugins", 500, "Could not list plugins.")
-    fake_runner.fail("MdMgmt", "enumerateDevices", 404, "RPC service 'MdMgmt' not found.")
+    fake_runner.fail("MdMgmt", "enumerateDevices", 0, "RPC service 'MdMgmt' not found.")
     caps = await client_for(fake_runner).capabilities()
     assert caps.plugins_known is False and caps.services["MdMgmt"] is False
     assert caps.sources["MdMgmt"] == "probe"
@@ -306,7 +350,7 @@ async def test_a_lost_connection_clears_what_was_learned(fake_runner):
 async def test_an_rpc_error_does_not_clear_it_or_mark_the_nas_unreachable(fake_runner):
     client = client_for(fake_runner)
     first = await client.capabilities()
-    fake_runner.fail("Foo", "getBar", 404, "RPC service 'Foo' not found.")
+    fake_runner.fail("Foo", "getBar", 0, "RPC service 'Foo' not found.")
     with pytest.raises(OmvError):
         await client.call("Foo", "getBar")
     assert client.reachable is True and await client.capabilities() is first
