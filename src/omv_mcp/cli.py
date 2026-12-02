@@ -140,7 +140,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="write tools report what they would send and send nothing (OMV_DRY_RUN=1)",
     )
-    remote.add_http_arguments(serve, default_port=8719, default_path="/omv/mcp")
+    remote.add_http_arguments(serve, default_port=8710, default_path="/omv/mcp")
     call = sub.add_parser("call", parents=[common], help="Call one tool as the model would and print the result")
     call.add_argument("tool", help="tool name, or 'tools' to list them")
     call.add_argument("args", nargs="*", metavar="key=value", help="tool arguments (values are JSON if they parse)")

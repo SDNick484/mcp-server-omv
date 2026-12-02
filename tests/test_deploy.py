@@ -153,7 +153,7 @@ def test_the_template_listens_where_the_server_does_by_default():
     live = dict(env_lines(commented=False))
     args = cli.build_parser().parse_args(["serve", "--http"])
     cfg = remote.http_config(args, env=live)
-    assert (cfg.bind, cfg.port, cfg.path) == ("127.0.0.1", 8719, "/omv/mcp")
+    assert (cfg.bind, cfg.port, cfg.path) == ("127.0.0.1", 8710, "/omv/mcp")
     assert cfg.access is None  # loopback needs no Access; a wider bind asks for it (the template says so)
 
 

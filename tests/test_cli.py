@@ -23,7 +23,7 @@ def test_version_flag(capsys):
 def test_http_defaults_are_this_servers_port_and_path():
     args = cli.build_parser().parse_args(["serve", "--http"])
     cfg = remote.http_config(args, env={})
-    assert (cfg.port, cfg.path) == (8719, "/omv/mcp")
+    assert (cfg.port, cfg.path) == (8710, "/omv/mcp")
 
 
 def test_the_http_flags_are_the_shared_ones():

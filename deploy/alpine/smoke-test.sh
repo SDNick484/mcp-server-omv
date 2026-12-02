@@ -78,7 +78,7 @@ STEP='service start'
 printf 'rc_sys="docker"\nrc_provide="loopback net"\n' >>/etc/rc.conf
 mkdir -p /run/openrc && touch /run/openrc/softlevel
 rc-service mcp-server-omv start
-for _ in $(seq 50); do curl -fsS http://127.0.0.1:8719/healthz && break; sleep 0.2; done
+for _ in $(seq 50); do curl -fsS http://127.0.0.1:8710/healthz && break; sleep 0.2; done
 rc-service mcp-server-omv status
 
 STEP='running commit'
@@ -87,8 +87,8 @@ STEP='running commit'
 commit=$(git -c safe.directory=/src -C /src rev-parse HEAD)
 [ "$(sed -n 1p $PREFIX/COMMIT)" = "$commit" ]
 [ "$(stat -c '%a %U' $PREFIX/COMMIT)" = "644 root" ]
-curl -fsS http://127.0.0.1:8719/omv/mcp/healthz | grep -q "\"commit\": \"$commit\""
-curl -fsS http://127.0.0.1:8719/healthz | grep -q '"repo": "SDNick484/mcp-server-omv"'
+curl -fsS http://127.0.0.1:8710/omv/mcp/healthz | grep -q "\"commit\": \"$commit\""
+curl -fsS http://127.0.0.1:8710/healthz | grep -q '"repo": "SDNick484/mcp-server-omv"'
 
 STEP='service user'
 # The process runs as the service user, not root. (busybox ps truncates user
@@ -106,7 +106,7 @@ echo "$proc_env" | grep -qx "OMV_TIMEOUT=45"
 STEP='mcp over http'
 # A real MCP session against the service: initialize, then omv_get_status. No NAS is configured, so the
 # status must say so (and the call must succeed: an unconfigured server still answers).
-URL=http://127.0.0.1:8719/omv/mcp
+URL=http://127.0.0.1:8710/omv/mcp
 H='-H Content-Type:application/json -H Accept:application/json,text/event-stream'
 # shellcheck disable=SC2086
 SID=$(curl -fsS -D - -o /dev/null $H "$URL" -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke","version":"0"}}}' \
