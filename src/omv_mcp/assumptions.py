@@ -336,6 +336,18 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "docs/plans/v1.md section 5; that no set call applies by itself is not checked",
         "medium",
     ),
+    Assumption(
+        "O-CATALOG",
+        "The method catalog in catalog.py (served by omv_list_methods) names methods that exist under those exact "
+        "names on OMV 7 and 8, with EnvVars, System.getCpuGovernors, and MdMgmt.setSyncAction on 8 only. It is "
+        "hand-compiled from the OMV source listing in docs/plans/v1.md; it is not a live listing. Lines marked "
+        "`memory` were added from memory of the same source and are the least certain. The catalog never decides "
+        "what omv_rpc may call; the call policy does.",
+        "hand-compiled from the OMV source listing in docs/plans/v1.md sections 3 and 4 (openmediavault 7.x at "
+        "7.7.24 and master at 8.8.1), plus methods of the same services from memory of that source; not a live "
+        "listing and not generated from a NAS",
+        "low",
+    ),
 )
 
 # by_id, not a dict comprehension: a repeated id fails at import instead of silently dropping an entry.

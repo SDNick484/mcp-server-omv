@@ -105,6 +105,11 @@ One bullet per file or area, so a task adds its own line and touches no other.
   tools use (`stage_check`, `read_pending`, `StageResult`). The create tools are at the end of `toolsets/shares.py`
   (`SMB_DEFAULTS` is the README's SMB defaults table). `tests/test_shares_write.py` (its `StagingNas` fake keeps the
   dirty modules) and `tests/test_changes.py`
+- `src/omv_mcp/toolsets/rpc.py`: `omv_rpc` (always `Origin.RPC`; tier from the arguments; OMV's answer under `result`,
+  a 64 KB cap on reads) and `omv_list_methods`; `src/omv_mcp/catalog.py`: the method catalog per OMV major, one
+  method per line in `_DATA` (`8` or `7` for one major only, `memory` when not from the plan's source listing). A
+  task whose tool calls a method not listed there adds its line; `tests/test_rpc.py` and `tests/test_catalog.py`
+  (which scans `src/omv_mcp/` and the fixtures for the methods tools call)
 
 ## What changes together with a tool
 
@@ -118,6 +123,7 @@ A tool is not done until all of these are in the same PR:
 6. any new assumption: the `Assumption(...)` in `assumptions.py`, a row in the README verification table, and a
    step in `HARDWARE_VALIDATION.md` (with a row in its "Which step confirms what" table)
 7. a line in this file's Layout
+8. a line in `src/omv_mcp/catalog.py` for each OMV method it calls that is not there yet (`tests/test_catalog.py`)
 
 ## One entry per line
 
