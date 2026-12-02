@@ -1,4 +1,4 @@
-"""Every OpenMediaVault behavior this server relies on that has not been checked on a real NAS.
+"""Every OpenMediaVault behavior this server relies on, and whether a real NAS has confirmed it.
 
 Why a registry instead of comments: a comment saying "unverified" is easy to miss and never goes away.
 Here each assumption has an id (``O-...``) that:
@@ -13,6 +13,19 @@ confirmed it.
 
 To record a hardware result, change ``status`` to "hardware-verified" (or "hardware-contradicted", with what
 you saw in ``note``) and commit it.
+
+Hardware run 1, which every note below cites as "Hardware run 1": 2026-12-01 and 2026-12-02, one OpenMediaVault
+NAS running as a virtual machine with QEMU virtual disks (so no SMART data) and without the md plugin. Steps 1 to
+9 of HARDWARE_VALIDATION.md ran on OMV 8.2.7-1. Its owner upgraded it to 8.8.1-1 before steps 10 and 11, and the
+method listing of step 6 and the job checks of step 8 were run again on 8.8.1-1, which each note says. The server
+under test was commit 5837bd0, two merges behind main; the later changes (the default port, one error sentence)
+touch nothing observed. Everything was driven from an Alpine app host as the service account (ssh and sudo to
+omv-rpc) with this repository's command line, the server in process, and scripts that print field shapes and
+never values; writes were on only inline for step 7. A person compared the web UI only where a note says so.
+Nothing was recorded as a fixture (HARDWARE_VALIDATION.md, "Replacing the hand-built fixtures", says why).
+
+A ``hardware-contradicted`` entry says what the NAS did and names the issue that changes the code. The run did
+not change code (the fixes are those issues), so the code still relies on those claims until they land.
 
 Each task adds its ``Assumption(...)`` entries at the end of the tuple, one entry after another, without
 touching anyone else's. Only the list is about OMV. The record (``Assumption``), its statuses, and the queries
@@ -40,10 +53,20 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "O-RPC-CLI",
         "`/usr/sbin/omv-rpc -u admin <service> <method> <json params>` makes one RPC call in the admin context. On "
         "success it exits 0 and prints only the JSON result on stdout (`null` for a method that returns nothing, "
-        "such as System.noop); on an RPC error it exits 1 and prints the error on stderr.",
+        "such as Exec.stop; System.noop answers a JSON string); on an RPC error it exits 1 and prints the error on "
+        "stderr.",
         "openmediavault source, usr/sbin/omv-rpc (7.x at 7.7.24 and master at 8.8.1), as read for docs/plans/v1.md "
         "section 2",
         "medium",
+        status="hardware-verified",
+        note=(
+            "Hardware run 1, steps 1 and 8. Corrected: the claim named System.noop as the method that prints "
+            "null. On this NAS System.noop prints a JSON string (a quote), and Exec.stop printed null, so the "
+            "null clause holds with that example. Exit 0 with only the JSON result on stdout, and exit 1 with "
+            "the error JSON on stderr, were seen by hand over ssh as the service account and through the "
+            "server's runner. The System.noop fixture now holds a string; the stub still answers null for a "
+            "method that returns nothing. Not seen: another OMV major."
+        ),
     ),
     Assumption(
         "O-RPC-ERROR",
@@ -52,6 +75,14 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "openmediavault source, omv-rpc's error handler and the RPC exception serialization (7.x and master); "
         "docs/plans/v1.md section 3 notes it is unverified that the exact text reaches stderr",
         "medium",
+        status="hardware-verified",
+        note=(
+            "Hardware run 1, steps 1, 2, 5, 7, and 8. Every error seen (an unknown service, an unknown "
+            "method, a validation refusal from NFS.setShare, a failed job read through Exec.getOutput) was "
+            "one JSON object on stderr with response null and an error holding code, message, and trace, the "
+            "trace in its own field (about 600 characters). The code was an integer, but always 0 whatever "
+            "the error (see O-404-MISSING)."
+        ),
     ),
     Assumption(
         "O-SUDO",
@@ -61,6 +92,14 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "sudo(8) and sudoers(5) for -n; the account setup in docs/plans/v1.md section 4. Depends on the NAS's sudoers "
         "defaults (requiretty, secure_path), which this server cannot see",
         "medium",
+        status="hardware-verified",
+        note=(
+            "Hardware run 1, step 1. As the service account, over a non-interactive ssh session with no TTY, "
+            "`sudo -n /usr/sbin/omv-rpc` ran every call of the run, and `sudo -n /bin/true` (a command with "
+            "no sudoers entry) exited 1 with `sudo: a password is required` and did not prompt. The refused "
+            "command was /bin/true, not omv-rpc with its entry removed. Not seen: a NAS whose sudoers sets "
+            "requiretty."
+        ),
     ),
     Assumption(
         "O-INFO-FIELDS",
@@ -73,6 +112,15 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "docs/plans/v1.md section 3; the value types and the loadAverage layout are from memory of the web interface's "
         "dashboard, not checked",
         "medium",
+        status="hardware-contradicted",
+        note=(
+            "Hardware run 1, steps 2, 6, and 7. Every claimed field was present; the memory fields are digit "
+            "strings and `uptime` is a float, which the tool reads defensively. But `dirtyModules` is [] when "
+            "nothing is pending and an object mapping each module name to a description (some empty) when "
+            "something is, not a list. changes.py, status.py, and rpc.py read only a list, so with changes "
+            "pending they report the NAS as dirty and drop the module names (seen live in step 7.4: modules "
+            "empty while dirty). Issue #37. The code is unchanged in the run's PR."
+        ),
     ),
     Assumption(
         "O-VERSION-STRING",
@@ -81,6 +129,12 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "reported as unsupported, and reads still work.",
         "openmediavault source, the version the web interface shows, as read for docs/plans/v1.md section 3",
         "medium",
+        status="hardware-verified",
+        note=(
+            "Hardware run 1, steps 2, 10, and 11. Seen `8.2.7-1 (Synchrony)` and, after the owner upgraded "
+            "the NAS, `8.8.1-1 (Synchrony)`; check, doctor, omv_get_status, and a remote client all parsed "
+            "major 8. Not seen: an OMV 7 NAS, so the 7.x form in the claim is an example that was not seen."
+        ),
     ),
     Assumption(
         "O-PLUGIN-LIST",
@@ -91,6 +145,13 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "openmediavault source, rpc/plugin.inc (7.x and master) and the plugin packaging, as read for "
         "docs/plans/v1.md sections 3 and 6; the field names are not checked",
         "medium",
+        status="simulator-only",
+        note=(
+            "Partial. Hardware run 1, step 2: a bare list of rows with `name` and a boolean `installed`; the "
+            'md plugin is listed with installed false and MdMgmt is absent, so "plugin absent means service '
+            'absent" holds. Not seen: the plugin installed and providing MdMgmt, and a list in another shape. '
+            "Needs a NAS with openmediavault-md."
+        ),
     ),
     Assumption(
         "O-404-MISSING",
@@ -101,6 +162,17 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "openmediavault source, the RPC dispatcher's 'RPC service not found' and 'method not found' exceptions "
         "(7.x and master); docs/plans/v1.md section 3 notes it is unverified that the exact text reaches stderr",
         "medium",
+        status="hardware-contradicted",
+        note=(
+            "Hardware run 1, steps 1, 2, and 5. A missing service, a missing method, and the MdMgmt probe all "
+            "exit 1 with the error JSON, but `code` is 0, never 404; so are OMV's validation errors and a "
+            "failed job's error. The messages are `RPC service 'X' not found.` and `The method 'X' does not "
+            "exist for the RPC service 'System'.` client.py treats any code but 404 as \"the service is "
+            'there", so its probe wrongly says present when the plugin list cannot be read; on this NAS the '
+            "capabilities come from the plugin list, which is why nothing visibly broke. The "
+            "MdMgmt.enumerateDevices.error.json fixture and about 15 tests simulate 404. Issue #36. Code and "
+            "fixtures are unchanged in the run's PR."
+        ),
     ),
     Assumption(
         "O-SERVICES-STATUS",
@@ -113,6 +185,16 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "openmediavault source, rpc/services.inc and the services' RPC classes (7.x at 7.7.24 and master at 8.8.1), "
         "as read for docs/plans/v1.md section 3, which marks the element fields unverified",
         "medium",
+        status="hardware-contradicted",
+        note=(
+            "Hardware run 1, step 5. `Services.getStatus {start: 0, limit: null}` is accepted and answers "
+            "{total, data} with `name`, `title`, and boolean `enabled` and `running`, and the settings calls "
+            "for ssh, nfs, and rsyncd return the keys the tool shows. But SMB is named `samba`, not `smb`, "
+            "and the names are not all lower case (a plugin's service was capitalised). services.py keys "
+            "SMB's settings on `smb` and matches names with casefold, so SMB's settings cannot be reached by "
+            "the name the NAS uses, and omv_list_services name=smb is refused with a sentence listing the "
+            "real names. Issue #39. Code unchanged in the run's PR."
+        ),
     ),
     Assumption(
         "O-APT-LIST",
@@ -123,7 +205,15 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "openmediavault source, rpc/apt.inc (7.x at 7.7.24 and master at 8.8.1), as read for docs/plans/v1.md "
         "section 3, which marks the element fields unverified",
         "low",
-        note=("The checklist step needs one upgradable package to see the entry fields; with none, it is unconfirmed."),
+        status="simulator-only",
+        note=(
+            "Partial. Hardware run 1, steps 5 and 8. On 8.2.7 a bare list of 155 rows, each with `name` and "
+            "`version` (the upgrade target) and no `installedversion`: the installed version arrives as "
+            "`oldversion`, so omv_list_updates never shows installed_version (issue #43). The raw list, "
+            "omv_list_updates, and omv_get_status agreed on the count. After the step 8 refresh on 8.8.1 the "
+            'list stayed at 8 rows, so "as of the last package index refresh" was not seen to change '
+            "anything. Needs a refresh that changes the list."
+        ),
     ),
     Assumption(
         "O-SHARE-FIELDS",
@@ -136,6 +226,16 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "section 3; the added list fields and the description's wording are read from the web interface's columns, "
         "not checked against a running NAS",
         "medium",
+        status="simulator-only",
+        note=(
+            "Partial. Hardware run 1, step 4. `ShareMgmt.getList` ({total, data}, 5 folders) has every "
+            "claimed field with the right types, `device` is the short device name, and each getCandidates "
+            "`uuid` equals the `mntentref` of its folders. But getCandidates describes an unlabelled "
+            "filesystem starting with its device file (`/dev/sdb1 [EXT4, ...]`), not a label, and every "
+            "filesystem here is unlabelled, so the labelled form was not seen; the tool shows the device file "
+            "as the label. The list rows also have no `mode`, which omv_create_shared_folder compares (issue "
+            "#44). Fixtures to re-record: issue #42."
+        ),
     ),
     Assumption(
         "O-SMB-LIST",
@@ -146,6 +246,15 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "openmediavault source, rpc/smb.inc and the SMB share model (7.x and master); field names as in "
         "`SMB.setShare` (docs/plans/v1.md section 3), `sharedfoldername` from the list columns, not checked",
         "medium",
+        status="hardware-verified",
+        note=(
+            "Hardware run 1, steps 4, 5, and 7. `SMB.getShareList` ({total, data}, 3 shares) has every "
+            "claimed field with booleans as JSON booleans, and `guest` was `allow` on two shares and `no` on "
+            "one (`only` not seen). `SMB.getSettings` has a boolean `enable`, true, and Services.getStatus "
+            "(`samba` enabled) agreed; the tool's own listing matched. The list was not compared with the web "
+            "UI by a person. Not seen: SMB switched off (the checklist's optional toggle was skipped because "
+            "the NAS is in use)."
+        ),
     ),
     Assumption(
         "O-NFS-LIST",
@@ -156,7 +265,13 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "openmediavault source, rpc/nfs.inc and the NFS share model (7.x and master); field names as in "
         "`NFS.setShare` (docs/plans/v1.md section 3), `sharedfoldername` from the list columns, not checked",
         "medium",
-        note=("The checklist step needs the NFS plugin and one export; without them it confirms only the absent case."),
+        status="simulator-only",
+        note=(
+            "Partial. Hardware run 1, step 4. `NFS.getShareList` ({total, data}, 1 export) has every claimed "
+            "field, and `NFS.getSettings` has a boolean `enable`, true, which Services.getStatus (`nfs` "
+            "enabled) agreed with. Not seen: several exports on one folder (the claim's last sentence) and "
+            "NFS switched off. Needs a second export on a folder, which changes the owner's NAS."
+        ),
     ),
     Assumption(
         "O-DISK-FIELDS",
@@ -167,6 +282,15 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "openmediavault source, rpc/diskmgmt.inc (7.x at 7.7.24 and master at 8.8.1), as read for docs/plans/v1.md "
         "section 3; the field names are from memory of the web interface's disk page, not checked",
         "low",
+        status="simulator-only",
+        note=(
+            "Partial. Hardware run 1, step 3. A bare list of 3 disks with every claimed field and the right "
+            "types (`size` a digit string of bytes, `isroot` true only on the system disk). But `devicefile` "
+            "is a /dev/disk/by-id/ path and `/dev/sda` is `canonicaldevicefile`, so the claim's example is "
+            "wrong and the hand-built fixtures (devicefile /dev/sda) disagree with the NAS; the code accepts "
+            "both fields. Not seen: a RAID member or an external drive. The storage fixtures to re-record: "
+            "issue #42."
+        ),
     ),
     Assumption(
         "O-SMART-FIELDS",
@@ -181,6 +305,16 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "names the methods and their `{devicefile}` parameter; the field names and the shape of getInformation "
         "are not checked",
         "low",
+        status="simulator-only",
+        note=(
+            "Partial, and it cannot be finished on virtual disks. Hardware run 1, step 3, on QEMU disks with "
+            "no SMART data. `Smart.getList` rows have `model`, not `devicemodel`, a string `temperature` "
+            '("0"), `overallstatus` BAD_STATUS on all three, and `monitor` false. `Smart.getInformation` '
+            "answers an object (`smartsupportis` says SMART is unavailable) and accepts both the by-id path "
+            "and the form getList returns; getAttributes and getSelfTestLogs answer empty lists, so their row "
+            "fields were not seen, and `GOOD` was never seen. omv_get_disk_health reports BAD_STATUS here as "
+            "a failing disk (issue #41)."
+        ),
     ),
     Assumption(
         "O-FS-FIELDS",
@@ -191,6 +325,15 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "openmediavault source, rpc/filesystemmgmt.inc (7.x at 7.7.24 and master at 8.8.1), as read for "
         "docs/plans/v1.md section 3, which lists the fields; the value types and the unmounted case are not checked",
         "medium",
+        status="simulator-only",
+        note=(
+            "Partial. Hardware run 1, step 3. 5 rows with `devicefile` (by-uuid paths), `label` (empty on "
+            "every row), `size` and `available` as digit strings of bytes, and unmounted swap with -1 strings "
+            "and mounted false. But `used` is a human string such as `49.95 GiB`, not bytes, so the tool "
+            "drops it silently; the claim is wrong for `used` and the fixtures use a number (issue #42). Not "
+            "seen: an external drive's filesystem. Not compared with the web UI's File Systems page by a "
+            "person."
+        ),
     ),
     Assumption(
         "O-MD-PLUGIN",
@@ -202,19 +345,32 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "openmediavault-md source, rpc/mdmgmt.inc (7.x and master), as read for docs/plans/v1.md section 3; the "
         "field names, and whether `devices` holds names or objects, are not checked",
         "medium",
+        status="simulator-only",
         note=(
-            "The checklist step confirms the array fields only with the md plugin and an array; without it, "
-            "only the 404 and the absent case."
+            "Partial. Hardware run 1, steps 2 and 3: the md plugin is not installed on this NAS, MdMgmt is "
+            "reported absent, and omv_list_raid_arrays answers available false with a reason, without calling "
+            "the service. The array fields cannot be checked here. The absent-service error carries code 0, "
+            "not 404 (O-404-MISSING)."
         ),
     ),
     Assumption(
         "O-BG-FILENAME",
-        "A background RPC (Apt.update, Smart.executeScheduledTest, Config.applyChangesBg) answers at once with a bare "
+        "A background RPC (Apt.update, Config.applyChangesBg) answers at once with a bare "
         "JSON string, the path of the job's status file, and that path matches `/tmp/bgstatus` followed by letters "
         "and digits. Any other answer is refused and never followed or shown.",
         "openmediavault source, the background process helper in the RPC service base class (7.x and master), as "
         "read for docs/plans/v1.md section 3; the exact suffix alphabet comes from PHP's tempnam and is not checked",
         "medium",
+        status="hardware-verified",
+        note=(
+            "Hardware run 1, steps 7 and 8. Corrected: Smart.executeScheduledTest was dropped from the "
+            "claim's examples, because the NAS has no scheduled self-test; its answer is now part of "
+            "O-SMART-EXECUTE. Apt.update (several times by hand, and through the server) and "
+            "Config.applyChangesBg (the apply in step 7.5) answered at once with a JSON string, printed by "
+            "the CLI with escaped slashes, whose value is /tmp/bgstatus followed by letters and digits; no "
+            'tool answer ever showed the path. "Any other answer is refused" is the server\'s behavior and was '
+            "not exercised."
+        ),
     ),
     Assumption(
         "O-EXEC-OUTPUT",
@@ -224,14 +380,32 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "of returning `running: false`.",
         "openmediavault source, rpc/exec.inc getOutput (7.x and master), as read for docs/plans/v1.md section 3",
         "medium",
+        status="simulator-only",
+        note=(
+            "Partial. Hardware run 1, step 8. On 8.2.7 a failed job (`apt-get update` exit 100) made "
+            "getOutput fail with an RPC error, code 0, carrying the command, the exit code, and the output. "
+            "On 8.8.1 a successful job answered `running: true` with pos 0 and no output at once, then "
+            "`running: false` with pos 976 equal to the 976 characters of output (16 lines). The answer also "
+            "has a `pendingOutput` key that the claim does not list. Not seen: a read with `pos` above 0 (the "
+            'job ended within 30 s by hand and 4 s through the server), so "from byte pos on" is unconfirmed.'
+        ),
     ),
     Assumption(
         "O-EXEC-DELETES",
-        "`Exec.getOutput` (and `Exec.isRunning`) delete the status file in the same call that first reports the job "
-        "has ended, so one reader must take everything: this server polls only `getOutput`, never `isRunning`, and "
-        "keeps the output it has read.",
+        "`Exec.getOutput` deletes the status file in the same call that first reports the job has ended, so one "
+        "reader must take everything: this server polls only `getOutput` (never `Exec.isRunning`) and keeps the "
+        "output it has read.",
         "openmediavault source, rpc/exec.inc (7.x and master), as read for docs/plans/v1.md section 3",
         "medium",
+        status="hardware-verified",
+        note=(
+            "Hardware run 1, step 8. Corrected: the claim also named Exec.isRunning, which was not called and "
+            "which this server never calls, so that clause was dropped. On 8.8.1, by hand as the service "
+            "account, the read that reported `running: false` returned all the output, and the next read of "
+            "the same path failed with an RPC error (`Failed to open file ... mode=r`, code 0); the server's "
+            "follower kept all 16 lines. For a failed job (8.2.7) a second read repeated the error, so the "
+            "file is not deleted by an error read."
+        ),
     ),
     Assumption(
         "O-EXEC-STOP",
@@ -240,9 +414,14 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "openmediavault source, rpc/exec.inc stop (7.x and master), as read for docs/plans/v1.md section 3; what a "
         "read after stop returns is our guess",
         "low",
+        status="simulator-only",
         note=(
-            "The checklist step stops a job by hand and through omv_stop_job; record what the read after the stop "
-            "returned either way, since that part is our guess."
+            "Partial. Hardware run 1, step 8. By hand, `Exec.stop` exited 0 and printed null; the getOutput "
+            "read right after it failed with an RPC error (the file was gone, which the claim allows); no "
+            "apt-get process was left 10 s later. On 8.2.7 omv_stop_job through the server ended a job "
+            "`stopped` within the second it started, saying it sent SIGTERM, with no output lines. Not "
+            "established: that SIGTERM ended a running job, because an apt-get update ends by itself within 2 "
+            "to 4 s, so each stop may have come after the job ended. Needs a longer job to stop."
         ),
     ),
     Assumption(
@@ -252,18 +431,37 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "unapplied changes.",
         "openmediavault source, rpc/apt.inc update (7.x and master), as read for docs/plans/v1.md section 3",
         "medium",
+        status="simulator-only",
+        note=(
+            "Partial. Hardware run 1, step 8. On 8.8.1 `Apt.update` with no params ran `apt-get update` as a "
+            "background job, and omv_start_job refresh_updates ran it to `succeeded` in 4 s with writes off "
+            "(16 lines kept). On 8.2.7 the same job failed with apt-get exit 100, a repository problem on the "
+            "NAS and not the server, and once apt's lock refused the call while an earlier refresh was still "
+            "running. Not seen: that it leaves no configuration pending (the NAS already had a change of its "
+            "owner pending), and the refusal while the `apt` module has unapplied changes."
+        ),
     ),
     Assumption(
         "O-SMART-EXECUTE",
         "`Smart.getScheduleList {start, limit}` returns `{total, data}` with one row per scheduled self-test, each "
         "with a `uuid`, the disk's `devicefile` (a `/dev/...` path whose last part names the disk), and `type` `S`, "
         "`L`, `C`, or `O` (short, long, conveyance, offline). `Smart.executeScheduledTest {uuid}` runs that test now "
-        "as a background job, whether or not its schedule is enabled. There is no call that runs a test without a "
+        "as a background job, whether or not its schedule is enabled, and answers at once with the job's "
+        "bare /tmp/bgstatus status-file path (O-BG-FILENAME). There is no call that runs a test without a "
         "schedule.",
         "openmediavault source, rpc/smart.inc getScheduleList and executeScheduledTest (7.x and master), as read for "
         "docs/plans/v1.md section 3; the field names and the type letters are not checked",
         "medium",
-        note=("The checklist step needs a scheduled SMART self-test on the NAS; without one it cannot confirm this."),
+        status="simulator-only",
+        note=(
+            "Not run. Hardware run 1, step 8: the NAS has no scheduled SMART self-test and its disks have no "
+            "SMART data. Smart.getScheduleList was called and answered with no rows, so its row fields were "
+            "not seen, and Smart.executeScheduledTest was not tried; omv_start_job smart_test refused with "
+            "writes off (naming OMV_ALLOW_WRITES=1) and, with writes on and no target, refused and said there "
+            "were no scheduled tests. The claim now also carries what O-BG-FILENAME dropped: "
+            "executeScheduledTest answers with a bare /tmp/bgstatus path. Needs a scheduled test on a disk "
+            "that has SMART."
+        ),
     ),
     Assumption(
         "O-SECRET-KEYS",
@@ -275,9 +473,12 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "memory of the OMV source and its plugins (issue #27), not re-read; denying those reads is safe whether or "
         "not they return secrets, but a secret under another key name would pass the redactor",
         "low",
+        status="simulator-only",
         note=(
-            "The checklist step reads the key names by hand and needs an rsync job, an rsync server module with a "
-            "user, or a wireless interface on the NAS; with none of them this stays unconfirmed."
+            "Partial. Hardware run 1, step 1: Rsync and Rsyncd had no rows, and the network configuration "
+            "list had one row with the key `wpapsk`, which the redactor lists; whether it held a secret was "
+            "not looked at. No secret-bearing row of another kind existed to check key names against. Needs "
+            "an rsync job, a module with a user, or a wireless interface."
         ),
     ),
     Assumption(
@@ -290,6 +491,14 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "openmediavault source, rpc/sharemgmt.inc set and the shared folder form (7.x at 7.7.24 and master at "
         "8.8.1), as read for docs/plans/v1.md section 3; the list of modes is from the web interface's form",
         "medium",
+        status="simulator-only",
+        note=(
+            "Partial. Hardware run 1, steps 7.4 and 7.5. `ShareMgmt.set` with the new-object uuid, a "
+            "getCandidates uuid as `mntentref`, a relative path, and mode 775 created a shared folder, and "
+            "the directory on disk during the call, before any apply (mode 2775, root:users, seen on the NAS "
+            "by the owner). Not seen: other modes, and OMV itself refusing a taken name (the server's own "
+            "check answered first, see issue #44)."
+        ),
     ),
     Assumption(
         "O-SMB-SET-DEFAULTS",
@@ -301,6 +510,14 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "openmediavault source, rpc/smb.inc setShare and its schema (7.x and master), as read for docs/plans/v1.md "
         "section 3; the meaning of each default is from the web interface's share form, not checked",
         "medium",
+        status="simulator-only",
+        note=(
+            "Partial. Hardware run 1, step 7.5. `SMB.setShare` accepted a new share with the new-object uuid "
+            "and the README's defaults, and after the apply the share's row matched the defaults table field "
+            "for field, with guest `no` as asked. Not checked: what each default does (such as inheritacls), "
+            "whether an empty extraoptions adds nothing to smb.conf (smb.conf was not read), that the share "
+            "is closed to guests (only its row and a share listing were seen), and the web UI's share form."
+        ),
     ),
     Assumption(
         "O-NFS-SET",
@@ -312,9 +529,15 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "openmediavault source, rpc/nfs.inc setShare (7.x and master), as read for docs/plans/v1.md section 3; that "
         "a new share's mntentref is the new-object uuid is read from the web interface's form, not checked",
         "low",
+        status="hardware-contradicted",
         note=(
-            "The checklist step needs the NFS plugin; without it the NFS line of its script is refused and this stays "
-            "unconfirmed."
+            "Hardware run 1, step 7.5, on 8.2.7. `NFS.setShare` with `extraoptions` empty was refused with "
+            "`extraoptions: The value '' doesn't match the pattern "
+            "'^(([a-zA-Z_]+)(=([\\w@:\\/]+))?[,])*([a-zA-Z_]+)(=([\\w@:\\/]+))?$'` (code 0), so "
+            "omv_create_nfs_share, which always sends an empty extraoptions, cannot create an export on this "
+            "NAS. Nothing NFS was staged, so the rest of the claim (the bind mount, `options` as given, the "
+            "`client` forms) was not reached. Issue #38. Not retried on 8.8.1. Code unchanged in the run's "
+            "PR."
         ),
     ),
     Assumption(
@@ -326,6 +549,16 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "openmediavault source, rpc/system.inc getInformation and the dirty-modules file the engine keeps (7.x and "
         "master), as read for docs/plans/v1.md section 3",
         "medium",
+        status="simulator-only",
+        note=(
+            "Partial. Hardware run 1, steps 6 and 7. `configDirty` was false on a clean NAS, true after "
+            "staging (the share was not on the network until the apply), and false again after an apply and "
+            "after a revert, with `dirtyModules` [] after the apply. While dirty it is an object of short "
+            "module names, not a list: the staged folder and share showed `sharedfolders` and `samba`, with "
+            "`avahi` and `systemd` added by OMV, and a change the owner made in the web UI showed `avahi` and "
+            "`samba` at step 6. That shape is O-INFO-FIELDS's contradiction (issue #37); once the code reads "
+            "it, this claim can be verified."
+        ),
     ),
     Assumption(
         "O-APPLY",
@@ -336,6 +569,14 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "openmediavault source, rpc/config.inc applyChanges and applyChangesBg (7.x and master), as read for "
         "docs/plans/v1.md section 3; what stays dirty after a failure is not checked",
         "medium",
+        status="simulator-only",
+        note=(
+            "Partial. Hardware run 1, step 7.5. `Config.applyChangesBg {modules: [], force: false}`, through "
+            "omv_apply_changes with writes on inline, answered with a job that ended `succeeded` with OMV's "
+            "output a JSON list of the applied modules; afterwards `configDirty` was false and `dirtyModules` "
+            "[], and the share was on the network only after it. Not seen: the failure path (a module failing "
+            "and the others staying dirty), which cannot be tested without breaking a module."
+        ),
     ),
     Assumption(
         "O-REVERT",
@@ -345,6 +586,13 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "openmediavault source, rpc/config.inc revertChanges (7.x and master), as read for docs/plans/v1.md section 3; "
         "that the filename may be left out, and what happens to created directories, are not checked",
         "medium",
+        status="hardware-verified",
+        note=(
+            "Hardware run 1, step 7.4. `Config.revertChanges {}` with no filename, called by "
+            "omv_revert_changes, returned at once, dropped both staged lines, and left nothing pending (the "
+            "owner confirmed in the web UI that no folder, share, or banner remained); the scratch directory "
+            "stayed on the NAS (mode 2775, root:users, seen by the owner)."
+        ),
     ),
     Assumption(
         "O-SET-MARKS-DIRTY",
@@ -354,6 +602,13 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "openmediavault source, the RPC set methods and the module dirty marks (7.x and master), as read for "
         "docs/plans/v1.md section 5; that no set call applies by itself is not checked",
         "medium",
+        status="simulator-only",
+        note=(
+            "Partial. Hardware run 1, steps 7.4 and 7.5. ShareMgmt.set and SMB.setShare each left the "
+            "configuration dirty and changed nothing a client could see until the apply (smbclient did not "
+            "list the share while it was only staged, and did after the apply). NFS.setShare was refused, so "
+            "its third of the claim was not seen."
+        ),
     ),
     Assumption(
         "O-CATALOG",
@@ -366,6 +621,17 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "7.7.24 and master at 8.8.1), plus methods of the same services from memory of that source; not a live "
         "listing and not generated from a NAS",
         "low",
+        status="hardware-contradicted",
+        note=(
+            "Hardware run 1, step 6. Compared on 8.2.7 (323 methods registered; 22 catalog methods not among "
+            "them) and again on 8.8.1 (343 registered; 18 not): MdMgmt (10 methods; the plugin is not "
+            "installed, so expected) and 8 methods of services the NAS has: Apt.getSettings, Apt.setSettings, "
+            "EmailNotification.get, EmailNotification.set, EmailNotification.sendTestEmail, "
+            "FileSystemMgmt.mount, FileSystemMgmt.umount, and FsTab.getList. EnvVars (4 methods) was absent "
+            "on 8.2.7 and present on 8.8.1. The catalog never decides what omv_rpc may call, so the effect is "
+            "omv_list_methods listing methods this NAS lacks. Issue #40. catalog.py is unchanged in the run's "
+            "PR."
+        ),
     ),
 )
 
@@ -380,5 +646,5 @@ def unverified(assumptions: Iterable[Assumption] = ASSUMPTIONS) -> list[Assumpti
 
 
 def contradicted(assumptions: Iterable[Assumption] = ASSUMPTIONS) -> list[Assumption]:
-    """Seen wrong on hardware (``hardware-contradicted``); the code was changed to stop relying on them."""
+    """Seen wrong on hardware (``hardware-contradicted``); each note names the issue that changes the code."""
     return _contradicted(assumptions)

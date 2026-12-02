@@ -15,7 +15,7 @@ import pytest
 from mcp import Client
 
 from omv_mcp import cli, doctor, server
-from omv_mcp.assumptions import ASSUMPTIONS
+from omv_mcp.assumptions import ASSUMPTIONS, contradicted, unverified
 from omv_mcp.client import OmvClient
 from omv_mcp.config import load_settings
 from omv_mcp.runner import Failure, transport_error
@@ -106,10 +106,12 @@ async def test_doctor_fails_on_a_version_it_cannot_read(fake_runner):
 
 async def test_doctor_lists_the_unverified_assumptions_and_says_when_hardware_contradicted_one(fake_runner):
     report = await run(fake_runner)
-    assert len(report.unverified_assumptions) == len(ASSUMPTIONS)
+    still = unverified()
+    assert len(report.unverified_assumptions) == len(still)
+    assert len(report.contradicted_assumptions) == len(contradicted())
     text = doctor.render(report)
-    assert f"Not yet confirmed on hardware: {len(ASSUMPTIONS)}" in text and "All checks passed." in text
-    assert "O-404-MISSING (medium)" in doctor.render(report, verbose=True)
+    assert f"Not yet confirmed on hardware: {len(still)}" in text and "All checks passed." in text
+    assert f"{still[0].id} ({still[0].confidence})" in doctor.render(report, verbose=True)
     report.contradicted_assumptions = ["O-SUDO: a note"]
     assert "Contradicted on hardware" in doctor.render(report)
 
@@ -117,7 +119,8 @@ async def test_doctor_lists_the_unverified_assumptions_and_says_when_hardware_co
 async def test_doctor_json_carries_the_assumptions(fake_runner):
     doc = json.loads(doctor.to_json(await run(fake_runner)))
     assert doc["ok"] is True and doc["assumptions"]["total"] == len(ASSUMPTIONS)
-    assert doc["assumptions"]["unverified_count"] == len(ASSUMPTIONS)
+    assert doc["assumptions"]["unverified_count"] == len(unverified())
+    assert doc["assumptions"]["contradicted_count"] == len(contradicted())
 
 
 # --- the commands --------------------------------------------------------------------------------------
