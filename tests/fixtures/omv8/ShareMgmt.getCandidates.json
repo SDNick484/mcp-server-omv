@@ -1,0 +1,17 @@
+{
+  "_source": "Hand-built from the openmediavault source (master, 8.8.1): ShareMgmt.getCandidates, the three mounted filesystems of nas. A made-up NAS named nas. Replace with a hardware recording (HARDWARE_VALIDATION.md step 4).",
+  "_result": [
+    {
+      "uuid": "5c0e2b0a-3b5e-4a7a-9d0e-6a1f1c2d3e01",
+      "description": "data1 [/dev/sdb1, 1.8 TiB]"
+    },
+    {
+      "uuid": "5c0e2b0a-3b5e-4a7a-9d0e-6a1f1c2d3e02",
+      "description": "data2 [/dev/sdc1, 1.8 TiB]"
+    },
+    {
+      "uuid": "5c0e2b0a-3b5e-4a7a-9d0e-6a1f1c2d3e03",
+      "description": "external [/dev/nvme0n1p1, 931.5 GiB]"
+    }
+  ]
+}

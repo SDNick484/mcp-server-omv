@@ -42,3 +42,11 @@ list against the files.
 | `omv8/Services.getStatus.json` | hand-built, OMV 8.8.1 source; seven services of `nas`: ssh, smb, nfs, and ntp running, rsyncd, snmp, and ftp off |
 | `omv7/SSH.get.json` | hand-built, OMV 7.7.24 source; SSH settings of `nas`: key-only login, no root login, no forwarding |
 | `omv8/SSH.get.json` | hand-built, OMV 8.8.1 source; SSH settings of `nas`: key-only login, no root login, no forwarding |
+| `omv7/ShareMgmt.getList.json` | hand-built, OMV 7.7.24 source; the shared folders of `nas`: media, backups, roms, and scratch (not shared) |
+| `omv7/ShareMgmt.getCandidates.json` | hand-built, OMV 7.7.24 source; the three mounted filesystems of `nas` |
+| `omv7/SMB.getShareList.json` | hand-built, OMV 7.7.24 source; three SMB shares, one disabled and one open to guests |
+| `omv7/NFS.getShareList.json` | hand-built, OMV 7.7.24 source; three NFS shares, two clients on one folder |
+| `omv8/ShareMgmt.getList.json` | hand-built, OMV 8.8.1 source; the shared folders of `nas`: media, backups, roms, and scratch (not shared) |
+| `omv8/ShareMgmt.getCandidates.json` | hand-built, OMV 8.8.1 source; the three mounted filesystems of `nas` |
+| `omv8/SMB.getShareList.json` | hand-built, OMV 8.8.1 source; three SMB shares, one disabled and one open to guests |
+| `omv8/NFS.getShareList.json` | hand-built, OMV 8.8.1 source; three NFS shares, two clients on one folder |
