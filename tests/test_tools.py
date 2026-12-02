@@ -35,6 +35,8 @@ TOOL_NAMES = {
     "omv_create_nfs_share",
     "omv_apply_changes",
     "omv_revert_changes",
+    "omv_rpc",
+    "omv_list_methods",
 }
 
 # This server has no power-off tier (the shared remote.py knows it, but nothing here powers a device off).

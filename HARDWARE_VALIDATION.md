@@ -419,6 +419,61 @@ not show in the disk's log, **O-SMART-EXECUTE** is contradicted.
 
 Confirms: **O-BG-FILENAME**, **O-EXEC-OUTPUT**, **O-EXEC-DELETES**, **O-EXEC-STOP**, **O-APT-UPDATE**,
 **O-SMART-EXECUTE**.
+## 7. The escape hatch and the method catalog
+
+Needs step 2 to have passed. Run it with writes off (do not set `OMV_ALLOW_WRITES`). First the catalog as the
+server serves it:
+
+```sh
+export OMV_HOST=nas.example.com OMV_SSH_KEY=~/.ssh/omv-mcp
+mcp-server-omv call omv_list_methods
+mcp-server-omv call omv_list_methods service=MdMgmt
+```
+
+Expected: `live` is `false`, `source` says it is a catalog and not a live listing, and `omv_major` is your NAS's
+major. Without the md plugin, `MdMgmt` is in `left_out` and the second call lists no service; with it, every `MdMgmt`
+method is under `refused` (`omv_rpc` reads only core services). `Config`, `Exec`, `CertificateMgmt`, and `LogFile`
+methods are all under `refused`.
+
+Then compare the catalog with the methods your NAS really registers. OMV has no RPC that lists them, but each RPC
+service on the NAS is a file under `/usr/share/openmediavault/engined/rpc/` that names itself in `getName()` and
+registers each method with `registerMethod("...")`. Run this with your own login on the NAS (any account that can
+read that directory; the `omv-mcp` account is not needed), and the second command on the machine with this
+checkout:
+
+```sh
+ssh you@nas.example.com 'for f in /usr/share/openmediavault/engined/rpc/*.inc; do
+  s=$(grep -A2 "function getName" "$f" | grep -o "return \"[A-Za-z0-9]*\"" | grep -o "\"[A-Za-z0-9]*\"" | tr -d "\"")
+  grep -o "registerMethod(\"[A-Za-z0-9]*\"" "$f" | sed "s/registerMethod(\"/$s./; s/\"$//"
+done' | LC_ALL=C sort -u > live-methods.txt
+python -c 'from omv_mcp import catalog; print("\n".join(catalog.names(8)))' | LC_ALL=C sort > catalog-methods.txt  # 7 on OMV 7
+LC_ALL=C comm -23 catalog-methods.txt live-methods.txt
+```
+
+Expected: `live-methods.txt` has a few hundred `Service.method` lines, and `comm` prints only methods of services
+your NAS does not have (`MdMgmt.*` without the md plugin). Methods that are on the NAS and not in the catalog are
+fine: the catalog covers the services v1 touches, not all of OMV.
+
+Finally `omv_rpc`, with writes off. Each refusal must come back as an error before anything runs on the NAS:
+
+```sh
+mcp-server-omv call omv_rpc service=System method=getInformation
+mcp-server-omv call omv_rpc service=ShareMgmt method=getList 'params={"start": 0, "limit": 5}'
+mcp-server-omv call omv_rpc service=Config method=get 'params={"id": "conf.system.time"}'
+mcp-server-omv call omv_rpc service=Exec method=getOutput 'params={"filename": "/tmp/bgstatusAbc", "pos": 0}'
+mcp-server-omv call omv_rpc service=ShareMgmt method=set 'params={}'
+mcp-server-omv call omv_rpc service=System method=reboot
+```
+
+Expected: the first two return `kind: "read"` and OMV's answer under `result`. The third is refused as sensitive,
+the fourth as reserved for the job tools, the fifth because writes are off (it names `OMV_ALLOW_WRITES=1`), and the
+last as not in v1.
+
+If `comm` prints a method of a service your NAS has, **O-CATALOG** is contradicted for that line: note the method
+and the OMV version (`System.getInformation`'s `version`). Fix the line in `catalog.py`, or mark it with the one
+major it exists on.
+
+Confirms: **O-CATALOG**.
 
 ---
 
@@ -572,3 +627,4 @@ Confirms: **O-SHARE-SET**, **O-SMB-SET-DEFAULTS**, **O-NFS-SET**, **O-DIRTY-MODU
 | `O-APPLY` | 8 | medium | `Config.applyChangesBg {modules: [], force: false}` as a job, its success and failure |
 | `O-REVERT` | 8 | medium | `Config.revertChanges {}` drops pending changes and leaves directories on disk |
 | `O-SET-MARKS-DIRTY` | 8 | medium | the set calls only stage; nothing reaches a service before the apply |
+| `O-CATALOG` | 7 | low | every catalog line names a method the NAS registers |
