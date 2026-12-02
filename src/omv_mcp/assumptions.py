@@ -199,6 +199,9 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "not installed.",
         "openmediavault-md source, rpc/mdmgmt.inc (7.x and master), as read for docs/plans/v1.md section 3; the "
         "field names, and whether `devices` holds names or objects, are not checked",
+        "medium",
+    ),
+    Assumption(
         "O-BG-FILENAME",
         "A background RPC (Apt.update, Smart.executeScheduledTest, Config.applyChangesBg) answers at once with a bare "
         "JSON string, the path of the job's status file, and that path matches `/tmp/bgstatus` followed by letters "
