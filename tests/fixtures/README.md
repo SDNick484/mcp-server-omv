@@ -15,7 +15,7 @@ Fixtures are hand-built from the OpenMediaVault source until a hardware run repl
 The first hardware run recorded none (HARDWARE_VALIDATION.md, "Replacing the hand-built fixtures"). It did show
 where these files differ from a real OMV 8 NAS, and the issues below re-record or fix them, each in its own PR:
 
-- `Services.getStatus`: SMB is named `samba` (#39). `Apt.enumerateUpgraded`: the installed version is `oldversion` (#43).
+- `Apt.enumerateUpgraded`: the installed version is `oldversion` (#43).
 - `DiskMgmt`, `Smart`, and `FileSystemMgmt` rows: `devicefile` is a by-id path, there is no `devicemodel`,
   `temperature` is a string, and `used` is a human string (#42). `ShareMgmt.getList` rows have no `mode` (#44).
 - `NFS.setShare`: OMV refuses an empty `extraoptions` (#38).
@@ -45,8 +45,8 @@ list against the files.
 | `omv8/Apt.enumerateUpgraded.json` | hand-built, OMV 8.8.1 source; a capability probe, no upgradable packages |
 | `omv7/MdMgmt.enumerateDevices.json` | hand-built, OMV 7.7.24 source; the md plugin is installed, no arrays |
 | `omv8/MdMgmt.enumerateDevices.error.json` | hand-built in the shape OMV 8.2.7 answered in hardware run 1; the md plugin is absent, so error code 0, "not found" |
-| `omv7/Services.getStatus.json` | hand-built, OMV 7.7.24 source; seven services of `nas`: ssh, smb, nfs, and ntp running, rsyncd, snmp, and ftp off |
-| `omv8/Services.getStatus.json` | hand-built, OMV 8.8.1 source; seven services of `nas`: ssh, smb, nfs, and ntp running, rsyncd, snmp, and ftp off |
+| `omv7/Services.getStatus.json` | hand-built, OMV 7.7.24 source; seven services of `nas`: ssh, samba, nfs, and ntp running, rsyncd, snmp, and ftp off (SMB named `samba` as OMV 8.2.7 did; OMV 7 not seen) |
+| `omv8/Services.getStatus.json` | hand-built, OMV 8.8.1 source; seven services of `nas`: ssh, samba, nfs, and ntp running, rsyncd, snmp, and ftp off (SMB named `samba` as in hardware run 1) |
 | `omv7/SSH.get.json` | hand-built, OMV 7.7.24 source; SSH settings of `nas`: key-only login, no root login, no forwarding |
 | `omv8/SSH.get.json` | hand-built, OMV 8.8.1 source; SSH settings of `nas`: key-only login, no root login, no forwarding |
 | `omv7/ShareMgmt.getList.json` | hand-built, OMV 7.7.24 source; the shared folders of `nas`: media, backups, roms, and scratch (not shared) |

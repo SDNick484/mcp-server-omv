@@ -9,16 +9,15 @@ only thing it can run there is `omv-rpc`.
 
 > **Status: v1 feature-complete, run once on a real NAS.** Every tool below exists. The first hardware run
 > (2026-12-01 and 2026-12-02: one OpenMediaVault NAS in a virtual machine, OMV 8.2.7 and then 8.8.1) checked the 31
-> OMV details the code depends on (see [Verification status](#verification-status)): 10 of the 31 held (5 of them
-> after the claim was corrected), 3 did not, and 18 are not confirmed yet, mostly because that NAS had no md
+> OMV details the code depends on (see [Verification status](#verification-status)): 11 of the 31 held (6 of them
+> after the claim was corrected), 2 did not, and 18 are not confirmed yet, mostly because that NAS had no md
 > plugin, no SMART data, one NFS export, and no external drive. What did not hold is filed as issues
 > [#36](https://github.com/SDNick484/mcp-server-omv/issues/36) to
-> [#44](https://github.com/SDNick484/mcp-server-omv/issues/44). #36 (OMV's error code) and #37 (the pending module
-> names) are fixed in the code and wait for a hardware re-check; the rest are not fixed yet, so today:
-> `omv_list_services` cannot show SMB's settings (OMV names it `samba`), `omv_create_nfs_share` is refused by
-> OMV 8.2.7, `omv_get_disk_health` reports a
-> disk without SMART data as failing, `omv_list_updates` does not show the installed version, and
-> `omv_create_shared_folder` never answers `unchanged`. Each detail of how OMV answers is a named assumption, and
+> [#44](https://github.com/SDNick484/mcp-server-omv/issues/44). #36 (OMV's error code), #37 (the pending module
+> names), and #39 (SMB is `samba`) are fixed in the code and wait for a hardware re-check; the rest are not fixed
+> yet, so today: `omv_create_nfs_share` is refused by OMV 8.2.7, `omv_get_disk_health` reports a disk without SMART
+> data as failing, `omv_list_updates` does not show the installed version, and `omv_create_shared_folder` never
+> answers `unchanged`. Each detail of how OMV answers is a named assumption, and
 > [HARDWARE_VALIDATION.md](https://github.com/SDNick484/mcp-server-omv/blob/main/HARDWARE_VALIDATION.md) is the
 > checklist and the record of that run. If you have a NAS, a
 > [hardware report](https://github.com/SDNick484/mcp-server-omv/issues/new?template=hardware_report.yml) of what
@@ -335,7 +334,7 @@ in `config.json` is the variable's name without `OMV_`, in lower case (`ssh_user
 | Tool | What it does |
 | ---- | ------------ |
 | `omv_get_status` | Start here: whether a NAS is configured and reachable, its OpenMediaVault version, host name, uptime, load, memory, pending changes, reboot and update counts, which plugins and optional services it has, whether writes and dry run are on, and configuration problems |
-| `omv_list_services` | The NAS's services (SMB, NFS, SSH, the rsync server, and the rest) with enabled and running; name one (ssh, nfs, rsyncd) for its key settings; SMB's are not reachable yet because OMV names it `samba` (issue #39), from a fixed allow-list that never includes free-text options or secrets |
+| `omv_list_services` | The NAS's services (SMB, NFS, SSH, the rsync server, and the rest) with enabled and running; name one (ssh, samba, nfs, rsyncd; OMV names SMB `samba`, and `smb` finds it too) for its key settings, from a fixed allow-list that never includes free-text options or secrets |
 | `omv_list_updates` | The upgradable packages with their installed and candidate versions, and the count, as of the NAS's last package index refresh. Read only: it neither refreshes the index nor installs anything |
 | `omv_list_shared_folders` | The shared folders: name, filesystem, relative and absolute path, comment, and the SMB and NFS shares that reference each one |
 | `omv_list_shares` | The SMB and NFS shares with the settings that decide who can reach them (enabled, guest access, read-only, browseable, NFS client and options), and whether each service is installed and enabled; an absent or disabled service is stated, not an error |
@@ -561,7 +560,7 @@ issue that changes the code; the rest are read in the OMV source only, and a not
 | `O-VERSION-STRING` | medium | hardware-verified |
 | `O-PLUGIN-LIST` | medium | simulator-only |
 | `O-404-MISSING` | medium | hardware-verified |
-| `O-SERVICES-STATUS` | medium | hardware-contradicted |
+| `O-SERVICES-STATUS` | medium | hardware-verified |
 | `O-APT-LIST` | low | simulator-only |
 | `O-SHARE-FIELDS` | medium | simulator-only |
 | `O-SMB-LIST` | medium | hardware-verified |

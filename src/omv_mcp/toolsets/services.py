@@ -84,19 +84,31 @@ _SMB = SettingsSource(
 _NFS = SettingsSource("NFS", "getSettings", "NFS", ("enable", "numproc"))
 _RSYNCD = SettingsSource("Rsyncd", "getSettings", "Rsyncd", ("enable", "port"))
 
-# Keyed by the lower-case name Services.getStatus uses. One per line.
+# ASSUMPTION O-SERVICES-STATUS: keyed by the name Services.getStatus uses, folded to lower case (OMV 8.2.7 names SMB
+# `samba`, and not every name is lower case). One per line.
 SETTINGS: dict[str, SettingsSource] = {
     "ssh": _SSH,
-    "smb": _SMB,
+    "samba": _SMB,
     "nfs": _NFS,
     "rsyncd": _RSYNCD,
-    "rsync": _RSYNCD,  # the same service, in case OMV names it without the d
 }
-HAS_SETTINGS = ("ssh", "smb", "nfs", "rsyncd")  # for the tool's description
+# Other names for a service, folded to lower case: what a person may call it, or what another OMV may report. Each
+# maps to the name above. One per line.
+ALIASES: dict[str, str] = {
+    "smb": "samba",  # the protocol, and the RPC service (SMB.getSettings); OMV 8.2.7 reports the service as samba
+    "rsync": "rsyncd",  # in case OMV names it without the d
+}
+HAS_SETTINGS = ("ssh", "samba", "nfs", "rsyncd")  # for the tool's description
+
+
+def canonical(name: str) -> str:
+    """A service name folded to lower case, with an alias (``ALIASES``) taken to the name it stands for."""
+    folded = name.strip().casefold()
+    return ALIASES.get(folded, folded)
 
 
 class Service(TypedDict):
-    name: str  # OMV's service name, lower case, for example "smb"
+    name: str  # OMV's service name as the NAS reports it, for example "samba" (not always lower case)
     title: NotRequired[str]  # how the web interface labels it, for example "SMB/CIFS"
     enabled: NotRequired[bool]  # switched on in OMV's configuration
     running: NotRequired[bool]  # the daemon is running now; enabled but not running is worth a look
@@ -166,7 +178,7 @@ def pick_settings(source: SettingsSource, raw: Mapping[str, Any]) -> dict[str, S
 
 async def _settings_for(service: Service) -> tuple[dict[str, Scalar] | None, bool | None, str | None]:
     """The settings of one service as ``(settings, extra_options_set, note)``; the note says why there are none."""
-    source = SETTINGS.get(service["name"].casefold())
+    source = SETTINGS.get(canonical(service["name"]))
     if source is None:
         return None, None, f"This server shows no settings for {service['name']}; only {', '.join(HAS_SETTINGS)}."
     client = get_client()
@@ -188,8 +200,8 @@ async def omv_list_services(
     name: Annotated[
         str | None,
         Field(
-            description="One service's name from the list, for example smb, to add its key settings. "
-            "Without it every service is listed, without settings.",
+            description="One service's name from the list, for example samba (smb also finds it), to add its key "
+            "settings. Matched ignoring case. Without it every service is listed, without settings.",
             max_length=64,
         ),
     ] = None,
@@ -198,8 +210,9 @@ async def omv_list_services(
 
     Each has a name, a title, enabled (switched on in OMV's configuration), and running (the daemon is up now). A
     service that is enabled but not running needs a look; one that was just enabled may be waiting for pending
-    changes to be applied (omv_get_status says). Give name to see one service's key settings (ssh, smb, nfs, or
-    rsyncd): a short allow-list such as enabled, port, and whether password login is allowed. Free-text options and
+    changes to be applied (omv_get_status says). Names are the NAS's own (SMB is samba). Give name to see one
+    service's key settings (ssh, samba, nfs, or rsyncd; smb finds samba): a short allow-list such as enabled, port,
+    and whether password login is allowed. Free-text options and
     anything secret are never shown; extra_options_set only says whether any are configured. Read only.
     """
     client = get_client()
@@ -213,7 +226,9 @@ async def omv_list_services(
         return {"count": len(services), "services": services}
 
     wanted = name.strip().casefold()
+    # The name exactly as the NAS reports it (ignoring case), else another name for the same service (smb, samba).
     match = [s for s in services if s["name"].casefold() == wanted]
+    match = match or [s for s in services if canonical(s["name"]) == canonical(wanted)]
     if not match:
         known = ", ".join(s["name"] for s in services) or "none"
         raise OmvError(f"The NAS reports no service named {name!r}. It reports: {known}.")

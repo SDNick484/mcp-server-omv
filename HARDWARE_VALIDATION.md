@@ -475,7 +475,8 @@ Then the server's view:
 ```sh
 export OMV_HOST=nas.example.com OMV_SSH_KEY=~/.ssh/omv-mcp
 mcp-server-omv call omv_list_services
-mcp-server-omv call omv_list_services name=smb     # OMV 8.2.7 names it samba, so this is refused (issue #39)
+mcp-server-omv call omv_list_services name=samba   # OMV 8.2.7's name for SMB
+mcp-server-omv call omv_list_services name=smb     # the same service, by its other name
 mcp-server-omv call omv_list_services name=ssh
 mcp-server-omv call omv_list_services name=nfs
 mcp-server-omv call omv_list_services name=rsyncd
@@ -485,7 +486,8 @@ mcp-server-omv call omv_list_updates limit=2
 
 Expected: the first lists every service the web interface shows, with `enabled` and `running` matching it. Each named
 call adds `settings` with only short values (booleans, numbers, `workgroup`, `loglevel`) matching the web interface,
-and `extra_options_set` true exactly when the service has extra options; none of them shows `extraoptions`,
+and `extra_options_set` true exactly when the service has extra options (`name=samba` and `name=smb` give the same
+answer, the service named `samba`); none of them shows `extraoptions`,
 `serverstring`, or a host name. If a name is not the one the NAS uses (the rsync server may be `rsync`), the error
 lists the names it does report: note them. `omv_list_updates` prints `count` equal to the web interface's update count
 and `omv_get_status`'s `updates_available`, packages with `candidate_version` (and `installed_version` if OMV sends
@@ -512,6 +514,9 @@ Confirms: **O-SERVICES-STATUS**, **O-APT-LIST**.
   raw list, `omv_list_updates` (100 rows with `truncated: true`, and 2 with `limit=2`), and `omv_get_status` agreed on
   155. **O-APT-LIST** stays `simulator-only`: "as of the last package index refresh" was not seen to change anything.
 - Not compared with the web UI by a person: the Services page and the update count.
+
+**2026-12-02:** issue #39 (SMB is `samba`) fixed in PR #48: `name=samba` and `name=smb` both show SMB's settings.
+Hardware re-check pending: run this step again, on 8.8.1 as well as 8.2.7.
 
 ---
 
@@ -1258,7 +1263,7 @@ registry's note says what was seen); `#n` is the issue that changes the code. St
 | `O-SHARE-FIELDS` | 4 | medium | partial: unlabelled descriptions differ, rows have no `mode` (#42, #44); `simulator-only` | `ShareMgmt.getList` fields (device, absolute path, in use) and `getCandidates` `{uuid, description}` |
 | `O-SMB-LIST` | 4 | medium | verified; SMB off not seen | `SMB.getShareList` fields and `SMB.getSettings` `enable` |
 | `O-NFS-LIST` | 4 | medium | partial: one export only; `simulator-only` | `NFS.getShareList` fields and `NFS.getSettings` `enable`. Needs the NFS plugin and a share |
-| `O-SERVICES-STATUS` | 5 | medium | contradicted: SMB is `samba` (#39) | `Services.getStatus` rows and the settings keys the allow-lists read |
+| `O-SERVICES-STATUS` | 5 | medium | contradicted: SMB is `samba` (#39) | `Services.getStatus` rows and the settings keys the allow-lists read (claim corrected; code fixed for #39, re-check pending) |
 | `O-APT-LIST` | 5 | low | partial: `oldversion`, not `installedversion` (#43); `simulator-only` | `Apt.enumerateUpgraded` entries: `name`, `version`, maybe `installedversion`. Needs at least one upgradable package |
 | `O-CATALOG` | 6 | low | contradicted: 8 methods of services the NAS has are not registered (#40) | every catalog line names a method the NAS registers |
 | `O-SHARE-SET` | 7 | medium | partial: mode 775 only; `simulator-only` | `ShareMgmt.set` fields, the new-object uuid, the modes, and the directory created at call time |

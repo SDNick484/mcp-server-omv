@@ -37,8 +37,7 @@
 ### Known issues
 
 - What run 1 found wrong, each filed as an issue and not yet fixed: `omv_create_nfs_share` is refused by OMV 8.2.7
-  for its empty `extraoptions` ([#38](https://github.com/SDNick484/mcp-server-omv/issues/38)); SMB is `samba` to
-  `omv_list_services` ([#39](https://github.com/SDNick484/mcp-server-omv/issues/39)); the method catalog lists 8 methods the
+  for its empty `extraoptions` ([#38](https://github.com/SDNick484/mcp-server-omv/issues/38)); the method catalog lists 8 methods the
   NAS lacks ([#40](https://github.com/SDNick484/mcp-server-omv/issues/40)); `omv_get_disk_health` reports a disk without SMART
   data as failing ([#41](https://github.com/SDNick484/mcp-server-omv/issues/41)); the storage and share fixtures differ from a
   real NAS ([#42](https://github.com/SDNick484/mcp-server-omv/issues/42)); `omv_list_updates` never shows the installed version
@@ -47,6 +46,12 @@
 
 ### Fixed
 
+- `omv_list_services` uses the service names the NAS reports. OMV 8.2.7 names SMB `samba` (hardware run 1), so SMB's
+  settings were unreachable and `name=smb` was refused. The settings allow-list is now keyed on `samba`, `smb` (and
+  `rsync`) are accepted as other names for the same service, names still match ignoring case, and the tool's
+  description and the README say `samba`. The `Services.getStatus` fixtures name SMB `samba`. Assumption
+  `O-SERVICES-STATUS` is corrected to what the NAS did and is `hardware-verified` for that; the new code waits for a
+  re-run of HARDWARE_VALIDATION.md step 5 ([#39](https://github.com/SDNick484/mcp-server-omv/issues/39)).
 - The pending module names. OMV 8.2.7 sends `dirtyModules` as `[]` when nothing is pending and as an object of module
   name to description while something is (hardware run 1), and the tools read only a list, so they dropped the names.
   `client.dirty_modules` now reads a list or the object's keys (never a description, and only names that look like a
