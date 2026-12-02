@@ -21,10 +21,9 @@ import ipaddress
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Annotated, Any, Literal, NotRequired
+from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
 from pydantic import Field
-from typing_extensions import TypedDict
 
 from ..app import get_client, get_settings, mcp
 from ..client import OmvClient

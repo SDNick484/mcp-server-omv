@@ -8,9 +8,7 @@ what went wrong in ``error``.
 
 from __future__ import annotations
 
-from typing import Any, NotRequired
-
-from typing_extensions import TypedDict
+from typing import Any, NotRequired, TypedDict
 
 from ..app import get_client, get_settings, mcp
 from ..client import Capabilities, dirty_modules

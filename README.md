@@ -92,7 +92,7 @@ python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]" && pytest
 ```
 
-Requires Python 3.11+ and an OpenSSH client (`ssh`) on the machine that runs the server.
+Requires Python 3.12+ and an OpenSSH client (`ssh`) on the machine that runs the server.
 
 ## Set up the NAS account
 

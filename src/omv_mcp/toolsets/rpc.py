@@ -24,10 +24,9 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from typing import Annotated, Any, Literal, NotRequired
+from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
 from pydantic import Field
-from typing_extensions import TypedDict
 
 from .. import catalog, policy
 from ..app import get_client, get_settings, mcp

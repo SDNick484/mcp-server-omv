@@ -8,9 +8,7 @@ TiB, PiB), which is how OMV's own web interface shows them.
 
 from __future__ import annotations
 
-from typing import Any
-
-from typing_extensions import TypedDict
+from typing import Any, TypedDict
 
 __all__ = ["Size", "human_bytes", "size", "to_bytes"]
 
