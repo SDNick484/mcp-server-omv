@@ -535,21 +535,30 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "O-NFS-SET",
         "`NFS.setShare {uuid, sharedfolderref, mntentref, client, options, extraoptions, comment}` with the new-object "
         "uuid as both `uuid` and `mntentref` creates an NFS share: OMV makes the bind mount under its export "
-        "directory itself and fills `mntentref` in. `options` is written into /etc/exports as given (a "
-        "comma-separated list such as `subtree_check,insecure,ro`), and `client` takes one host name, address, or "
-        "CIDR network.",
-        "openmediavault source, rpc/nfs.inc setShare (7.x and master), as read for docs/plans/v1.md section 3; that "
-        "a new share's mntentref is the new-object uuid is read from the web interface's form, not checked",
+        "directory itself and fills `mntentref` in. `extraoptions` must be a non-empty comma-separated list of option "
+        "words, each with an optional `=value` (an empty value is refused). OMV writes the share into /etc/exports "
+        "as `<client>(fsid=<uuid>,<options>,<extraoptions>)`, both fields as given, and also turns its NFSv4 "
+        "pseudo-root `insecure` for a client whose share has `insecure` in `extraoptions`. `client` takes one host "
+        "name, address, or CIDR network.",
+        "openmediavault source (7.x at 7.7.24 and master at 8.8.1): rpc/nfs.inc setShare, as read for "
+        "docs/plans/v1.md section 3; for issue #38, the `extraoptions` pattern in "
+        "datamodels/conf.service.nfs.share.json, the exports template srv/salt/omv/deploy/nfs/files/etc-exports.j2, "
+        "and the web form (nfs-share-form-page.component.ts: `options` ro or rw, `extraoptions` "
+        "subtree_check,insecure by default); that a new share's mntentref is the new-object uuid is read from that "
+        "form, not checked",
         "low",
-        status="hardware-contradicted",
+        status="simulator-only",
         note=(
-            "Hardware run 1, step 7.5, on 8.2.7. `NFS.setShare` with `extraoptions` empty was refused with "
-            "`extraoptions: The value '' doesn't match the pattern "
-            "'^(([a-zA-Z_]+)(=([\\w@:\\/]+))?[,])*([a-zA-Z_]+)(=([\\w@:\\/]+))?$'` (code 0), so "
-            "omv_create_nfs_share, which always sends an empty extraoptions, cannot create an export on this "
-            "NAS. Nothing NFS was staged, so the rest of the claim (the bind mount, `options` as given, the "
-            "`client` forms) was not reached. Issue #38. Not retried on 8.8.1. Code unchanged in the run's "
-            "PR."
+            "Partial. Hardware run 1, step 7.5, on 8.2.7. `NFS.setShare` with `extraoptions` empty was refused "
+            "with `extraoptions: The value '' doesn't match the pattern "
+            "'^(([a-zA-Z_]+)(=([\\w@:\\/]+))?[,])*([a-zA-Z_]+)(=([\\w@:\\/]+))?$'` (code 0), which the claim "
+            "now says; the tool always sent an empty value then. Issue #38 changed it: `options` is ro or rw "
+            "(then insecure only when asked) and `extraoptions` is the subtree choice, `subtree_check` or "
+            "`no_subtree_check` (exports(5)'s default since nfs-utils 1.1.0), which policy.EXTRAOPTIONS allows "
+            'for this one call; the README\'s "NFS share options" says why. Nothing NFS was staged in run 1, so '
+            "the rest of the claim (the bind mount, both fields as given, the exports line, the pseudo-root, "
+            "the `client` forms) was not seen, and the new values have not been sent to a NAS: the owner "
+            "re-runs the NFS lines of HARDWARE_VALIDATION.md step 7 on 8.8.1 and 8.2.7. Not retried on 8.8.1."
         ),
     ),
     Assumption(

@@ -36,8 +36,7 @@
 
 ### Known issues
 
-- What run 1 found wrong, each filed as an issue and not yet fixed: `omv_create_nfs_share` is refused by OMV 8.2.7
-  for its empty `extraoptions` ([#38](https://github.com/SDNick484/mcp-server-omv/issues/38)); `omv_get_disk_health` reports a disk without SMART
+- What run 1 found wrong, each filed as an issue and not yet fixed: `omv_get_disk_health` reports a disk without SMART
   data as failing ([#41](https://github.com/SDNick484/mcp-server-omv/issues/41)); the storage and share fixtures differ from a
   real NAS ([#42](https://github.com/SDNick484/mcp-server-omv/issues/42)); `omv_list_updates` never shows the installed version
   ([#43](https://github.com/SDNick484/mcp-server-omv/issues/43)); and `omv_create_shared_folder` never answers `unchanged`
@@ -45,6 +44,17 @@
 
 ### Fixed
 
+- `omv_create_nfs_share` on OMV 8. OMV refuses an empty `NFS.setShare` `extraoptions` (hardware run 1, on 8.2.7; the
+  data model's pattern, on 7.x and 8.x alike), and the tool always sent one. It now sends what OMV's own form puts in
+  `options`, `ro` or `rw` (then `insecure` only when asked), and its subtree choice as `extraoptions`: `subtree_check`
+  (the default) or `no_subtree_check` (exports(5)'s default, named), so the export is never wider than the arguments.
+  `insecure` stays out of `extraoptions`, where OMV would also loosen its NFSv4 pseudo-root for that client. The call
+  policy gains `EXTRAOPTIONS`, its one exception to refusing a non-empty `extraoptions`: the curated tools, `NFS.setShare`,
+  and those two words only; `omv_rpc` gets none. `unchanged` now compares the exported option words, since OMV's
+  form splits them across the two fields differently, and `extraoptions` is still never returned by the list tools.
+  The README's new "NFS share options" says all of this. The NFS fixtures now have the web form's shape. Assumption
+  `O-NFS-SET` says what OMV requires and is `simulator-only` again; the owner must re-run the NFS lines of
+  HARDWARE_VALIDATION.md step 7 ([#38](https://github.com/SDNick484/mcp-server-omv/issues/38)).
 - The method catalog. Hardware run 1 found 8 catalog methods that its NAS did not register. Read again in the OMV source
   (7.x at 7.7.24-7, and master as of the 8.8.1 release): `Apt.getSettings`, `Apt.setSettings`, `FileSystemMgmt.mount`,
   `FileSystemMgmt.umount`, and `FsTab.getList` do not exist on either major and are removed. `EmailNotification.get`,

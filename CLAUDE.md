@@ -43,7 +43,10 @@ One bullet per file or area, so a task adds its own line and touches no other.
 - `src/omv_mcp/policy.py`: `check()` decides every call and is the only maker of a `Permit`; `DENY` and `GRANTS`
   are data, one entry per line; `Origin` says which part of the server is calling (`RPC` for `omv_rpc`).
   `RPC_READS` and `RPC_WRITES` (one per line) are the only services `omv_rpc` may read and write; the curated
-  origins are not limited by them, so a tool reading a new core service adds it to `RPC_READS` (a test checks)
+  origins are not limited by them, so a tool reading a new core service adds it to `RPC_READS` (a test checks).
+  `EXTRAOPTIONS` (one per line) is the only exception to refusing a non-empty `extraoptions`: an exact origin,
+  method, and value set (today `omv_create_nfs_share`'s `subtree_check` or `no_subtree_check`); never add one for
+  `Origin.RPC`, and the README's "NFS share options" says why each value opens nothing
 - `src/omv_mcp/client.py`: `OmvClient.call(service, method, params, origin=...)`: the policy, then the runner. What
   tool modules use from it, instead of writing their own: `await client.capabilities()` (cached, detected from
   `System.getInformation`, `Plugin.enumeratePlugins`, and probes; `omv_major`, `plugins`, `services`, `supported`;
@@ -178,13 +181,14 @@ authored as `Nick Andrade <SDNick484@users.noreply.github.com>`.
 
 Every v1 tool exists (see `TOOL_NAMES`), with the SSH runner, the call policy, the Alpine service, and the release
 workflow. Hardware run 1 (2026-12-01 and 2026-12-02, one OMV NAS in a virtual machine, OMV 8.2.7 then 8.8.1, all 11
-steps of HARDWARE_VALIDATION.md) is recorded there and in `assumptions.py`: 11 assumptions `hardware-verified`, 1
-`hardware-contradicted`, and 19 still `simulator-only` (a note on each says which part was seen). Trust a claim only as
+steps of HARDWARE_VALIDATION.md) is recorded there and in `assumptions.py`: 11 assumptions `hardware-verified`, 0
+`hardware-contradicted`, and 20 still `simulator-only` (a note on each says which part was seen). Trust a claim only as
 far as its status says. Since the run, #36 is fixed (errors are code 0, so `client.is_not_found` decides "not found"
 from OMV's message), #37 (`dirtyModules` is an object while changes are pending, read by `client.dirty_modules`), and
 #39 (SMB is named `samba`; `services.ALIASES` maps `smb`), and #40 (five catalog lines OMV does not register are
-removed; `O-CATALOG` is back to `simulator-only`, partly seen), none yet re-run on a NAS. The contradicted one is open
-issue #38, and the code still relies on it until that lands: `NFS.setShare` needs a non-empty `extraoptions`. The run found no md plugin,
+removed; `O-CATALOG` is back to `simulator-only`, partly seen), and #38 (`NFS.setShare` needs a non-empty
+`extraoptions`: `omv_create_nfs_share` sends its subtree choice there, the one value `policy.EXTRAOPTIONS` allows;
+`O-NFS-SET` is back to `simulator-only`), none yet re-run on a NAS. The run found no md plugin,
 SMART, labelled filesystem, or second NFS export to test, and OMV 7 was not seen. The hand-built fixtures still differ from
 a real NAS in the ways `tests/fixtures/README.md` lists (#42).
 
