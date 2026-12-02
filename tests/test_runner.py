@@ -130,6 +130,36 @@ def test_without_a_key_ssh_uses_its_own_defaults():
     assert argv[-3:] == ["omv-mcp@nas.example.com", "--", "REMOTE"]
 
 
+def test_without_a_known_hosts_file_ssh_uses_its_own():
+    assert not [o for o in ssh_argv(settings(), "REMOTE") if o.startswith("UserKnownHostsFile")]
+
+
+@pytest.mark.parametrize(
+    "path, option",
+    [
+        ("/var/lib/mcp-server-omv/known_hosts", "UserKnownHostsFile=/var/lib/mcp-server-omv/known_hosts"),
+        ("/srv/state dir/known_hosts", 'UserKnownHostsFile="/srv/state dir/known_hosts"'),
+        ("/srv/100%/known_hosts", "UserKnownHostsFile=/srv/100%%/known_hosts"),
+        ('/srv/a"b/known_hosts', 'UserKnownHostsFile="/srv/a\\"b/known_hosts"'),
+    ],
+)
+def test_a_known_hosts_file_is_one_option_value(path, option):
+    argv = ssh_argv(settings(ssh_known_hosts=path), "REMOTE")
+    i = argv.index(option)
+    assert argv[i - 1] == "-o" and i < argv.index("--")
+
+
+@pytest.mark.anyio
+async def test_the_known_hosts_file_reaches_ssh(stub):
+    s = settings(ssh_known_hosts="/var/lib/mcp-server-omv/known_hosts")
+    await SshRunner(s, ssh=SSH).run(permit("System", "noop"))
+    (argv,) = stub.argvs()
+    assert argv[:-1] == ssh_argv(s, "X", ())[:-1]
+    i = argv.index("UserKnownHostsFile=/var/lib/mcp-server-omv/known_hosts")
+    assert argv[i - 1] == "-o" and i < argv.index("--")
+    assert "StrictHostKeyChecking=accept-new" in argv
+
+
 def test_the_connect_timeout_never_exceeds_the_call_timeout():
     assert "ConnectTimeout=3" in ssh_argv(settings(timeout=3), "REMOTE")
 

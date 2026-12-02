@@ -162,6 +162,15 @@ def remote_command(service: str, method: str, params_json: str, *, sudo: bool) -
     return shlex.join(words)
 
 
+def _ssh_option_path(path: str) -> str:
+    """A path as one ``-o`` value: ``%`` doubled (ssh expands %-tokens there), quoted if it has spaces or quotes
+    (ssh splits the value on whitespace, since UserKnownHostsFile may list several files)."""
+    path = path.replace("%", "%%")
+    if any(c.isspace() or c in "\"'\\" for c in path):
+        return '"' + path.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    return path
+
+
 def ssh_argv(settings: Settings, command: str, ssh: Sequence[str] = ("ssh",)) -> list[str]:
     """The local argv: ``ssh`` with fixed options, the destination, ``--``, and the remote command as one word."""
     if settings.host is None:
@@ -190,6 +199,8 @@ def ssh_argv(settings: Settings, command: str, ssh: Sequence[str] = ("ssh",)) ->
     ]
     if settings.ssh_key:
         argv += ["-i", settings.ssh_key, "-o", "IdentitiesOnly=yes"]
+    if settings.ssh_known_hosts:
+        argv += ["-o", f"UserKnownHostsFile={_ssh_option_path(settings.ssh_known_hosts)}"]
     argv += [f"{settings.ssh_user}@{settings.host}", "--", command]
     return argv
 
