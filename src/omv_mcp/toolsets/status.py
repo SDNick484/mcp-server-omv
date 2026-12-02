@@ -13,7 +13,7 @@ from typing import Any, NotRequired
 from typing_extensions import TypedDict
 
 from ..app import get_client, get_settings, mcp
-from ..client import Capabilities
+from ..client import Capabilities, dirty_modules
 from ..errors import OmvError, OmvRpcError
 from ..remote import tier
 from ..sizes import Size, size
@@ -132,9 +132,9 @@ def _fill_from_information(status: Status, info: dict[str, Any]) -> None:
         status["memory"] = memory
     if isinstance(info.get("configDirty"), bool):
         status["pending_changes"] = info["configDirty"]
-    modules = info.get("dirtyModules")
-    if isinstance(modules, list):
-        status["dirty_modules"] = [m for m in modules if isinstance(m, str)]
+    modules = dirty_modules(info.get("dirtyModules"))  # ASSUMPTION O-INFO-FIELDS: a list, or an object when dirty
+    if modules is not None:
+        status["dirty_modules"] = modules
     if isinstance(info.get("rebootRequired"), bool):
         status["reboot_required"] = info["rebootRequired"]
     updates = _number(info.get("availablePkgUpdates"))

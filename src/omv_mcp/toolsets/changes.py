@@ -25,7 +25,6 @@ send nothing that changes the NAS.
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal, NotRequired
@@ -34,7 +33,7 @@ from typing_extensions import TypedDict
 
 from .. import jobs
 from ..app import get_client, get_settings, mcp
-from ..client import OmvClient
+from ..client import OmvClient, dirty_modules
 from ..errors import OmvDenied, OmvError
 from ..policy import Origin
 from ..remote import tier
@@ -44,8 +43,6 @@ APPLY_WAIT = 60.0  # seconds omv_apply_changes waits for the apply job before it
 APPLY_KIND = "apply_changes"  # the job kind omv_get_job shows for an apply
 APPLY_PARAMS: dict[str, Any] = {"modules": [], "force": False}  # ASSUMPTION O-APPLY: [] means every dirty module
 MAX_JOURNAL = 200  # staged lines kept; the oldest go first
-
-_MODULE = re.compile(r"[A-Za-z0-9._-]{1,64}", re.ASCII)  # a dirty module name as it may be returned
 
 
 # --- results -----------------------------------------------------------------------------------
@@ -152,14 +149,14 @@ class Pending:
 async def read_pending(client: OmvClient) -> Pending:
     """What OMV has staged and not applied, from ``System.getInformation``.
 
-    # ASSUMPTION O-DIRTY-MODULES: ``configDirty`` is true while changes are pending and ``dirtyModules`` lists the
-    # modules they touch; both are cleared by an apply or a revert.
+    # ASSUMPTION O-DIRTY-MODULES: ``configDirty`` is true while changes are pending and ``dirtyModules`` names the
+    # modules they touch (an object of name to description on OMV 8.2.7, read by ``client.dirty_modules``); both
+    # are cleared by an apply or a revert.
     """
     info = await client.call("System", "getInformation")
     if not isinstance(info, dict):
         raise OmvError("OMV answered System.getInformation with something that is not an object.")
-    raw = info.get("dirtyModules")
-    modules = [m for m in raw if isinstance(m, str) and _MODULE.fullmatch(m)] if isinstance(raw, list) else []
+    modules = dirty_modules(info.get("dirtyModules")) or []
     flag = info.get("configDirty")
     return Pending(flag is True or (flag == 1 and not isinstance(flag, str)), modules)
 

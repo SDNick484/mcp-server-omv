@@ -31,7 +31,7 @@ from typing_extensions import TypedDict
 
 from .. import catalog, policy
 from ..app import get_client, get_settings, mcp
-from ..client import OmvClient
+from ..client import OmvClient, dirty_modules
 from ..errors import OmvDenied, OmvError
 from ..policy import Origin
 from ..remote import Tier, tier
@@ -89,10 +89,8 @@ async def _pending(client: OmvClient) -> list[str] | None:
         info = await client.call("System", "getInformation")
     except OmvError:
         return None
-    modules = info.get("dirtyModules") if isinstance(info, dict) else None  # ASSUMPTION O-INFO-FIELDS
-    if not isinstance(modules, list):
-        return None
-    return [m for m in modules if isinstance(m, str)]
+    # ASSUMPTION O-INFO-FIELDS: dirtyModules is [] when clean and an object of module name to description when dirty
+    return dirty_modules(info.get("dirtyModules")) if isinstance(info, dict) else None
 
 
 def _staged_detail(name: str, pending: list[str] | None) -> str:

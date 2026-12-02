@@ -36,8 +36,7 @@
 
 ### Known issues
 
-- What run 1 found wrong, each filed as an issue and not yet fixed: `dirtyModules` is an object while changes
-  are pending ([#37](https://github.com/SDNick484/mcp-server-omv/issues/37)); `omv_create_nfs_share` is refused by OMV 8.2.7
+- What run 1 found wrong, each filed as an issue and not yet fixed: `omv_create_nfs_share` is refused by OMV 8.2.7
   for its empty `extraoptions` ([#38](https://github.com/SDNick484/mcp-server-omv/issues/38)); SMB is `samba` to
   `omv_list_services` ([#39](https://github.com/SDNick484/mcp-server-omv/issues/39)); the method catalog lists 8 methods the
   NAS lacks ([#40](https://github.com/SDNick484/mcp-server-omv/issues/40)); `omv_get_disk_health` reports a disk without SMART
@@ -48,6 +47,15 @@
 
 ### Fixed
 
+- The pending module names. OMV 8.2.7 sends `dirtyModules` as `[]` when nothing is pending and as an object of module
+  name to description while something is (hardware run 1), and the tools read only a list, so they dropped the names.
+  `client.dirty_modules` now reads a list or the object's keys (never a description, and only names that look like a
+  module), for `omv_get_pending_changes`, `omv_revert_changes`'s `dropped_modules`, the create tools' and `omv_rpc`'s
+  `pending`, and `omv_get_status`'s `dirty_modules`. The omv8 `System.getInformation` fixture is now a NAS with changes
+  pending in that shape, and the test NAS that stages changes answers with it on OMV 8. Assumption `O-INFO-FIELDS` is
+  corrected to what the NAS did and is `hardware-verified` for that; `O-DIRTY-MODULES` says the object shape and stays
+  `simulator-only`; the new code waits for a re-run of HARDWARE_VALIDATION.md steps 2 and 7
+  ([#37](https://github.com/SDNick484/mcp-server-omv/issues/37)).
 - OMV answers every RPC error with code 0, not 404 (hardware run 1), so "not found" is now decided from OMV's message
   (`RPC service '<service>' not found.` or `The method '<method>' does not exist for the RPC service '<service>'.`,
   naming the call's own service and method); code 404 is still accepted, and a validation error or any other refusal

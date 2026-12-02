@@ -282,6 +282,9 @@ Confirms: **O-INFO-FIELDS**, **O-VERSION-STRING**, **O-PLUGIN-LIST**, **O-404-MI
 **2026-12-02:** issue #36 (error code 0) fixed in PR #46: "not found" is decided from OMV's message. Hardware re-check
 pending: run this step again (the three by-hand calls, `check`, and `doctor`), on 8.8.1 as well as 8.2.7.
 
+**2026-12-02:** issue #37 (`dirtyModules` is an object while dirty) fixed in PR #47. Hardware re-check pending: with a
+change pending in the web UI, `omv_get_status` names the modules in `dirty_modules`.
+
 ---
 
 ## 3. Storage: disks, SMART, filesystems, and RAID
@@ -668,7 +671,8 @@ python changes-check.py '[
 
 Expected, in order: nothing pending. The folder is `staged`, its `detail` says the directory was created on disk now,
 and `pending` names the modules OMV marked dirty (write them down). The SMB share is `staged`, with `pending`
-growing (both come back empty on OMV 8.2.7, because of the `dirtyModules` object: issue #37). `omv_get_pending_changes`
+growing (OMV 8.2.7 adds `avahi` and `systemd` of its own; in run 1 both came back empty, because of the
+`dirtyModules` object: issue #37, fixed since). `omv_get_pending_changes`
 shows `dirty: true`, those modules, and two `staged_by_this_server` lines. The
 revert answers `outcome: "reverted"`, `dropped_modules` lists what was pending, `dropped_staged` holds the two lines,
 and its `detail` says directories stay on disk. The last `omv_get_pending_changes` shows nothing pending and
@@ -780,6 +784,9 @@ taken; the folders went on a data filesystem addressed by its device file, becau
 - Not seen: any folder mode but 775 (**O-SHARE-SET**), OMV refusing a taken name itself, an apply that fails
   (**O-APPLY**), what each SMB default does and the web UI's share form (**O-SMB-SET-DEFAULTS**), and anything about NFS
   beyond its refusal.
+
+**2026-12-02:** issue #37 (`dirtyModules` is an object while dirty) fixed in PR #47. Hardware re-check pending: 7.4 and
+7.5 again, where `pending`, `modules`, and `dropped_modules` should now name the modules (**O-DIRTY-MODULES**).
 
 ---
 
@@ -1240,7 +1247,7 @@ registry's note says what was seen); `#n` is the issue that changes the code. St
 | `O-RPC-ERROR` | 1 | medium | verified; the code is always 0 | the error JSON shape on stderr |
 | `O-SUDO` | 1 | medium | verified | `sudo -n` with the absolute path, no TTY; step 10 repeats it as the service user |
 | `O-SECRET-KEYS` | 1 | low | partial: no secret-bearing row; `simulator-only` | secret fields carry one of the redactor's key names; the denied sensitive reads return secrets. Needs an rsync job, an rsync server module with a user, or a wireless interface on the NAS; with none, leave it `simulator-only` |
-| `O-INFO-FIELDS` | 2 | medium | contradicted: `dirtyModules` is an object when dirty (#37) | the fields and types of `System.getInformation` |
+| `O-INFO-FIELDS` | 2 | medium | contradicted: `dirtyModules` is an object when dirty (#37) | the fields and types of `System.getInformation` (claim corrected; code fixed for #37, re-check pending) |
 | `O-VERSION-STRING` | 2 | medium | verified on 8.2.7 and 8.8.1; OMV 7 not seen | the major is the digits before the first dot of `version` |
 | `O-PLUGIN-LIST` | 2 | medium | partial: only the plugin-absent half; `simulator-only` | `Plugin.enumeratePlugins` shape; `openmediavault-md` provides MdMgmt |
 | `O-404-MISSING` | 2 | medium | contradicted: every error is code 0 (#36) | a missing service or method is error code 0 with OMV's "not found" message (claim corrected; code fixed for #36, re-check pending); the probe methods exist when it is present |
@@ -1257,7 +1264,7 @@ registry's note says what was seen); `#n` is the issue that changes the code. St
 | `O-SHARE-SET` | 7 | medium | partial: mode 775 only; `simulator-only` | `ShareMgmt.set` fields, the new-object uuid, the modes, and the directory created at call time |
 | `O-SMB-SET-DEFAULTS` | 7 | medium | partial: defaults accepted and read back; meanings unchecked; `simulator-only` | `SMB.setShare`'s required fields and what this server's fixed defaults mean |
 | `O-NFS-SET` | 7 | low | contradicted: an empty `extraoptions` is refused (#38) | `NFS.setShare` fields, the new-object `mntentref`, and `options` written as given. Needs the NFS plugin |
-| `O-DIRTY-MODULES` | 7 | medium | partial: shape is an object (#37); `simulator-only` | `configDirty` and `dirtyModules` follow staged changes and clear on apply or revert |
+| `O-DIRTY-MODULES` | 7 | medium | partial: shape is an object (#37); `simulator-only` | `configDirty` and `dirtyModules` follow staged changes and clear on apply or revert. Code fixed for #37; a re-run of step 7 with it can verify this |
 | `O-APPLY` | 7 | medium | partial: success path only; `simulator-only` | `Config.applyChangesBg {modules: [], force: false}` as a job, its success and failure |
 | `O-REVERT` | 7 | medium | verified | `Config.revertChanges {}` drops pending changes and leaves directories on disk |
 | `O-SET-MARKS-DIRTY` | 7 | medium | partial: SMB seen, NFS not; `simulator-only` | the set calls only stage; nothing reaches a service before the apply |
