@@ -156,6 +156,51 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "`NFS.setShare` (docs/plans/v1.md section 3), `sharedfoldername` from the list columns, not checked",
         "medium",
     ),
+    Assumption(
+        "O-DISK-FIELDS",
+        "`DiskMgmt.enumerateDevices` (no params) answers with a list (or the same under `data`) of the NAS's disks, "
+        "each an object with `devicefile` (such as `/dev/sda`), `canonicaldevicefile`, `devicename`, `vendor`, "
+        "`model`, `serialnumber`, `size` (bytes, as a number or a digit string), `israid`, `isroot`, and "
+        "`isreadonly`. omv_list_disks and omv_get_disk_health read each defensively and leave out what is missing.",
+        "openmediavault source, rpc/diskmgmt.inc (7.x at 7.7.24 and master at 8.8.1), as read for docs/plans/v1.md "
+        "section 3; the field names are from memory of the web interface's disk page, not checked",
+        "low",
+    ),
+    Assumption(
+        "O-SMART-FIELDS",
+        "`Smart.getList` rows carry `devicefile`, `canonicaldevicefile`, `devicemodel`, `serialnumber`, "
+        "`temperature` (degrees Celsius), `overallstatus` (`GOOD` when healthy), and `monitor` (bool). With "
+        "`{devicefile}`, `Smart.getInformation` answers with an object of identity fields or with text, "
+        "`Smart.getAttributes` with rows of `id`, `attrname`, `value`, `worst`, `treshold` (OMV's spelling), "
+        "`whenfailed` (`-` when fine), and `rawvalue`, and `Smart.getSelfTestLogs` with rows of `num`, "
+        "`description`, `status` (`Completed without error` when it passed), `remaining`, `lifetime`, and "
+        "`lbaoffirsterror`. omv_get_disk_health reads each defensively and notes a part that cannot be read.",
+        "openmediavault source, rpc/smart.inc (7.x and master), as read for docs/plans/v1.md section 3, which "
+        "names the methods and their `{devicefile}` parameter; the field names and the shape of getInformation "
+        "are not checked",
+        "low",
+    ),
+    Assumption(
+        "O-FS-FIELDS",
+        "`FileSystemMgmt.enumerateFilesystems` (no params) answers with a list of filesystems, each with `devicefile`, "
+        "`parentdevicefile` (the disk), `uuid`, `label`, `type`, `mounted` (bool), `mountpoint`, `size`, `used`, and "
+        "`available` (bytes, as numbers or digit strings; `-1` or absent when not mounted), `percentage`, and "
+        "`propreadonly`. An external drive's filesystem is in this list with its usage.",
+        "openmediavault source, rpc/filesystemmgmt.inc (7.x at 7.7.24 and master at 8.8.1), as read for "
+        "docs/plans/v1.md section 3, which lists the fields; the value types and the unmounted case are not checked",
+        "medium",
+    ),
+    Assumption(
+        "O-MD-PLUGIN",
+        "`MdMgmt.enumerateDevices` (no params), from `openmediavault-md`, answers with a list of the RAID arrays, "
+        "each with `devicefile` (such as `/dev/md0`), `name`, `level`, `size` (bytes), `state` (such as `clean` or "
+        "`active, degraded`), and `devices` (the member device files, or objects with `devicefile` and `state`). "
+        "The service is absent, and omv_list_raid_arrays says so without calling it, exactly when the plugin is "
+        "not installed.",
+        "openmediavault-md source, rpc/mdmgmt.inc (7.x and master), as read for docs/plans/v1.md section 3; the "
+        "field names, and whether `devices` holds names or objects, are not checked",
+        "medium",
+    ),
 )
 
 # by_id, not a dict comprehension: a repeated id fails at import instead of silently dropping an entry.

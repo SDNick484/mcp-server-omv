@@ -230,6 +230,33 @@ Expected: `ShareMgmt getList` and the two `getShareList` calls print `{"total": 
 server reads the filesystem's label as the text before the first ` [` and the device file as the `/dev/...` text
 after it. `SMB getSettings` and `NFS getSettings` each print `"enable": true` or `false` that matches the service's
 switch on the web interface's Services page.
+## 3. Storage: disks, SMART, filesystems, and RAID
+
+Needs step 2 to have passed. First by hand, over the same ssh command as step 1, to see the answers the four
+storage tools read. Keep the output and look it over before pasting it anywhere: it holds serial numbers, models,
+and mount points. Use a disk that is in the list for `<dev>` (for example `/dev/sda`).
+
+```sh
+SSH='ssh -o BatchMode=yes -i ~/.ssh/omv-mcp omv-mcp@nas.example.com --'
+$SSH "sudo -n /usr/sbin/omv-rpc -u admin DiskMgmt enumerateDevices '{}'" | python -m json.tool
+$SSH "sudo -n /usr/sbin/omv-rpc -u admin Smart getList '{\"start\":0,\"limit\":100}'" | python -m json.tool
+$SSH "sudo -n /usr/sbin/omv-rpc -u admin Smart getInformation '{\"devicefile\":\"<dev>\"}'" | python -m json.tool
+$SSH "sudo -n /usr/sbin/omv-rpc -u admin Smart getAttributes '{\"devicefile\":\"<dev>\"}'" | python -m json.tool
+$SSH "sudo -n /usr/sbin/omv-rpc -u admin Smart getSelfTestLogs '{\"devicefile\":\"<dev>\"}'" | python -m json.tool
+$SSH "sudo -n /usr/sbin/omv-rpc -u admin FileSystemMgmt enumerateFilesystems '{}'" | python -m json.tool
+$SSH "sudo -n /usr/sbin/omv-rpc -u admin MdMgmt enumerateDevices '{}'" | python -m json.tool
+```
+
+Expected: `DiskMgmt.enumerateDevices` prints a list (or `{"total":..,"data":[..]}`) with one object per physical
+disk holding `devicefile`, `model`, `vendor`, `serialnumber`, and `size` in bytes, and `isroot` true on the
+system disk. `Smart.getList` has `devicefile`, `devicemodel`, `temperature` in degrees Celsius, `overallstatus`
+(`GOOD` for a healthy disk), and `monitor`. `getInformation` prints the disk's identity block, either as an
+object or as text (note which). `getAttributes` prints rows with `id`, `attrname`, `value`, `worst`, `treshold`,
+`whenfailed`, and `rawvalue`; `getSelfTestLogs` rows with `num`, `description`, `status`, `remaining`, and
+`lifetime`. `enumerateFilesystems` has one object per filesystem with `devicefile`, `parentdevicefile`, `label`,
+`type`, `mounted`, `mountpoint`, `size`, `used`, `available`, and `percentage`, and an external or USB drive
+appears there with its usage once it is mounted. `MdMgmt enumerateDevices` prints a list of arrays (`devicefile`,
+`level`, `size`, `state`, `devices`) when the md plugin is installed and a 404 error when it is not.
 
 Then the server's own view:
 
@@ -254,6 +281,32 @@ name the device file, **O-SHARE-FIELDS** is contradicted: the write side's looku
 depends on it.
 
 Confirms: **O-SHARE-FIELDS**, **O-SMB-LIST**, **O-NFS-LIST**.
+mcp-server-omv call omv_list_disks
+mcp-server-omv call omv_list_disks include_serial=true
+mcp-server-omv call omv_get_disk_health device=<dev>
+mcp-server-omv call omv_get_disk_health device=/dev/nosuchdisk
+mcp-server-omv call omv_list_filesystems
+mcp-server-omv call omv_list_raid_arrays
+```
+
+Expected: `omv_list_disks` shows every disk with its size matching the web interface's Disks page, a serial that is
+starred except for its last four characters (the full one with `include_serial=true`), a temperature, and
+`smart_status` `GOOD`. `omv_get_disk_health` fills `attributes` and `self_tests`, and `concerns` is empty for a
+healthy disk; `notes` is absent when every part was read. The unlisted device is refused with a sentence that names
+the devices there are, and no `Smart` call is made for it. `omv_list_filesystems` shows each filesystem's size, used,
+and available agreeing with `df -h` on the NAS, and the external drive (if one is attached and mounted) with its
+usage. `omv_list_raid_arrays` shows `available: true` and your arrays with their level and state when the md plugin
+is installed, and `available: false` with a reason, not an error, when it is not.
+
+If a field in the lists above is missing, has another name, or has another type, the matching assumption is
+contradicted: **O-DISK-FIELDS** for `DiskMgmt`, **O-SMART-FIELDS** for `Smart` (including a `getInformation` answer
+that is neither an object nor text, a threshold column not spelled `treshold`, and a temperature that is not in
+Celsius), **O-FS-FIELDS** for `FileSystemMgmt` (including an unmounted filesystem that does not report `-1` or no
+size, and sizes that are not bytes), and **O-MD-PLUGIN** for `MdMgmt` (including `devices` holding something other
+than device files or objects with `devicefile`, and the service existing without the plugin or being absent with
+it). Keep the output of the failing call.
+
+Confirms: **O-DISK-FIELDS**, **O-SMART-FIELDS**, **O-FS-FIELDS**, **O-MD-PLUGIN**.
 
 ---
 
@@ -273,3 +326,7 @@ Confirms: **O-SHARE-FIELDS**, **O-SMB-LIST**, **O-NFS-LIST**.
 | `O-SHARE-FIELDS` | 4 | medium | `ShareMgmt.getList` fields (device, absolute path, in use) and `getCandidates` `{uuid, description}` |
 | `O-SMB-LIST` | 4 | medium | `SMB.getShareList` fields and `SMB.getSettings` `enable` |
 | `O-NFS-LIST` | 4 | medium | `NFS.getShareList` fields and `NFS.getSettings` `enable` |
+| `O-DISK-FIELDS` | 3 | low | `DiskMgmt.enumerateDevices` fields and the size in bytes |
+| `O-SMART-FIELDS` | 3 | low | `Smart` list, information, attribute, and self-test fields; `treshold` spelling |
+| `O-FS-FIELDS` | 3 | medium | `FileSystemMgmt.enumerateFilesystems` fields, usage in bytes, the unmounted case |
+| `O-MD-PLUGIN` | 3 | medium | `MdMgmt.enumerateDevices` fields, and the service exists exactly with the plugin |

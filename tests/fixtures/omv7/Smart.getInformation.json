@@ -1,0 +1,15 @@
+{
+  "_source": "Hand-built from the openmediavault source (7.x, 7.7.24): Smart.getInformation {devicefile}, here for /dev/sdb; the shape is unverified (O-SMART-FIELDS, Task 4). A made-up NAS named nas. Replace with a hardware recording (HARDWARE_VALIDATION.md step 3).",
+  "devicefile": "/dev/sdb",
+  "devicemodel": "WDC WD40EFRX-68N32N0",
+  "modelfamily": "Western Digital Red",
+  "serialnumber": "WD-WCC7K0DEMO01",
+  "firmwareversion": "82.00A82",
+  "usercapacity": "4,000,787,030,016 bytes [4.00 TB]",
+  "rotationrate": "5400 rpm",
+  "sectorsizes": "512 bytes logical, 4096 bytes physical",
+  "ataversion": "ACS-3 T13/2161-D revision 5",
+  "sataversion": "SATA 3.1, 6.0 Gb/s (current: 6.0 Gb/s)",
+  "smartsupportavailable": true,
+  "smartsupportenabled": true
+}

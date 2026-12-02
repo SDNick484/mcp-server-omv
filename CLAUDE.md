@@ -32,6 +32,7 @@ One bullet per file or area, so a task adds its own line and touches no other.
   `omv_mcp.tools`
 - `src/omv_mcp/toolsets/status.py`: `omv_get_status`: the configuration, then the NAS's version, health, and capabilities;
   it always answers, with `error` saying what failed when the NAS cannot be reached
+- `src/omv_mcp/toolsets/storage.py`: `omv_list_disks`, `omv_get_disk_health`, `omv_list_filesystems`, and `omv_list_raid_arrays`; every field is read defensively (assumptions `O-DISK-FIELDS`, `O-SMART-FIELDS`, `O-FS-FIELDS`, `O-MD-PLUGIN`), serials are masked unless asked, and a device is sent to `Smart.*` only when it is in the disk list
 - `src/omv_mcp/config.py`: `Settings` from `OMV_*` environment variables and `config.json`; `SETTINGS_ENV` maps
   each variable to its field; a bad value becomes a sentence in `Settings.problems`, never an exception
 - `src/omv_mcp/errors.py`: `OmvError(ToolError)`, what a tool raises for anything the model or person can act on,

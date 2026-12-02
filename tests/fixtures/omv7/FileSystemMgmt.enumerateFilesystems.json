@@ -1,0 +1,80 @@
+{
+  "_source": "Hand-built from the openmediavault source (7.x, 7.7.24): FileSystemMgmt.enumerateFilesystems (no params): the system disk, two data disks, the external NVMe drive with one mounted and one unmounted partition; the fields are unverified (O-FS-FIELDS, Task 4). A made-up NAS named nas. Replace with a hardware recording (HARDWARE_VALIDATION.md step 3).",
+  "_result": [
+    {
+      "uuid": "a1b2c3d4-0001-4000-8000-000000000001",
+      "devicefile": "/dev/sda1",
+      "parentdevicefile": "/dev/sda",
+      "label": "",
+      "type": "ext4",
+      "mounted": true,
+      "propreadonly": false,
+      "propreferenced": false,
+      "mountpoint": "/",
+      "size": "235033542656",
+      "used": "14316556288",
+      "available": "220716986368",
+      "percentage": 6
+    },
+    {
+      "uuid": "a1b2c3d4-0002-4000-8000-000000000002",
+      "devicefile": "/dev/sdb1",
+      "parentdevicefile": "/dev/sdb",
+      "label": "data1",
+      "type": "ext4",
+      "mounted": true,
+      "propreadonly": false,
+      "propreferenced": true,
+      "mountpoint": "/srv/dev-disk-by-uuid-a1b2c3d4-0002-4000-8000-000000000002",
+      "size": "3936806682624",
+      "used": "1893912182784",
+      "available": "2042894499840",
+      "percentage": 48
+    },
+    {
+      "uuid": "a1b2c3d4-0003-4000-8000-000000000003",
+      "devicefile": "/dev/sdc1",
+      "parentdevicefile": "/dev/sdc",
+      "label": "data2",
+      "type": "ext4",
+      "mounted": true,
+      "propreadonly": false,
+      "propreferenced": true,
+      "mountpoint": "/srv/dev-disk-by-uuid-a1b2c3d4-0003-4000-8000-000000000003",
+      "size": "3936806682624",
+      "used": "3611188240384",
+      "available": "325618442240",
+      "percentage": 92
+    },
+    {
+      "uuid": "a1b2c3d4-0004-4000-8000-000000000004",
+      "devicefile": "/dev/sdd1",
+      "parentdevicefile": "/dev/sdd",
+      "label": "external",
+      "type": "ext4",
+      "mounted": true,
+      "propreadonly": false,
+      "propreferenced": true,
+      "mountpoint": "/srv/dev-disk-by-uuid-a1b2c3d4-0004-4000-8000-000000000004",
+      "size": "984468455424",
+      "used": "412317138944",
+      "available": "572151316480",
+      "percentage": 42
+    },
+    {
+      "uuid": "a1b2c3d4-0005-4000-8000-000000000005",
+      "devicefile": "/dev/sdd2",
+      "parentdevicefile": "/dev/sdd",
+      "label": "old-backup",
+      "type": "ntfs",
+      "mounted": false,
+      "propreadonly": false,
+      "propreferenced": false,
+      "mountpoint": "",
+      "size": "-1",
+      "used": "-1",
+      "available": "-1",
+      "percentage": -1
+    }
+  ]
+}

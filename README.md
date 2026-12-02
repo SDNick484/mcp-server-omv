@@ -108,6 +108,10 @@ in `config.json` is the variable's name without `OMV_`, in lower case (`ssh_user
 | `omv_list_updates` | The upgradable packages with their installed and candidate versions, and the count, as of the NAS's last package index refresh. Read only: it neither refreshes the index nor installs anything |
 | `omv_list_shared_folders` | The shared folders: name, filesystem, relative and absolute path, comment, and the SMB and NFS shares that reference each one |
 | `omv_list_shares` | The SMB and NFS shares with the settings that decide who can reach them (enabled, guest access, read-only, browseable, NFS client and options), and whether each service is installed and enabled; an absent or disabled service is stated, not an error |
+| `omv_list_disks` | The physical disks: model, size, serial (masked unless asked), temperature, and SMART's overall verdict |
+| `omv_get_disk_health` | One disk's SMART information, attributes, and self-test log, with the concerns in plain sentences; refuses a device the disk list does not have |
+| `omv_list_filesystems` | Filesystems with label, type, mount point, size, used, available, percent, and mounted; an external drive shows up here with its usage |
+| `omv_list_raid_arrays` | Software RAID arrays with level, size, state, and members; says `available: false` and why when the md plugin is not installed |
 
 ## Who may call what
 
@@ -122,6 +126,10 @@ token, if you admit one, gets only `MCP_AUTOMATION_TIERS`. The tiers are `read`,
 | `omv_list_updates` | `read` |
 | `omv_list_shared_folders` | `read` |
 | `omv_list_shares` | `read` |
+| `omv_list_disks` | `read` |
+| `omv_get_disk_health` | `read` |
+| `omv_list_filesystems` | `read` |
+| `omv_list_raid_arrays` | `read` |
 
 ## Safety design
 
@@ -168,6 +176,7 @@ What the tests cover:
 | `test_runner.py` | The ssh argv and remote command against a stub `ssh` (hostile names and params), each failure's message, timeout, one call at a time, and the test fixtures |
 | `test_policy.py` | Every rule and deny group of the call policy, and that no refused call reaches the runner |
 | `test_status.py` | `omv_get_status` for OMV 7 and 8, an unreachable NAS, an unsupported major, capability detection from the plugin list and probes, the client's cache, `list_all`, and byte sizes |
+| `test_storage.py` | The four storage tools for OMV 7 and 8: the disk and SMART join, masked serials, disk health and its refusal of an unlisted device, filesystems including the external drive, RAID with and without the md plugin, and that no write method is called |
 | `test_doctor.py` | `check` and `doctor`, the `/healthz` check, and that `doctor --dump` scrubs addresses, keys, serial numbers, and e-mail addresses |
 | `test_services.py` | `omv_list_services` and `omv_list_updates` for OMV 7 and 8: the service rows, the settings allow-lists (free text and secrets never appear), the refusals, and that nothing is refreshed or installed |
 | `test_shares.py` | `omv_list_shared_folders` and `omv_list_shares` for OMV 7 and 8, absent and disabled services, NAS text kept as data, and the folder and filesystem lookups the write side reuses |
@@ -196,6 +205,10 @@ means a real NAS did something else; the rest are read in the OMV source only.
 | `O-SHARE-FIELDS` | medium | simulator-only |
 | `O-SMB-LIST` | medium | simulator-only |
 | `O-NFS-LIST` | medium | simulator-only |
+| `O-DISK-FIELDS` | low | simulator-only |
+| `O-SMART-FIELDS` | low | simulator-only |
+| `O-FS-FIELDS` | medium | simulator-only |
+| `O-MD-PLUGIN` | medium | simulator-only |
 
 `test_assumptions.py` fails if this table and `assumptions.py` disagree.
 
