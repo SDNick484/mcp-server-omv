@@ -5,7 +5,8 @@ same on Linux, macOS, and Windows without being on PATH. It appends one JSON lin
 by ``STUB_SSH_LOG``: ``{"event": "start", "pid": ..., "argv": [...]}`` when it starts and
 ``{"event": "end", "pid": ...}`` when it is about to exit. ``STUB_SSH_PLAN`` (JSON) says what to do:
 ``sleep`` (seconds, before answering), ``stdout``, ``stderr``, and ``exit``. The default answers ``null``
-with exit 0, as ``System.noop`` would.
+with exit 0, as a method that returns nothing (``Exec.stop``) does on a real NAS; ``System.noop`` answers a JSON
+string there (assumption O-RPC-CLI).
 """
 
 from __future__ import annotations

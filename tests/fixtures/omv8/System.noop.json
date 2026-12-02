@@ -1,4 +1,4 @@
 {
-  "_source": "Hand-built from the openmediavault source (master, 8.8.1): System.noop returns nothing, which omv-rpc prints as null. Replace with a hardware recording (HARDWARE_VALIDATION.md step 1).",
-  "_result": null
+  "_source": "Hand-built from the openmediavault source (master, 8.8.1), then corrected from a hardware recording (HARDWARE_VALIDATION.md step 1, OMV 8.2.7): on a real NAS System.noop prints a JSON string, a quote, not null. The text here is a placeholder; only the shape was recorded.",
+  "_result": "placeholder quote text"
 }
