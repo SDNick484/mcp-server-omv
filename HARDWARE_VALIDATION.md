@@ -36,6 +36,7 @@ and `src/omv_mcp/catalog.py` at step 6.
   ssh-keygen -t ed25519 -f ~/.ssh/omv-mcp -C omv-mcp -N ''
   # on the NAS
   sudo adduser --disabled-password --gecos '' omv-mcp
+  sudo usermod -aG _ssh omv-mcp                                 # OMV's sshd admits only the groups in AllowGroups
   sudo install -d -m 700 -o omv-mcp -g omv-mcp /home/omv-mcp/.ssh
   sudo -u omv-mcp vim /home/omv-mcp/.ssh/authorized_keys        # paste the one line of ~/.ssh/omv-mcp.pub
   sudo chmod 600 /home/omv-mcp/.ssh/authorized_keys
@@ -43,8 +44,8 @@ and `src/omv_mcp/catalog.py` at step 6.
   sudo visudo -cf /etc/sudoers.d/omv-mcp                        # expect: parsed OK
   ```
 
-  OMV's sshd settings normally let only members of the `ssh` group log in. If the login is refused, add the account
-  (`sudo adduser omv-mcp ssh`) and write down that you needed to: the README's account section should say so.
+  OMV's sshd settings let only members of the groups in `AllowGroups` log in (`sudo sshd -T | grep -i allowgroups`;
+  `root` and `_ssh` on the NAS this was checked on). If yours names another group, use that one and write it down.
   The account stops shell access and anything outside OMV. It does not limit what `omv-rpc` itself can do as root,
   which is why the call policy (step 9) sits in front of it.
 - **The settings.** The commands below use `nas.example.com` for your NAS, `~/.ssh/omv-mcp` for the key, and the

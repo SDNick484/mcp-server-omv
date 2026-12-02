@@ -95,7 +95,13 @@ must be called `omv-mcp`, or set `OMV_SSH_USER`.
 
    ```sh
    adduser --disabled-password --gecos "" omv-mcp
+   usermod -aG _ssh omv-mcp
    ```
+
+   The second line matters: OMV's SSH daemon only admits members of the groups its `AllowGroups` setting names
+   (`root` and `_ssh` on the NAS this was checked on). Without it the daemon refuses the key and the client falls
+   back to a password prompt that can never succeed. `sshd -T | grep -i allowgroups` shows the groups on your NAS;
+   if it lists `ssh` and not `_ssh`, use that.
 
    There is then no password to guess or reuse. Check that the second field is `*` or starts with `!`:
    `getent shadow omv-mcp | cut -d: -f2`. (If you would rather create the user on OMV's own Users page, see the
@@ -170,9 +176,10 @@ that group can call the same OMV RPC methods as root, with no program name to re
 [Safety design](#safety-design) applies unchanged. Choose it if you would rather not manage a sudoers file.
 
 **OMV may regenerate SSH or user settings (unverified).** OMV generates its SSH daemon configuration and its
-users' SSH settings from its own database, and as far as I know it can limit SSH logins to members of a group
-(`ssh`) and write users' public keys from the user page. None of this has been checked on a real NAS. So, when you
-can, create `omv-mcp` on OMV's Users page instead of with `adduser` (add it to the `ssh` group, and paste the
+users' SSH settings from its own database. It limits SSH logins to members of a group (`_ssh`, step 1; seen in one
+NAS's `sshd -T` output), and as far as I know it can write users' public keys from the user page. The rest has
+not been checked on a real NAS. So, when you
+can, create `omv-mcp` on OMV's Users page instead of with `adduser` (add it to the `_ssh` group, and paste the
 public key into its public keys field; whether that field accepts options such as `restrict` is also unverified),
 and run `mcp-server-omv check` again after every OMV update and after any change on the SSH, Users, or Apply
 pages. If `check` starts to fail with "refused the SSH login" after an update, this is the first place to look.
@@ -478,7 +485,7 @@ The server log (stderr, or `/var/log/mcp-server-omv/server.log` on Alpine) has s
 | What you see | What it means | What to do |
 | ------------ | ------------- | ---------- |
 | "No NAS is configured" | `OMV_HOST` is unset or invalid | Set `OMV_HOST` (and `OMV_SSH_USER`, `OMV_SSH_KEY`), then restart |
-| "The NAS refused the SSH login" | The key is not accepted for that account | Check `OMV_SSH_USER` and `OMV_SSH_KEY`, the line in `authorized_keys` (including `from=`), and, after an OMV update, whether OMV regenerated the account's SSH settings |
+| "The NAS refused the SSH login" | The account is not in the group OMV's SSH daemon admits, or the key is not accepted for it | On the NAS, `journalctl -u ssh -n 20` says which: "not allowed because none of user's groups are listed in AllowGroups" means `usermod -aG _ssh omv-mcp`. Otherwise check `OMV_SSH_USER` and `OMV_SSH_KEY`, the line in `authorized_keys` (including `from=`), and, after an OMV update, whether OMV regenerated the account's SSH settings |
 | "refused the SSH connection" | Nothing is listening on `OMV_SSH_PORT` | Check the port and that SSH is enabled in OMV (Services, SSH) |
 | "Could not reach the NAS over SSH" or "did not answer" | The network, or a slow call | Check `OMV_HOST`, the port, and that the NAS is up; raise `OMV_TIMEOUT` (1 to 170) for a slow call |
 | "host key does not match" | The NAS's key changed since it was trusted | If the NAS was reinstalled, remove its old line from `known_hosts`; otherwise do not connect until you know why |
