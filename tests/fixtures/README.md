@@ -50,3 +50,13 @@ list against the files.
 | `omv8/ShareMgmt.getCandidates.json` | hand-built, OMV 8.8.1 source; the three mounted filesystems of `nas` |
 | `omv8/SMB.getShareList.json` | hand-built, OMV 8.8.1 source; three SMB shares, one disabled and one open to guests |
 | `omv8/NFS.getShareList.json` | hand-built, OMV 8.8.1 source; three NFS shares, two clients on one folder |
+| `omv7/DiskMgmt.enumerateDevices.json` | hand-built, OMV 7.7.24 source; the four disks of `nas` (system disk, two data disks, external NVMe drive) |
+| `omv8/DiskMgmt.enumerateDevices.json` | hand-built, OMV 8.8.1 source; the four disks of `nas` (system disk, two data disks, external NVMe drive) |
+| `omv7/Smart.getInformation.json` | hand-built, OMV 7.7.24 source; the identity block of `/dev/sdb`, whatever the device asked |
+| `omv8/Smart.getInformation.json` | hand-built, OMV 8.8.1 source; the identity block of `/dev/sdb`, whatever the device asked |
+| `omv7/Smart.getAttributes.json` | hand-built, OMV 7.7.24 source; the attributes of `/dev/sdb`, a healthy disk, whatever the device asked |
+| `omv8/Smart.getAttributes.json` | hand-built, OMV 8.8.1 source; the attributes of `/dev/sdb`, a healthy disk, whatever the device asked |
+| `omv7/Smart.getSelfTestLogs.json` | hand-built, OMV 7.7.24 source; two passed self-tests of `/dev/sdb`, whatever the device asked |
+| `omv8/Smart.getSelfTestLogs.json` | hand-built, OMV 8.8.1 source; two passed self-tests of `/dev/sdb`, whatever the device asked |
+| `omv7/FileSystemMgmt.enumerateFilesystems.json` | hand-built, OMV 7.7.24 source; the system, two data, and external filesystems, plus one unmounted partition on the external drive |
+| `omv8/FileSystemMgmt.enumerateFilesystems.json` | hand-built, OMV 8.8.1 source; the system, two data, and external filesystems, plus one unmounted partition on the external drive |

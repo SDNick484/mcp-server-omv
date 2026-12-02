@@ -1,0 +1,57 @@
+{
+  "_source": "Hand-built from the openmediavault source (7.x, 7.7.24): DiskMgmt.enumerateDevices (no params), a list of the disks; the fields are unverified (O-DISK-FIELDS, Task 4). A made-up NAS named nas. Replace with a hardware recording (HARDWARE_VALIDATION.md step 3).",
+  "_result": [
+    {
+      "devicename": "sda",
+      "devicefile": "/dev/sda",
+      "canonicaldevicefile": "/dev/sda",
+      "devicefilebyid": "/dev/disk/by-id/ata-KINGSTON_SA400S37240G_50026B7785D0A001",
+      "vendor": "ATA",
+      "model": "KINGSTON SA400S37240G",
+      "serialnumber": "50026B7785D0A001",
+      "size": "240057409536",
+      "israid": false,
+      "isroot": true,
+      "isreadonly": false
+    },
+    {
+      "devicename": "sdb",
+      "devicefile": "/dev/sdb",
+      "canonicaldevicefile": "/dev/sdb",
+      "devicefilebyid": "/dev/disk/by-id/ata-WDC_WD40EFRX-68N32N0_WD-WCC7K0DEMO01",
+      "vendor": "ATA",
+      "model": "WDC WD40EFRX-68N32N0",
+      "serialnumber": "WD-WCC7K0DEMO01",
+      "size": "4000787030016",
+      "israid": false,
+      "isroot": false,
+      "isreadonly": false
+    },
+    {
+      "devicename": "sdc",
+      "devicefile": "/dev/sdc",
+      "canonicaldevicefile": "/dev/sdc",
+      "devicefilebyid": "/dev/disk/by-id/ata-WDC_WD40EFRX-68N32N0_WD-WCC7K0DEMO02",
+      "vendor": "ATA",
+      "model": "WDC WD40EFRX-68N32N0",
+      "serialnumber": "WD-WCC7K0DEMO02",
+      "size": "4000787030016",
+      "israid": false,
+      "isroot": false,
+      "isreadonly": false
+    },
+    {
+      "devicename": "sdd",
+      "devicefile": "/dev/sdd",
+      "canonicaldevicefile": "/dev/sdd",
+      "devicefilebyid": "/dev/disk/by-id/usb-ASM236X_NVME_DEMO0000000000000001-0:0",
+      "vendor": "ASMT",
+      "model": "ASM236X NVME",
+      "serialnumber": "DEMO0000000000000001",
+      "size": "1000204886016",
+      "israid": false,
+      "isroot": false,
+      "isreadonly": false
+    }
+  ]
+}

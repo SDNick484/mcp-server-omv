@@ -1,0 +1,21 @@
+{
+  "_source": "Hand-built from the openmediavault source (7.x, 7.7.24): Smart.getSelfTestLogs {devicefile}, here for /dev/sdb; the fields are unverified (O-SMART-FIELDS, Task 4). A made-up NAS named nas. Replace with a hardware recording (HARDWARE_VALIDATION.md step 3).",
+  "_result": [
+    {
+      "num": 1,
+      "description": "Short offline",
+      "status": "Completed without error",
+      "remaining": 0,
+      "lifetime": 21874,
+      "lbaoffirsterror": "-"
+    },
+    {
+      "num": 2,
+      "description": "Extended offline",
+      "status": "Completed without error",
+      "remaining": 0,
+      "lifetime": 21330,
+      "lbaoffirsterror": "-"
+    }
+  ]
+}

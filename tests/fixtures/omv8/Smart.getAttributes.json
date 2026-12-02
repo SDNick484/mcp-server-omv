@@ -1,0 +1,115 @@
+{
+  "_source": "Hand-built from the openmediavault source (master, 8.8.1): Smart.getAttributes {devicefile}, here for /dev/sdb, a healthy disk; the fields are unverified (O-SMART-FIELDS, Task 4). A made-up NAS named nas. Replace with a hardware recording (HARDWARE_VALIDATION.md step 3).",
+  "_result": [
+    {
+      "id": 1,
+      "attrname": "Raw_Read_Error_Rate",
+      "flag": "0x002f",
+      "value": 200,
+      "worst": 200,
+      "treshold": 51,
+      "whenfailed": "-",
+      "rawvalue": "0"
+    },
+    {
+      "id": 3,
+      "attrname": "Spin_Up_Time",
+      "flag": "0x0027",
+      "value": 176,
+      "worst": 174,
+      "treshold": 21,
+      "whenfailed": "-",
+      "rawvalue": "6200"
+    },
+    {
+      "id": 4,
+      "attrname": "Start_Stop_Count",
+      "flag": "0x0032",
+      "value": 100,
+      "worst": 100,
+      "treshold": 0,
+      "whenfailed": "-",
+      "rawvalue": "412"
+    },
+    {
+      "id": 5,
+      "attrname": "Reallocated_Sector_Ct",
+      "flag": "0x0033",
+      "value": 200,
+      "worst": 200,
+      "treshold": 140,
+      "whenfailed": "-",
+      "rawvalue": "0"
+    },
+    {
+      "id": 9,
+      "attrname": "Power_On_Hours",
+      "flag": "0x0032",
+      "value": 71,
+      "worst": 71,
+      "treshold": 0,
+      "whenfailed": "-",
+      "rawvalue": "21874"
+    },
+    {
+      "id": 10,
+      "attrname": "Spin_Retry_Count",
+      "flag": "0x0032",
+      "value": 100,
+      "worst": 100,
+      "treshold": 0,
+      "whenfailed": "-",
+      "rawvalue": "0"
+    },
+    {
+      "id": 12,
+      "attrname": "Power_Cycle_Count",
+      "flag": "0x0032",
+      "value": 100,
+      "worst": 100,
+      "treshold": 0,
+      "whenfailed": "-",
+      "rawvalue": "198"
+    },
+    {
+      "id": 194,
+      "attrname": "Temperature_Celsius",
+      "flag": "0x0022",
+      "value": 114,
+      "worst": 98,
+      "treshold": 0,
+      "whenfailed": "-",
+      "rawvalue": "36"
+    },
+    {
+      "id": 197,
+      "attrname": "Current_Pending_Sector",
+      "flag": "0x0032",
+      "value": 200,
+      "worst": 200,
+      "treshold": 0,
+      "whenfailed": "-",
+      "rawvalue": "0"
+    },
+    {
+      "id": 198,
+      "attrname": "Offline_Uncorrectable",
+      "flag": "0x0030",
+      "value": 100,
+      "worst": 253,
+      "treshold": 0,
+      "whenfailed": "-",
+      "rawvalue": "0"
+    },
+    {
+      "id": 199,
+      "attrname": "UDMA_CRC_Error_Count",
+      "flag": "0x0032",
+      "value": 200,
+      "worst": 200,
+      "treshold": 0,
+      "whenfailed": "-",
+      "rawvalue": "0"
+    }
+  ]
+}
