@@ -26,6 +26,32 @@ messages, or issues: use `nas.example.com`, `192.0.2.0/24`, and `user@example.co
 
 ## Releasing
 
-Not set up yet. The release workflow (PyPI trusted publishing on a `v*` tag) and its one-time PyPI steps arrive
-with the Alpine service task, and this section is filled in then. The version lives only in
-`src/omv_mcp/__init__.py`.
+The version lives only in `src/omv_mcp/__init__.py`. Pushing a tag like `v0.1.0` runs
+`.github/workflows/release.yml`, which publishes to PyPI and creates a GitHub release. No PyPI token is stored
+anywhere: PyPI's trusted publishing trusts the workflow instead.
+
+One-time setup, by the repository owner:
+
+1. On pypi.org, add a pending publisher for the project `mcp-server-omv` (Account settings, Publishing): owner
+   `SDNick484`, repository `mcp-server-omv`, workflow `release.yml`, environment `pypi`.
+2. On GitHub, create an environment named `pypi` (Settings, Environments). Require a reviewer if you want a
+   manual gate before each upload.
+
+For each release:
+
+1. Set `__version__` in `src/omv_mcp/__init__.py` (for example `0.1.0`) and rename the CHANGELOG `[Unreleased]`
+   heading to `## [0.1.0] - <date>`, with a fresh empty `[Unreleased]` above it. Merge that through a PR.
+2. Tag the merge commit and push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
+
+The workflow stops before publishing if the tag does not equal `v` plus `__version__`, if CHANGELOG.md has no
+section for that version, if `twine check --strict` fails, or if the built wheel does not install and answer an MCP
+client over stdio with the right version. The GitHub release notes are that CHANGELOG section.
+
+## The Alpine service
+
+`deploy/alpine/install.sh` installs the server as an OpenRC service (see the header of that file for the layout);
+`deploy/alpine/smoke-test.sh` is what CI runs, and you can run it too:
+
+```sh
+docker run --rm -v "$PWD:/src" -w /src python:3.12-alpine sh deploy/alpine/smoke-test.sh
+```

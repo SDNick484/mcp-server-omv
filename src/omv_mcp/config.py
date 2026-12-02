@@ -36,6 +36,7 @@ SETTINGS_ENV: dict[str, str] = {
     "OMV_SSH_USER": "ssh_user",
     "OMV_SSH_PORT": "ssh_port",
     "OMV_SSH_KEY": "ssh_key",
+    "OMV_SSH_KNOWN_HOSTS": "ssh_known_hosts",
     "OMV_SUDO": "sudo",
     "OMV_TIMEOUT": "timeout",
     "OMV_ALLOW_WRITES": "allow_writes",
@@ -68,6 +69,7 @@ class Settings:
     allow_writes: bool = False  # the write tier is off unless this is explicitly on
     dry_run: bool = False  # write tools report what they would send and send nothing
     log_unredacted: bool = False  # skip address masking in logs; secrets are always masked
+    ssh_known_hosts: str | None = None  # None: ssh uses ~/.ssh/known_hosts (the service sets a file in its state dir)
     # Problems found while loading, as sentences; logged at startup and shown by omv_get_status.
     problems: tuple[str, ...] = ()
 
@@ -164,5 +166,6 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         log_unredacted=_flag(
             _raw(env, data, "OMV_LOG_UNREDACTED"), "OMV_LOG_UNREDACTED", defaults.log_unredacted, problems
         ),
+        ssh_known_hosts=_text(_raw(env, data, "OMV_SSH_KNOWN_HOSTS")),
         problems=tuple(problems),
     )
