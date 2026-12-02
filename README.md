@@ -7,8 +7,8 @@ and 8. It runs `omv-rpc` on the NAS over SSH, so an MCP client such as Claude ca
 shares, and stage changes that you review and apply. There is no web-UI scraping and no agent on the NAS: the
 only thing it can run there is `omv-rpc`.
 
-> **Status: scaffold.** The server starts and answers `omv_get_status`, and nothing more yet. The NAS tools,
-> the SSH runner, and the call policy are being added one task at a time (see `docs/plans/v1.md`). Nothing has
+> **Status: scaffold.** The server starts and answers `omv_get_status`, and nothing more yet. The SSH runner and
+> the call policy are in; the NAS tools are being added one task at a time (see `docs/plans/v1.md`). Nothing has
 > been run against a real NAS: every detail of how OMV answers `omv-rpc` is a named assumption (see
 > [Verification status](#verification-status)).
 
@@ -118,9 +118,19 @@ token, if you admit one, gets only `MCP_AUTOMATION_TIERS`. The tiers are `read`,
 ## Safety design
 
 What exists now: writes are off by default, a malformed `OMV_HOST` or account name is refused before anything
-could use it, and the HTTP transport checks the Cloudflare Access assertion on every request. The NAS-side
-account setup, the call policy, and what the account does and does not limit are written up when the runner and
-the policy land.
+could use it, and the HTTP transport checks the Cloudflare Access assertion on every request.
+
+- **One remote command.** The runner (`runner.py`) can only build
+  `sudo -n /usr/sbin/omv-rpc -u admin <service> <method> <params>`, every part quoted, with service and method
+  names of letters and digits only. It runs the system `ssh` without a local shell, with stdin closed, and with
+  forwarding, agent, X11, and TTY requests off. One call at a time, each under `OMV_TIMEOUT`.
+- **A call policy in front of it.** Every call goes through `policy.py`, and the runner accepts only what the
+  policy allowed. Reads are allowed; anything else, including a method the policy does not know, is a write and
+  needs `OMV_ALLOW_WRITES=1`. A deny list refuses, in every mode, what v1 does not offer (commands, packages,
+  accounts and keys, destroying data, taking the NAS offline, `extraoptions`) and reads that return secrets.
+
+The NAS-side account setup, and what that account does and does not limit, are written up with the tools that
+use it.
 
 ## Troubleshooting
 
@@ -145,6 +155,8 @@ What the tests cover:
 | `test_stdio.py` | The console script over stdio with no NAS configured |
 | `test_assumptions.py` | Every assumption appears in the README table and in HARDWARE_VALIDATION.md |
 | `test_deploy.py` | The Alpine service files are OpenRC, the settings template holds placeholders only, and `release.yml` triggers only on a `v*` tag |
+| `test_runner.py` | The ssh argv and remote command against a stub `ssh` (hostile names and params), each failure's message, timeout, one call at a time, and the test fixtures |
+| `test_policy.py` | Every rule and deny group of the call policy, and that no refused call reaches the runner |
 
 The shared modules and their tests (`remote.py`, `logsafe.py`, `tasks.py`, `ratelimit.py`, `registry.py`,
 `lookup.py`, `tools.py`, `feedback.py`) come from
@@ -154,16 +166,19 @@ The shared modules and their tests (`remote.py`, `logsafe.py`, `tasks.py`, `rate
 
 These are the OpenMediaVault details the code depends on (claim, source, and for verified ones the evidence, in
 `src/omv_mcp/assumptions.py`). `hardware-verified` means seen working on a real NAS; `hardware-contradicted`
-means a real NAS did something else; the rest are read in the OMV source only. None yet.
+means a real NAS did something else; the rest are read in the OMV source only.
 
 | Assumption | Confidence | Status |
 | ---------- | ---------- | ------ |
+| `O-RPC-CLI` | medium | simulator-only |
+| `O-RPC-ERROR` | medium | simulator-only |
+| `O-SUDO` | medium | simulator-only |
 
 `test_assumptions.py` fails if this table and `assumptions.py` disagree.
 
 ## Roadmap
 
-- The SSH runner, the call policy, and version detection
+- Version and capability detection
 - Storage health, shares, two-phase changes, services and updates, and background jobs
 - Validate on hardware ([HARDWARE_VALIDATION.md](https://github.com/SDNick484/mcp-server-omv/blob/main/HARDWARE_VALIDATION.md))
 

@@ -1,0 +1,4 @@
+{
+  "_source": "Hand-built from the openmediavault source (7.x, 7.7.24): System.noop returns nothing, which omv-rpc prints as null. Replace with a hardware recording (HARDWARE_VALIDATION.md step 1).",
+  "_result": null
+}

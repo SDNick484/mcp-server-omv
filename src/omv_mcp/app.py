@@ -7,25 +7,32 @@ imports the tool modules, one per line, so each module registers its tools. Keep
 The lifespan loads the settings once at startup. Nothing here talks to the NAS: stdio startup never blocks
 on SSH (a client is built, and the NAS first contacted, by the first tool that needs it).
 
-Task 2 adds ``get_client()`` here (``OmvClient`` and its runner come with ``client.py``); until then
-``get_settings()`` is what a tool needs.
+``get_client()`` is how a tool reaches the NAS: one ``OmvClient`` per server run, so one runner and one
+call-at-a-time lock per NAS. Every call through it goes through the policy (``client.py``).
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
 from mcp.server import MCPServer
 
 from . import __version__
+from .client import OmvClient
 from .config import Settings, load_settings
 from .remote import request_state_security
+from .runner import Runner, SshRunner
 
 log = logging.getLogger(__name__)
 
 _settings: Settings | None = None
+_client: OmvClient | None = None
+
+# What get_client() builds the runner with. tests/conftest.py's fake_runner fixture swaps it for a FakeRunner,
+# so no test starts ssh. Either way the runner only accepts a policy Permit.
+make_runner: Callable[[Settings], Runner] = SshRunner
 
 
 def get_settings() -> Settings:
@@ -34,17 +41,28 @@ def get_settings() -> Settings:
     return _settings
 
 
+def get_client() -> OmvClient:
+    """The server's ``OmvClient``, built on first use. Only valid while the server is running."""
+    global _client
+    if _client is None:
+        settings = get_settings()
+        _client = OmvClient(settings, make_runner(settings))
+    return _client
+
+
 @asynccontextmanager
 async def lifespan(_server: MCPServer) -> AsyncIterator[None]:
     """Load the settings at startup, and say what is wrong with them (stderr only)."""
-    global _settings
+    global _settings, _client
     _settings = load_settings()
+    _client = None
     for problem in _settings.problems:
         log.warning("config: %s", problem)
     try:
         yield
     finally:
         _settings = None
+        _client = None
 
 
 mcp = MCPServer(

@@ -36,6 +36,32 @@ __all__ = ["ASSUMPTIONS", "BY_ID", "Assumption", "contradicted", "doctor_lines",
 
 ASSUMPTIONS: tuple[Assumption, ...] = (
     # Append new Assumption(...) entries below this line, in the order of the plan's tasks.
+    Assumption(
+        "O-RPC-CLI",
+        "`/usr/sbin/omv-rpc -u admin <service> <method> <json params>` makes one RPC call in the admin context. On "
+        "success it exits 0 and prints only the JSON result on stdout (`null` for a method that returns nothing, "
+        "such as System.noop); on an RPC error it exits 1 and prints the error on stderr.",
+        "openmediavault source, usr/sbin/omv-rpc (7.x at 7.7.24 and master at 8.8.1), as read for docs/plans/v1.md "
+        "section 2",
+        "medium",
+    ),
+    Assumption(
+        "O-RPC-ERROR",
+        'The error omv-rpc prints on stderr is one JSON object, {"response":null,"error":{"code":N,"message":"...",'
+        '"trace":"..."}}, with an integer code, a message a person can read, and the PHP trace in its own field.',
+        "openmediavault source, omv-rpc's error handler and the RPC exception serialization (7.x and master); "
+        "docs/plans/v1.md section 3 notes it is unverified that the exact text reaches stderr",
+        "medium",
+    ),
+    Assumption(
+        "O-SUDO",
+        "A non-root account with a NOPASSWD sudoers entry for `/usr/sbin/omv-rpc` can run `sudo -n /usr/sbin/omv-rpc "
+        "...` over a non-interactive SSH session with no TTY. Without that entry, `sudo -n` exits 1 with a line "
+        "starting `sudo: ` on stderr instead of prompting.",
+        "sudo(8) and sudoers(5) for -n; the account setup in docs/plans/v1.md section 4. Depends on the NAS's sudoers "
+        "defaults (requiretty, secure_path), which this server cannot see",
+        "medium",
+    ),
 )
 
 # by_id, not a dict comprehension: a repeated id fails at import instead of silently dropping an entry.
