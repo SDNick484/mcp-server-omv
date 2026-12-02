@@ -123,6 +123,8 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "openmediavault source, rpc/apt.inc (7.x at 7.7.24 and master at 8.8.1), as read for docs/plans/v1.md "
         "section 3, which marks the element fields unverified",
         "low",
+    ),
+    Assumption(
         "O-SHARE-FIELDS",
         "`ShareMgmt.getList` (paged, `{total, data}`) returns one object per shared folder with `uuid`, `name`, "
         "`reldirpath`, `comment`, `mntentref`, and the fields the list call adds: `device` (the device file), "
