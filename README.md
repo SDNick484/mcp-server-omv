@@ -104,6 +104,8 @@ in `config.json` is the variable's name without `OMV_`, in lower case (`ssh_user
 | Tool | What it does |
 | ---- | ------------ |
 | `omv_get_status` | Start here: whether a NAS is configured and reachable, its OpenMediaVault version, host name, uptime, load, memory, pending changes, reboot and update counts, which plugins and optional services it has, whether writes and dry run are on, and configuration problems |
+| `omv_list_services` | The NAS's services (SMB, NFS, SSH, the rsync server, and the rest) with enabled and running; name one (ssh, smb, nfs, rsyncd) for its key settings, from a fixed allow-list that never includes free-text options or secrets |
+| `omv_list_updates` | The upgradable packages with their installed and candidate versions, and the count, as of the NAS's last package index refresh. Read only: it neither refreshes the index nor installs anything |
 
 ## Who may call what
 
@@ -114,6 +116,8 @@ token, if you admit one, gets only `MCP_AUTOMATION_TIERS`. The tiers are `read`,
 | Tool | Tier |
 | ---- | ---- |
 | `omv_get_status` | `read` |
+| `omv_list_services` | `read` |
+| `omv_list_updates` | `read` |
 
 ## Safety design
 
@@ -161,6 +165,7 @@ What the tests cover:
 | `test_policy.py` | Every rule and deny group of the call policy, and that no refused call reaches the runner |
 | `test_status.py` | `omv_get_status` for OMV 7 and 8, an unreachable NAS, an unsupported major, capability detection from the plugin list and probes, the client's cache, `list_all`, and byte sizes |
 | `test_doctor.py` | `check` and `doctor`, the `/healthz` check, and that `doctor --dump` scrubs addresses, keys, serial numbers, and e-mail addresses |
+| `test_services.py` | `omv_list_services` and `omv_list_updates` for OMV 7 and 8: the service rows, the settings allow-lists (free text and secrets never appear), the refusals, and that nothing is refreshed or installed |
 
 The shared modules and their tests (`remote.py`, `logsafe.py`, `tasks.py`, `ratelimit.py`, `registry.py`,
 `lookup.py`, `tools.py`, `feedback.py`) come from
@@ -181,6 +186,8 @@ means a real NAS did something else; the rest are read in the OMV source only.
 | `O-VERSION-STRING` | medium | simulator-only |
 | `O-PLUGIN-LIST` | medium | simulator-only |
 | `O-404-MISSING` | medium | simulator-only |
+| `O-SERVICES-STATUS` | medium | simulator-only |
+| `O-APT-LIST` | low | simulator-only |
 
 `test_assumptions.py` fails if this table and `assumptions.py` disagree.
 

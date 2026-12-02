@@ -38,3 +38,7 @@ list against the files.
 | `omv8/Apt.enumerateUpgraded.json` | hand-built, OMV 8.8.1 source; a capability probe, no upgradable packages |
 | `omv7/MdMgmt.enumerateDevices.json` | hand-built, OMV 7.7.24 source; the md plugin is installed, no arrays |
 | `omv8/MdMgmt.enumerateDevices.error.json` | hand-built, OMV 8.8.1 source; the md plugin is absent, so error 404 |
+| `omv7/Services.getStatus.json` | hand-built, OMV 7.7.24 source; seven services of `nas`: ssh, smb, nfs, and ntp running, rsyncd, snmp, and ftp off |
+| `omv8/Services.getStatus.json` | hand-built, OMV 8.8.1 source; seven services of `nas`: ssh, smb, nfs, and ntp running, rsyncd, snmp, and ftp off |
+| `omv7/SSH.get.json` | hand-built, OMV 7.7.24 source; SSH settings of `nas`: key-only login, no root login, no forwarding |
+| `omv8/SSH.get.json` | hand-built, OMV 8.8.1 source; SSH settings of `nas`: key-only login, no root login, no forwarding |

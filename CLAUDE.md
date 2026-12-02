@@ -82,6 +82,9 @@ One bullet per file or area, so a task adds its own line and touches no other.
   one external NVMe drive, SMB and NFS, and the md plugin on `omv7/` only, so both paths are tested. Extend these
   files rather than adding a second NAS
 - `tests/test_runner.py` (with `tests/stub_ssh.py`, the portable stand-in for `ssh`) and `tests/test_policy.py`
+- `src/omv_mcp/toolsets/services.py`: `omv_list_services` (`Services.getStatus`; one named service adds its settings, only
+  the keys in that service's allow-list `SETTINGS`, never the raw object) and `omv_list_updates`
+  (`Apt.enumerateUpgraded`; read only, the hint points at `omv_start_job` kind `refresh_updates`). `tests/test_services.py`
 
 ## What changes together with a tool
 

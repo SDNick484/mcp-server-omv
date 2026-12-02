@@ -18,6 +18,8 @@ pytestmark = pytest.mark.anyio
 # One name per line: each tool's task adds its own line and touches no other.
 TOOL_NAMES = {
     "omv_get_status",
+    "omv_list_services",
+    "omv_list_updates",
 }
 
 # This server has no power-off tier (the shared remote.py knows it, but nothing here powers a device off).
