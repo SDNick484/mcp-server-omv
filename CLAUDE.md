@@ -173,7 +173,7 @@ authored as `Nick Andrade <SDNick484@users.noreply.github.com>`.
 
 Every v1 tool exists (see `TOOL_NAMES`), with the SSH runner, the call policy, the Alpine service, and the release
 workflow. All of it is tested against simulated `omv-rpc` answers only; nothing is verified on hardware.
-HARDWARE_VALIDATION.md is the checklist (the steps are written by the last v1 task).
+HARDWARE_VALIDATION.md is the checklist: one ordered run of 11 steps.
 
 ## Releases
 
