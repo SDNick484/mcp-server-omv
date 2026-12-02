@@ -24,15 +24,16 @@ One bullet per file or area, so a task adds its own line and touches no other.
 - `src/omv_mcp/__init__.py`: the version, and the only place it lives (`pyproject.toml` reads it)
 - `src/omv_mcp/app.py`: the `MCPServer` instance `mcp`, its lifespan (loads `Settings`; nothing talks to the NAS
   at startup), `get_settings()`, and `get_client()` (one `OmvClient` per run; `make_runner` is what tests swap).
-  Tool modules import `mcp` from here, never from `server.py`
+  Tool modules import `mcp` from here, never from `server.py`. The `instructions=` string is what the model reads
+  first; `tests/test_instructions.py` holds it to the README's four points, real tool names only, and 120 words
 - `src/omv_mcp/server.py`: imports `mcp` from `app`, then one `import omv_mcp.toolsets.<area>` line per tool module,
   then `trim_tools(mcp)`. Exports a module-level `mcp` (the shared authorization test imports it). A plain
   `import` and not `from .tools import <area>`, because ruff's isort merges the `from` form into one line
 - `src/omv_mcp/toolsets/__init__.py`: empty. The package is `toolsets` because the synced `tools.py` owns the name
   `omv_mcp.tools`
 - `src/omv_mcp/toolsets/status.py`: `omv_get_status`: the configuration, then the NAS's version, health, and capabilities;
-  it always answers, with `error` saying what failed when the NAS cannot be reached
-- `src/omv_mcp/toolsets/storage.py`: `omv_list_disks`, `omv_get_disk_health`, `omv_list_filesystems`, and `omv_list_raid_arrays`; every field is read defensively (assumptions `O-DISK-FIELDS`, `O-SMART-FIELDS`, `O-FS-FIELDS`, `O-MD-PLUGIN`), serials are masked unless asked, and a device is sent to `Smart.*` only when it is in the disk list
+  it always answers, with `error` saying what failed when the NAS cannot be reached; `tests/test_status.py`
+- `src/omv_mcp/toolsets/storage.py`: `omv_list_disks`, `omv_get_disk_health`, `omv_list_filesystems`, and `omv_list_raid_arrays`; every field is read defensively (assumptions `O-DISK-FIELDS`, `O-SMART-FIELDS`, `O-FS-FIELDS`, `O-MD-PLUGIN`), serials are masked unless asked, and a device is sent to `Smart.*` only when it is in the disk list; `tests/test_storage.py`
 - `src/omv_mcp/config.py`: `Settings` from `OMV_*` environment variables and `config.json`; `SETTINGS_ENV` maps
   each variable to its field; a bad value becomes a sentence in `Settings.problems`, never an exception
 - `src/omv_mcp/errors.py`: `OmvError(ToolError)`, what a tool raises for anything the model or person can act on,
@@ -54,7 +55,7 @@ One bullet per file or area, so a task adds its own line and touches no other.
   `{"bytes", "human"}` (`"1.8 TiB"`) or None, `to_bytes()` reads what OMV sent (int, float, or digit string)
 - `src/omv_mcp/doctor.py`: `check` and `doctor` (layer by layer), and `doctor --dump DIR`, which records the calls in
   `DUMP_CALLS` as scrubbed fixture files (`Scrubber`: addresses, serials, WWNs, keys, e-mail addresses; one entry
-  per line, add yours when a task needs a fixture from a real NAS)
+  per line, add yours when a task needs a fixture from a real NAS). `tests/test_doctor.py`
 - `src/omv_mcp/assumptions.py`: `ASSUMPTIONS`, one `Assumption(...)` per entry; the record and the queries are
   the shared `registry.py`
 - `src/omv_mcp/cli.py`: `serve` (stdio, or `--http` through `remote.add_http_arguments(default_port=8719,
@@ -80,7 +81,9 @@ One bullet per file or area, so a task adds its own line and touches no other.
   `FakeRunner` and its `fake_runner` fixture, documented in its docstring), `test_tools.py` (`TOOL_NAMES`),
   `test_config.py` (also checks the README settings table against `config.py`), `test_cli.py`, `test_stdio.py`,
   `test_assumptions.py`, `test_deploy.py` (the service files are OpenRC, the env template holds placeholders only,
-  `release.yml` triggers only on a `v*` tag). Async tests use anyio's plugin, not pytest-asyncio
+  `release.yml` triggers only on a `v*` tag), `test_redaction.py` (the redactor every result passes through),
+  and `test_instructions.py` (the server instructions, and the README's tool table, tier table, account setup,
+  dash characters, and addresses). Async tests use anyio's plugin, not pytest-asyncio
 - `tests/fixtures/`: `omv7/` and `omv8/`, `<Service>.<method>.json` and `.error.json`, each with `_source`; its
   `README.md` has the format and the index, one row per file. The NAS in them is `nas`: a system disk, two data disks,
   one external NVMe drive, SMB and NFS, and the md plugin on `omv7/` only, so both paths are tested. Extend these
@@ -91,7 +94,8 @@ One bullet per file or area, so a task adds its own line and touches no other.
   (`Apt.enumerateUpgraded`; read only, the hint points at `omv_start_job` kind `refresh_updates`). `tests/test_services.py`
 - `src/omv_mcp/toolsets/shares.py`: `omv_list_shared_folders` and `omv_list_shares` (SMB and NFS; an absent or disabled
   service is stated, never an error), and the reusable lookups `find_shared_folder` / `require_shared_folder` (by name)
-  and `find_filesystem` (by label or device file, from `ShareMgmt.getCandidates`). NAS text stays in data fields
+  and `find_filesystem` (by label or device file, from `ShareMgmt.getCandidates`). NAS text stays in data fields.
+  `tests/test_shares.py`
 - `src/omv_mcp/jobs.py`: background jobs: the job table (`get_table()`, one per client, so a restart starts empty)
   and one follower task per job (`spawn_task`) polling `Exec.getOutput` only, never `Exec.isRunning`. Other tools use
   `run_job(kind_label, service, method, params, origin=..., target=...)` (the starting call uses `origin`, the
@@ -167,8 +171,8 @@ authored as `Nick Andrade <SDNick484@users.noreply.github.com>`.
 
 ## Status
 
-One tool (`omv_get_status`), the SSH runner, the call policy, and version and capability detection. Nothing is
-verified on hardware.
+Every v1 tool exists (see `TOOL_NAMES`), with the SSH runner, the call policy, the Alpine service, and the release
+workflow. All of it is tested against simulated `omv-rpc` answers only; nothing is verified on hardware.
 HARDWARE_VALIDATION.md is the checklist (the steps are written by the last v1 task).
 
 ## Releases
