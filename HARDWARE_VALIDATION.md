@@ -93,6 +93,68 @@ Confirms: **O-RPC-CLI**, **O-RPC-ERROR**, **O-SUDO**.
 
 ---
 
+## 2. Status and capabilities
+
+Needs step 1 to have passed. First by hand, to see the three answers the server's detection reads. Run each over
+the same ssh command as step 1 and keep the output (it names your host and disks, so look it over before pasting it
+anywhere).
+
+```sh
+ssh -o BatchMode=yes -i ~/.ssh/omv-mcp omv-mcp@nas.example.com -- \
+  "sudo -n /usr/sbin/omv-rpc -u admin System getInformation '{}'" | python -m json.tool
+ssh -o BatchMode=yes -i ~/.ssh/omv-mcp omv-mcp@nas.example.com -- \
+  "sudo -n /usr/sbin/omv-rpc -u admin Plugin enumeratePlugins '{}'" | python -m json.tool
+ssh -o BatchMode=yes -i ~/.ssh/omv-mcp omv-mcp@nas.example.com -- \
+  "sudo -n /usr/sbin/omv-rpc -u admin NoSuchService getSettings '{}'" 2>&1 | head -c 400
+```
+
+Expected: `System.getInformation` prints one object with `hostname`, `version` (for example `7.7.24-7 (Sandworm)`),
+`uptime` in seconds, `loadAverage` as `{"1min": ..., "5min": ..., "15min": ...}`, `memTotal`, `memFree`, `memUsed`, and
+`memAvailable` in bytes, `configDirty`, `dirtyModules`, `rebootRequired`, and `availablePkgUpdates`.
+`Plugin.enumeratePlugins` prints a list in which each plugin has a `name` and an `installed` flag, and
+`openmediavault-md` is `installed: true` exactly when the RAID page exists in the web interface. The third command
+prints an error whose `code` is `404`.
+
+Then the server's own view:
+
+```sh
+export OMV_HOST=nas.example.com OMV_SSH_KEY=~/.ssh/omv-mcp
+mcp-server-omv check
+mcp-server-omv call omv_get_status
+mcp-server-omv doctor
+```
+
+Expected: `check` prints `OK   OMV <version> (major 7 or 8); services present: ...`. `omv_get_status` reports the same
+version and major, the host name, an uptime, a load, memory numbers that match the web interface's dashboard, whether
+changes are pending, whether a reboot is needed, the update count, the installed plugins, and for each of `MdMgmt`,
+`SMB`, `NFS`, `Rsyncd`, `Smart`, and `Apt` whether the NAS has it: `MdMgmt` is `true` only with the md plugin, and a
+service you have not installed is `false`. `doctor` prints `OK` for every layer and says, for each service, whether
+the plugin list or a probe call decided it.
+
+Finally record fixtures, so the tests run against your NAS:
+
+```sh
+mcp-server-omv doctor --dump ./recorded
+ls recorded/omv*/
+grep -rniE '([0-9]{1,3}\.){3}[0-9]{1,3}|@|ssh-(rsa|ed25519)' recorded/ | grep -v 'example.com\|192.0.2\|198.51.100\|203.0.113'
+```
+
+Expected: one `<Service>.<method>.json` per call, plus `.error.json` for a probe OMV answered with an error, and the
+`grep` prints nothing (no address, key, or e-mail address survived the scrubbing). Read the files before you share
+them; the fixtures README says where they go. If the grep finds something, that is a bug in `doctor.py`'s scrubber:
+report which line, with the value replaced by its shape.
+
+If `version` is missing or its major is not 7 or 8, **O-VERSION-STRING** is contradicted (or the NAS is not
+supported). If a field in the `System.getInformation` list above is missing or has another type, **O-INFO-FIELDS** is
+contradicted: keep the output. If `Plugin.enumeratePlugins` is not a list with `name` and `installed`, or
+`doctor` says the plugin list could not be read, **O-PLUGIN-LIST** is contradicted. If the missing-service call does
+not end in error `404`, or a service you know is installed shows as absent, **O-404-MISSING** is contradicted: say
+which probe.
+
+Confirms: **O-INFO-FIELDS**, **O-VERSION-STRING**, **O-PLUGIN-LIST**, **O-404-MISSING**.
+
+---
+
 ## Which step confirms what
 
 | Assumption | Step | Confidence before | Notes |
@@ -100,3 +162,7 @@ Confirms: **O-RPC-CLI**, **O-RPC-ERROR**, **O-SUDO**.
 | `O-RPC-CLI` | 1 | medium | exit codes and which stream carries what |
 | `O-RPC-ERROR` | 1 | medium | the error JSON shape on stderr |
 | `O-SUDO` | 1 | medium | `sudo -n` with the absolute path, no TTY |
+| `O-INFO-FIELDS` | 2 | medium | the fields and types of `System.getInformation` |
+| `O-VERSION-STRING` | 2 | medium | the major is the digits before the first dot of `version` |
+| `O-PLUGIN-LIST` | 2 | medium | `Plugin.enumeratePlugins` shape; `openmediavault-md` provides MdMgmt |
+| `O-404-MISSING` | 2 | medium | a missing service is error 404; the probe methods exist when it is present |

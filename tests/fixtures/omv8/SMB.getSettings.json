@@ -1,0 +1,17 @@
+{
+  "_source": "Hand-built from the openmediavault source (master, 8.8.1): SMB.getSettings; a subset of the fields, the probe only needs it to answer. A made-up NAS named nas. Replace with a hardware recording (HARDWARE_VALIDATION.md step 2).",
+  "enable": true,
+  "workgroup": "WORKGROUP",
+  "serverstring": "%h server",
+  "loglevel": "0",
+  "usesendfile": true,
+  "aio": true,
+  "nullpasswords": false,
+  "localmaster": true,
+  "timeserver": false,
+  "winssupport": false,
+  "winsserver": "",
+  "homesenable": false,
+  "homesbrowseable": true,
+  "extraoptions": ""
+}

@@ -5,7 +5,9 @@ serve   speak MCP: stdio by default (the client launches it), or --http for a lo
 call    call one tool exactly as the model would (through an in-process MCP client, so arguments are
         validated the same way) and print the result: ``call omv_get_status``, ``call tools``.
 
-Tasks 3 and 10 add ``check`` and ``doctor``.
+check   first contact in one line: can this server run omv-rpc on the NAS, and what is it (doctor.py)
+doctor  check config, connection, version, plugins, and services layer by layer and say what failed;
+        ``--dump DIR`` records scrubbed fixtures from the NAS (doctor.py)
 """
 
 from __future__ import annotations
@@ -17,9 +19,15 @@ import json
 import logging
 import os
 import sys
+from pathlib import Path
+from typing import TYPE_CHECKING
 
 from . import __version__, remote
+from .errors import OmvError
 from .logsafe import setup_logging
+
+if TYPE_CHECKING:
+    from .client import OmvClient
 
 
 def _setup_logging(args: argparse.Namespace, default: int = logging.INFO) -> None:
@@ -62,13 +70,55 @@ async def _cmd_call(args: argparse.Namespace) -> int:
     return 0
 
 
+# --- check and doctor ---------------------------------------------------------------------
+def _client() -> OmvClient:
+    from . import app
+    from .client import OmvClient
+    from .config import load_settings
+
+    settings = load_settings()
+    return OmvClient(settings, app.make_runner(settings))  # make_runner is what tests swap for a FakeRunner
+
+
+async def _cmd_check(args: argparse.Namespace) -> int:
+    from .doctor import run_check
+
+    client = _client()
+    ok, line = await run_check(client)
+    print(("OK   " if ok else "FAIL ") + line, file=sys.stdout if ok else sys.stderr)
+    return 0 if ok else 1
+
+
+async def _cmd_doctor(args: argparse.Namespace) -> int:
+    from .doctor import render, run_doctor, to_json
+
+    client = _client()
+    report = await run_doctor(client, dump_dir=Path(args.dump) if args.dump else None)
+    print(to_json(report) if args.json else render(report, verbose=bool(args.verbose)))
+    return 0 if report.ok else 1
+
+
 # --- serve --http ---------------------------------------------------------------------------
 async def check_health() -> bool:
-    """/healthz for `serve --http`. Healthy while the process is up; Task 3 makes it depend on the NAS.
+    """/healthz for `serve --http`: healthy unless the NAS is known to be unreachable.
+
+    "Known" means the last call failed in SSH, sudo, or a timeout (``OmvClient.reachable`` is False). Then one
+    ``System.noop`` is tried, so a NAS that came back is noticed without waiting for a tool call. With no client
+    yet (nothing has called the NAS) or no NAS configured, the process being up is health enough. It never calls the
+    NAS otherwise, so a monitor can poll it often.
 
     It returns a bare bool on purpose: /healthz is answered before the Cloudflare Access check, so anything
     in its body (a host name, say) would be public.
     """
+    from . import app
+
+    client = app.current_client()
+    if client is None or client.reachable is not False:
+        return True
+    try:
+        await client.call("System", "noop")
+    except OmvError:
+        return False
     return True
 
 
@@ -95,6 +145,14 @@ def build_parser() -> argparse.ArgumentParser:
     call.add_argument("tool", help="tool name, or 'tools' to list them")
     call.add_argument("args", nargs="*", metavar="key=value", help="tool arguments (values are JSON if they parse)")
     call.add_argument("--dry-run", action="store_true", help="write tools send nothing")
+    sub.add_parser("check", parents=[common], help="First contact in one line: reach the NAS and say what it is")
+    doctor = sub.add_parser("doctor", parents=[common], help="Check each layer to the NAS and say what failed")
+    doctor.add_argument("--json", action="store_true", help="print the report as JSON")
+    doctor.add_argument(
+        "--dump",
+        metavar="DIR",
+        help="also record the NAS's answers as scrubbed fixture files under DIR/omv<major>/ (read them before sharing)",
+    )
     return parser
 
 
@@ -109,6 +167,13 @@ def main(argv: list[str] | None = None) -> None:
         _setup_logging(args, default=logging.WARNING)
         with contextlib.suppress(KeyboardInterrupt):
             sys.exit(asyncio.run(_cmd_call(args)))
+        sys.exit(130)
+
+    if args.cmd in ("check", "doctor"):
+        _setup_logging(args, default=logging.WARNING)
+        run = _cmd_check if args.cmd == "check" else _cmd_doctor
+        with contextlib.suppress(KeyboardInterrupt):
+            sys.exit(asyncio.run(run(args)))
         sys.exit(130)
 
     _setup_logging(args)

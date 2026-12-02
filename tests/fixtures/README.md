@@ -22,3 +22,19 @@ list against the files.
 | ------- | ------ |
 | `omv7/System.noop.json` | hand-built, OMV 7.7.24 source |
 | `omv8/System.noop.json` | hand-built, OMV 8.8.1 source |
+| `omv7/System.getInformation.json` | hand-built, OMV 7.7.24 source; the NAS `nas` (system disk, two data disks, one external NVMe drive) |
+| `omv7/Plugin.enumeratePlugins.json` | hand-built, OMV 7.7.24 source; the md plugin is installed here |
+| `omv7/SMB.getSettings.json` | hand-built, OMV 7.7.24 source; a capability probe, SMB present |
+| `omv7/NFS.getSettings.json` | hand-built, OMV 7.7.24 source; a capability probe, NFS present |
+| `omv7/Rsyncd.getSettings.json` | hand-built, OMV 7.7.24 source; a capability probe, rsync server present and disabled |
+| `omv7/Smart.getList.json` | hand-built, OMV 7.7.24 source; a capability probe, the four disks of `nas` |
+| `omv7/Apt.enumerateUpgraded.json` | hand-built, OMV 7.7.24 source; a capability probe, three upgradable packages |
+| `omv8/System.getInformation.json` | hand-built, OMV 8.8.1 source; the NAS `nas` (system disk, two data disks, one external NVMe drive) |
+| `omv8/Plugin.enumeratePlugins.json` | hand-built, OMV 8.8.1 source; the md plugin is absent here |
+| `omv8/SMB.getSettings.json` | hand-built, OMV 8.8.1 source; a capability probe, SMB present |
+| `omv8/NFS.getSettings.json` | hand-built, OMV 8.8.1 source; a capability probe, NFS present |
+| `omv8/Rsyncd.getSettings.json` | hand-built, OMV 8.8.1 source; a capability probe, rsync server present and disabled |
+| `omv8/Smart.getList.json` | hand-built, OMV 8.8.1 source; a capability probe, the four disks of `nas` |
+| `omv8/Apt.enumerateUpgraded.json` | hand-built, OMV 8.8.1 source; a capability probe, no upgradable packages |
+| `omv7/MdMgmt.enumerateDevices.json` | hand-built, OMV 7.7.24 source; the md plugin is installed, no arrays |
+| `omv8/MdMgmt.enumerateDevices.error.json` | hand-built, OMV 8.8.1 source; the md plugin is absent, so error 404 |

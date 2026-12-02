@@ -1,0 +1,4 @@
+{
+  "_source": "Hand-built from the openmediavault source (7.x, 7.7.24): MdMgmt.enumerateDevices, from the openmediavault-md plugin; the NAS nas has no RAID arrays yet. Replace with a hardware recording (HARDWARE_VALIDATION.md step 2).",
+  "_result": []
+}

@@ -1,0 +1,46 @@
+{
+  "_source": "Hand-built from the openmediavault source (master, 8.8.1): Smart.getList {start, limit}; the fields are unverified (O-SMART-FIELDS, Task 4). A made-up NAS named nas. Replace with a hardware recording (HARDWARE_VALIDATION.md step 2).",
+  "total": 4,
+  "data": [
+    {
+      "devicename": "sda",
+      "devicefile": "/dev/sda",
+      "canonicaldevicefile": "/dev/sda",
+      "devicemodel": "KINGSTON SA400S37240G",
+      "serialnumber": "50026B7785D0A001",
+      "temperature": 31,
+      "overallstatus": "GOOD",
+      "monitor": true
+    },
+    {
+      "devicename": "sdb",
+      "devicefile": "/dev/sdb",
+      "canonicaldevicefile": "/dev/sdb",
+      "devicemodel": "WDC WD40EFRX-68N32N0",
+      "serialnumber": "WD-WCC7K0DEMO01",
+      "temperature": 36,
+      "overallstatus": "GOOD",
+      "monitor": true
+    },
+    {
+      "devicename": "sdc",
+      "devicefile": "/dev/sdc",
+      "canonicaldevicefile": "/dev/sdc",
+      "devicemodel": "WDC WD40EFRX-68N32N0",
+      "serialnumber": "WD-WCC7K0DEMO02",
+      "temperature": 37,
+      "overallstatus": "GOOD",
+      "monitor": true
+    },
+    {
+      "devicename": "sdd",
+      "devicefile": "/dev/sdd",
+      "canonicaldevicefile": "/dev/sdd",
+      "devicemodel": "ASM236X NVME",
+      "serialnumber": "DEMO0000000000000001",
+      "temperature": 29,
+      "overallstatus": "GOOD",
+      "monitor": false
+    }
+  ]
+}

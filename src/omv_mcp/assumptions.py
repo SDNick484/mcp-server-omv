@@ -62,6 +62,46 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "defaults (requiretty, secure_path), which this server cannot see",
         "medium",
     ),
+    Assumption(
+        "O-INFO-FIELDS",
+        "`System.getInformation` (no params, admin context) returns an object with `hostname`, `version`, `uptime` "
+        "(seconds), `loadAverage` (an object with `1min`, `5min`, and `15min`), `memTotal`, `memFree`, `memUsed`, and "
+        "`memAvailable` (bytes), `configDirty` (bool), `dirtyModules` (list of module names), `rebootRequired` "
+        "(bool), and `availablePkgUpdates` (a count). omv_get_status reads each defensively and leaves out what is "
+        "missing or the wrong type.",
+        "openmediavault source, rpc/system.inc getInformation (7.x at 7.7.24 and master at 8.8.1), as read for "
+        "docs/plans/v1.md section 3; the value types and the loadAverage layout are from memory of the web interface's "
+        "dashboard, not checked",
+        "medium",
+    ),
+    Assumption(
+        "O-VERSION-STRING",
+        "`System.getInformation`'s `version` starts with the major and a dot, as in `7.7.24-7 (Sandworm)` or "
+        "`8.8.1-1 (Synchrony)`, so the major is the digits before the first dot. A version that does not parse is "
+        "reported as unsupported, and reads still work.",
+        "openmediavault source, the version the web interface shows, as read for docs/plans/v1.md section 3",
+        "medium",
+    ),
+    Assumption(
+        "O-PLUGIN-LIST",
+        "`Plugin.enumeratePlugins` (no params) returns a list of plugin packages (or the same list under `data`), "
+        "each with a `name` (such as `openmediavault-md`) and an `installed` flag that is true when it is installed. "
+        "MdMgmt is provided by `openmediavault-md` on both OMV 7 and 8, so that plugin being absent means the service "
+        "is absent. A list in another shape is read as unknown, and the plugin services are probed instead.",
+        "openmediavault source, rpc/plugin.inc (7.x and master) and the plugin packaging, as read for "
+        "docs/plans/v1.md sections 3 and 6; the field names are not checked",
+        "medium",
+    ),
+    Assumption(
+        "O-404-MISSING",
+        "A call to a service or method that does not exist makes omv-rpc exit 1 with an error whose `code` is 404, "
+        "and any other answer from a service (a result, or an error with another code) means the service is there. "
+        "The optional-service probes (SMB.getSettings, NFS.getSettings, Rsyncd.getSettings, Smart.getList, "
+        "Apt.enumerateUpgraded, MdMgmt.enumerateDevices) name methods that exist on the service when it is present.",
+        "openmediavault source, the RPC dispatcher's 'RPC service not found' and 'method not found' exceptions "
+        "(7.x and master); docs/plans/v1.md section 3 notes it is unverified that the exact text reaches stderr",
+        "medium",
+    ),
 )
 
 # by_id, not a dict comprehension: a repeated id fails at import instead of silently dropping an entry.

@@ -103,7 +103,7 @@ in `config.json` is the variable's name without `OMV_`, in lower case (`ssh_user
 
 | Tool | What it does |
 | ---- | ------------ |
-| `omv_get_status` | Start here: whether a NAS is configured, whether writes and dry run are on, and configuration problems |
+| `omv_get_status` | Start here: whether a NAS is configured and reachable, its OpenMediaVault version, host name, uptime, load, memory, pending changes, reboot and update counts, which plugins and optional services it has, whether writes and dry run are on, and configuration problems |
 
 ## Who may call what
 
@@ -134,7 +134,9 @@ use it.
 
 ## Troubleshooting
 
-`omv_get_status` (or `mcp-server-omv call omv_get_status`) lists configuration problems, one sentence each.
+`omv_get_status` (or `mcp-server-omv call omv_get_status`) lists configuration problems, one sentence each, and says
+why the NAS could not be reached. `mcp-server-omv check` is first contact in one line; `mcp-server-omv doctor` checks
+each layer (settings, ssh and sudo, version, plugins, services) and says which one failed.
 
 ## Development
 
@@ -157,6 +159,8 @@ What the tests cover:
 | `test_deploy.py` | The Alpine service files are OpenRC, the settings template holds placeholders only, and `release.yml` triggers only on a `v*` tag |
 | `test_runner.py` | The ssh argv and remote command against a stub `ssh` (hostile names and params), each failure's message, timeout, one call at a time, and the test fixtures |
 | `test_policy.py` | Every rule and deny group of the call policy, and that no refused call reaches the runner |
+| `test_status.py` | `omv_get_status` for OMV 7 and 8, an unreachable NAS, an unsupported major, capability detection from the plugin list and probes, the client's cache, `list_all`, and byte sizes |
+| `test_doctor.py` | `check` and `doctor`, the `/healthz` check, and that `doctor --dump` scrubs addresses, keys, serial numbers, and e-mail addresses |
 
 The shared modules and their tests (`remote.py`, `logsafe.py`, `tasks.py`, `ratelimit.py`, `registry.py`,
 `lookup.py`, `tools.py`, `feedback.py`) come from
@@ -173,12 +177,15 @@ means a real NAS did something else; the rest are read in the OMV source only.
 | `O-RPC-CLI` | medium | simulator-only |
 | `O-RPC-ERROR` | medium | simulator-only |
 | `O-SUDO` | medium | simulator-only |
+| `O-INFO-FIELDS` | medium | simulator-only |
+| `O-VERSION-STRING` | medium | simulator-only |
+| `O-PLUGIN-LIST` | medium | simulator-only |
+| `O-404-MISSING` | medium | simulator-only |
 
 `test_assumptions.py` fails if this table and `assumptions.py` disagree.
 
 ## Roadmap
 
-- Version and capability detection
 - Storage health, shares, two-phase changes, services and updates, and background jobs
 - Validate on hardware ([HARDWARE_VALIDATION.md](https://github.com/SDNick484/mcp-server-omv/blob/main/HARDWARE_VALIDATION.md))
 
