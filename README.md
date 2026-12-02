@@ -10,11 +10,11 @@ only thing it can run there is `omv-rpc`.
 > **Status: v1 feature-complete, run once on a real NAS.** Every tool below exists. The first hardware run
 > (2026-12-01 and 2026-12-02: one OpenMediaVault NAS in a virtual machine, OMV 8.2.7 and then 8.8.1) checked the 31
 > OMV details the code depends on (see [Verification status](#verification-status)): 11 of the 31 held (6 of them
-> after the claim was corrected), 2 did not, and 18 are not confirmed yet, mostly because that NAS had no md
+> after the claim was corrected), 1 did not, and 19 are not confirmed yet, mostly because that NAS had no md
 > plugin, no SMART data, one NFS export, and no external drive. What did not hold is filed as issues
 > [#36](https://github.com/SDNick484/mcp-server-omv/issues/36) to
 > [#44](https://github.com/SDNick484/mcp-server-omv/issues/44). #36 (OMV's error code), #37 (the pending module
-> names), and #39 (SMB is `samba`) are fixed in the code and wait for a hardware re-check; the rest are not fixed
+> names), #39 (SMB is `samba`), and #40 (the method catalog) are fixed in the code and wait for a hardware re-check; the rest are not fixed
 > yet, so today: `omv_create_nfs_share` is refused by OMV 8.2.7, `omv_get_disk_health` reports a disk without SMART
 > data as failing, `omv_list_updates` does not show the installed version, and `omv_create_shared_folder` never
 > answers `unchanged`. Each detail of how OMV answers is a named assumption, and
@@ -583,7 +583,7 @@ issue that changes the code; the rest are read in the OMV source only, and a not
 | `O-APPLY` | medium | simulator-only |
 | `O-REVERT` | medium | hardware-verified |
 | `O-SET-MARKS-DIRTY` | medium | simulator-only |
-| `O-CATALOG` | low | hardware-contradicted |
+| `O-CATALOG` | low | simulator-only |
 
 `test_assumptions.py` fails if this table and `assumptions.py` disagree.
 
