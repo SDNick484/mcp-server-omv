@@ -60,3 +60,13 @@ list against the files.
 | `omv8/Smart.getSelfTestLogs.json` | hand-built, OMV 8.8.1 source; two passed self-tests of `/dev/sdb`, whatever the device asked |
 | `omv7/FileSystemMgmt.enumerateFilesystems.json` | hand-built, OMV 7.7.24 source; the system, two data, and external filesystems, plus one unmounted partition on the external drive |
 | `omv8/FileSystemMgmt.enumerateFilesystems.json` | hand-built, OMV 8.8.1 source; the system, two data, and external filesystems, plus one unmounted partition on the external drive |
+| `omv7/Apt.update.json` | hand-built, OMV 7.7.24 source; the status file of a package index refresh |
+| `omv7/Exec.getOutput.json` | hand-built, OMV 7.7.24 source; a job that has ended well |
+| `omv7/Exec.stop.json` | hand-built, OMV 7.7.24 source; SIGTERM sent, nothing returned |
+| `omv7/Smart.getScheduleList.json` | hand-built, OMV 7.7.24 source; short and long tests on `/dev/sdb`, a short one on `/dev/sdd` |
+| `omv7/Smart.executeScheduledTest.json` | hand-built, OMV 7.7.24 source; the status file of a scheduled self-test |
+| `omv8/Apt.update.json` | hand-built, OMV 8.8.1 source; the status file of a package index refresh |
+| `omv8/Exec.getOutput.json` | hand-built, OMV 8.8.1 source; a job that has ended well |
+| `omv8/Exec.stop.json` | hand-built, OMV 8.8.1 source; SIGTERM sent, nothing returned |
+| `omv8/Smart.getScheduleList.json` | hand-built, OMV 8.8.1 source; short and long tests on `/dev/sdb`, a short one on `/dev/sdd` |
+| `omv8/Smart.executeScheduledTest.json` | hand-built, OMV 8.8.1 source; the status file of a scheduled self-test |

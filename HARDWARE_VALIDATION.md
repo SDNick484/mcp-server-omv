@@ -307,6 +307,101 @@ than device files or objects with `devicefile`, and the service existing without
 it). Keep the output of the failing call.
 
 Confirms: **O-DISK-FIELDS**, **O-SMART-FIELDS**, **O-FS-FIELDS**, **O-MD-PLUGIN**.
+## 6. Background jobs
+
+Needs step 1 to have passed. First by hand, to see OMV's background pattern without this server in the way. The
+shell function is only shorthand for the ssh command of step 1.
+
+```sh
+omv() { ssh -o BatchMode=yes -i ~/.ssh/omv-mcp omv-mcp@nas.example.com -- \
+  "sudo -n /usr/sbin/omv-rpc -u admin $1 $2 '$3'"; echo " (exit $?)"; }
+omv Apt update '{}'
+```
+
+Expected: one JSON string such as `"/tmp/bgstatusAbC123"`, then `(exit 0)`. Use that path below as `F`.
+
+```sh
+F=/tmp/bgstatusAbC123
+omv Exec getOutput "{\"filename\":\"$F\",\"pos\":0}"
+sleep 30
+omv Exec getOutput "{\"filename\":\"$F\",\"pos\":0}"
+omv Exec getOutput "{\"filename\":\"$F\",\"pos\":0}"
+```
+
+Expected: each answer is `{"filename": ..., "pos": <n>, "output": "...", "running": true|false}`, with `pos` the
+length of what has been printed so far. Once an answer says `running: false`, the next `getOutput` for the same
+path fails with an RPC error (the status file is gone). If `running` stays true after a minute, run the last line
+again until it is false.
+
+Then stop a job by hand: start another refresh and stop it at once, then read it.
+
+```sh
+omv Apt update '{}'            # note the new path as G
+G=/tmp/bgstatusXyZ789
+omv Exec stop "{\"filename\":\"$G\"}"
+omv Exec getOutput "{\"filename\":\"$G\",\"pos\":0}"
+```
+
+Expected: `Exec.stop` prints `null` and exits 0; the `getOutput` after it either returns what the job printed with
+`running: false` or fails with an RPC error. Note which.
+
+Then through the server, in one process (jobs are kept in memory, so a second `mcp-server-omv call` would not know
+the first one's job). Save this as `jobs-check.py` outside the repository and run it with the repository's venv:
+
+```python
+import json, sys, anyio
+from mcp import Client
+from omv_mcp import server
+
+
+async def main(args):
+    async with Client(server.mcp) as c:
+        started = (await c.call_tool("omv_start_job", args)).structured_content
+        print(json.dumps(started, indent=2))
+        if not started or "job" not in started:
+            return
+        job = {"job_id": started["job"]}
+        for _ in range(90):
+            await anyio.sleep(2)
+            state = (await c.call_tool("omv_get_job", job)).structured_content
+            if state["state"] != "running":
+                break
+        print(json.dumps(state, indent=2))
+
+
+anyio.run(main, json.loads(sys.argv[1]))
+```
+
+```sh
+export OMV_HOST=nas.example.com OMV_SSH_KEY=~/.ssh/omv-mcp
+python jobs-check.py '{"kind": "refresh_updates"}'
+mcp-server-omv call omv_list_updates
+OMV_ALLOW_WRITES=1 python jobs-check.py '{"kind": "smart_test"}'
+OMV_ALLOW_WRITES=1 python jobs-check.py '{"kind": "smart_test", "target": "/dev/sdX", "test": "short"}'
+```
+
+For the SMART lines, create a short self-test schedule for a disk you do not mind testing first (Storage, S.M.A.R.T.,
+Scheduled tests in the web interface), and put that disk in place of `/dev/sdX`.
+
+Expected: `refresh_updates` works with `OMV_ALLOW_WRITES` unset, starts with `outcome: "started"` and a `job` id, and
+ends `succeeded` with `apt-get update` lines (`Hit:` or `Get:` lines, then `Reading package lists...`) in `lines`;
+no `/tmp/bgstatus` path appears anywhere in the output. `smart_test` without a target refuses and lists the scheduled
+tests as `<device> <type>`, the one you created among them. With the target it starts, ends `succeeded`, and a few
+minutes later the disk's self-test log (the web interface's S.M.A.R.T. device details) shows a short test run at that
+time.
+
+If `Apt.update` or `Smart.executeScheduledTest` answers with anything but a `/tmp/bgstatus...` string,
+**O-BG-FILENAME** is contradicted: keep the answer. If `getOutput` answers in another shape, or `pos` is not the
+length printed so far, **O-EXEC-OUTPUT** is contradicted. If `getOutput` still answers after it has said
+`running: false`, **O-EXEC-DELETES** is contradicted (that is harmless here; record it). If `Exec.stop` fails, or
+the job goes on running after it, **O-EXEC-STOP** is contradicted; the `getOutput` after it is the part this server
+only guesses, so record what it did either way. If `refresh_updates` fails with writes off, or OMV refuses
+`Apt.update` for any reason but pending `apt` changes, **O-APT-UPDATE** is contradicted. If the scheduled tests are
+missing from the refusal, have other fields than `uuid`, `devicefile`, and `type` `S`/`L`/`C`/`O`, or the test does
+not show in the disk's log, **O-SMART-EXECUTE** is contradicted.
+
+Confirms: **O-BG-FILENAME**, **O-EXEC-OUTPUT**, **O-EXEC-DELETES**, **O-EXEC-STOP**, **O-APT-UPDATE**,
+**O-SMART-EXECUTE**.
 
 ---
 
@@ -330,3 +425,9 @@ Confirms: **O-DISK-FIELDS**, **O-SMART-FIELDS**, **O-FS-FIELDS**, **O-MD-PLUGIN*
 | `O-SMART-FIELDS` | 3 | low | `Smart` list, information, attribute, and self-test fields; `treshold` spelling |
 | `O-FS-FIELDS` | 3 | medium | `FileSystemMgmt.enumerateFilesystems` fields, usage in bytes, the unmounted case |
 | `O-MD-PLUGIN` | 3 | medium | `MdMgmt.enumerateDevices` fields, and the service exists exactly with the plugin |
+| `O-BG-FILENAME` | 6 | medium | a background RPC answers with a `/tmp/bgstatus...` path |
+| `O-EXEC-OUTPUT` | 6 | medium | `Exec.getOutput`'s shape; a failed job is an RPC error |
+| `O-EXEC-DELETES` | 6 | medium | the status file is gone after the read that reports the end |
+| `O-EXEC-STOP` | 6 | low | `Exec.stop` sends SIGTERM; what a read after it returns |
+| `O-APT-UPDATE` | 6 | medium | `Apt.update` is a background job and works with writes off |
+| `O-SMART-EXECUTE` | 6 | medium | `Smart.getScheduleList` fields and `executeScheduledTest` as a job |

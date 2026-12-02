@@ -26,6 +26,9 @@ TOOL_NAMES = {
     "omv_get_disk_health",
     "omv_list_filesystems",
     "omv_list_raid_arrays",
+    "omv_start_job",
+    "omv_get_job",
+    "omv_stop_job",
 }
 
 # This server has no power-off tier (the shared remote.py knows it, but nothing here powers a device off).

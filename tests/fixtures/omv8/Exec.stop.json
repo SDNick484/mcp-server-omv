@@ -1,0 +1,4 @@
+{
+  "_source": "Hand-built from the openmediavault source (master, 8.8.1): Exec.stop {filename} sends the job SIGTERM and returns nothing (O-EXEC-STOP). Replace with a hardware recording (HARDWARE_VALIDATION.md step 6).",
+  "_result": null
+}

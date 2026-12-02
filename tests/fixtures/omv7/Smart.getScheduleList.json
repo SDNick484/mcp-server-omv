@@ -1,0 +1,39 @@
+{
+  "_source": "Hand-built from the openmediavault source (7.x, 7.7.24): Smart.getScheduleList {start, limit}; each scheduled self-test has a uuid, the disk's devicefile, and type S, L, C, or O (O-SMART-EXECUTE). The data disks of nas have a short and a long test, the external drive a short one. Replace with a hardware recording (HARDWARE_VALIDATION.md step 6).",
+  "total": 3,
+  "data": [
+    {
+      "uuid": "2f1c7a52-6f0e-4d0b-9a51-0c6b8a1e5a01",
+      "enable": true,
+      "devicefile": "/dev/sdb",
+      "type": "S",
+      "hour": "2",
+      "dayofmonth": "*",
+      "month": "*",
+      "dayofweek": "7",
+      "comment": ""
+    },
+    {
+      "uuid": "2f1c7a52-6f0e-4d0b-9a51-0c6b8a1e5a02",
+      "enable": true,
+      "devicefile": "/dev/sdb",
+      "type": "L",
+      "hour": "3",
+      "dayofmonth": "1",
+      "month": "*",
+      "dayofweek": "*",
+      "comment": "monthly"
+    },
+    {
+      "uuid": "2f1c7a52-6f0e-4d0b-9a51-0c6b8a1e5a03",
+      "enable": false,
+      "devicefile": "/dev/sdd",
+      "type": "S",
+      "hour": "4",
+      "dayofmonth": "*",
+      "month": "*",
+      "dayofweek": "1",
+      "comment": ""
+    }
+  ]
+}

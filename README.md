@@ -112,6 +112,9 @@ in `config.json` is the variable's name without `OMV_`, in lower case (`ssh_user
 | `omv_get_disk_health` | One disk's SMART information, attributes, and self-test log, with the concerns in plain sentences; refuses a device the disk list does not have |
 | `omv_list_filesystems` | Filesystems with label, type, mount point, size, used, available, percent, and mounted; an external drive shows up here with its usage |
 | `omv_list_raid_arrays` | Software RAID arrays with level, size, state, and members; says `available: false` and why when the md plugin is not installed |
+| `omv_start_job` | Start a background job on the NAS and follow it: `refresh_updates` (the package index, works with writes off) or `smart_test` (one of the NAS's scheduled SMART self-tests, chosen by disk and type; needs writes on). Returns a job id; at most 4 jobs at once, one per kind and target |
+| `omv_get_job` | A job's state (running, succeeded, failed, stopped, or lost) and its last 200 output lines, or every job this server run started |
+| `omv_stop_job` | Stop a running job (SIGTERM on the NAS) and keep its last output |
 
 ## Who may call what
 
@@ -130,6 +133,9 @@ token, if you admit one, gets only `MCP_AUTOMATION_TIERS`. The tiers are `read`,
 | `omv_get_disk_health` | `read` |
 | `omv_list_filesystems` | `read` |
 | `omv_list_raid_arrays` | `read` |
+| `omv_start_job` | `everyday` |
+| `omv_get_job` | `read` |
+| `omv_stop_job` | `everyday` |
 
 ## Safety design
 
@@ -180,6 +186,7 @@ What the tests cover:
 | `test_doctor.py` | `check` and `doctor`, the `/healthz` check, and that `doctor --dump` scrubs addresses, keys, serial numbers, and e-mail addresses |
 | `test_services.py` | `omv_list_services` and `omv_list_updates` for OMV 7 and 8: the service rows, the settings allow-lists (free text and secrets never appear), the refusals, and that nothing is refreshed or installed |
 | `test_shares.py` | `omv_list_shared_folders` and `omv_list_shares` for OMV 7 and 8, absent and disabled services, NAS text kept as data, and the folder and filesystem lookups the write side reuses |
+| `test_jobs.py` | Background jobs from start to succeeded, failed, stopped, or lost through scripted `Exec.getOutput` answers (never `Exec.isRunning`), the status filename pattern, `smart_test` and `refresh_updates` refusals, the limits, `run_job` for other modules, and a bounded shutdown |
 
 The shared modules and their tests (`remote.py`, `logsafe.py`, `tasks.py`, `ratelimit.py`, `registry.py`,
 `lookup.py`, `tools.py`, `feedback.py`) come from
@@ -209,6 +216,12 @@ means a real NAS did something else; the rest are read in the OMV source only.
 | `O-SMART-FIELDS` | low | simulator-only |
 | `O-FS-FIELDS` | medium | simulator-only |
 | `O-MD-PLUGIN` | medium | simulator-only |
+| `O-BG-FILENAME` | medium | simulator-only |
+| `O-EXEC-OUTPUT` | medium | simulator-only |
+| `O-EXEC-DELETES` | medium | simulator-only |
+| `O-EXEC-STOP` | low | simulator-only |
+| `O-APT-UPDATE` | medium | simulator-only |
+| `O-SMART-EXECUTE` | medium | simulator-only |
 
 `test_assumptions.py` fails if this table and `assumptions.py` disagree.
 

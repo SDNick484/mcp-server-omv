@@ -24,8 +24,12 @@ from .client import OmvClient
 from .config import Settings, load_settings
 from .remote import request_state_security
 from .runner import Runner, SshRunner
+from .tasks import stop_background_tasks
 
 log = logging.getLogger(__name__)
+
+# How long shutdown waits for the job followers (jobs.py) to stop. The jobs themselves go on running on the NAS.
+SHUTDOWN_TIMEOUT = 5.0
 
 _settings: Settings | None = None
 _client: OmvClient | None = None
@@ -58,7 +62,8 @@ def current_client() -> OmvClient | None:
 
 @asynccontextmanager
 async def lifespan(_server: MCPServer) -> AsyncIterator[None]:
-    """Load the settings at startup, and say what is wrong with them (stderr only)."""
+    """Load the settings at startup, and say what is wrong with them (stderr only). On shutdown, stop the job
+    followers, within ``SHUTDOWN_TIMEOUT`` in all."""
     global _settings, _client
     _settings = load_settings()
     _client = None
@@ -67,6 +72,7 @@ async def lifespan(_server: MCPServer) -> AsyncIterator[None]:
     try:
         yield
     finally:
+        await stop_background_tasks(SHUTDOWN_TIMEOUT, "job followers")
         _settings = None
         _client = None
 
