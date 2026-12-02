@@ -1,4 +1,5 @@
-"""Shared folders and the SMB and NFS shares on them, read side: ``omv_list_shared_folders`` and ``omv_list_shares``.
+"""Shared folders and the SMB and NFS shares on them: ``omv_list_shared_folders`` and ``omv_list_shares`` (read), and
+``omv_create_shared_folder``, ``omv_create_smb_share``, and ``omv_create_nfs_share`` (write, staged only).
 
 OMV keeps three kinds of object here. A *shared folder* (``ShareMgmt``) is a directory on a mounted filesystem with
 a name; an SMB share (``SMB.getShareList``) and an NFS share (``NFS.getShareList``) each export one shared folder,
@@ -8,26 +9,29 @@ and disabled, the answer says so in a fixed sentence; it is never an error.
 Text that came from the NAS (names, comments, NFS clients and options, filesystem descriptions) is returned in
 data fields only and never interpolated into a sentence the model reads as prose (``detail``, ``notes``, an error).
 
-Task 6 (the write side) adds its create tools to this module and reuses the lookups below instead of writing its
-own: ``list_shared_folder_rows`` and ``find_shared_folder`` / ``require_shared_folder`` resolve a shared folder by
+The write side (Task 6, at the end of this module) reuses the lookups below instead of writing its own:
+``list_shared_folder_rows`` and ``find_shared_folder`` / ``require_shared_folder`` resolve a shared folder by
 name, ``list_filesystems`` and ``find_filesystem`` resolve a mounted filesystem by label or device file (from
 ``ShareMgmt.getCandidates``, whose ``uuid`` is the ``mntentref`` a new folder needs, which the model never sees).
 """
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Literal, NotRequired
+from typing import Annotated, Any, Literal, NotRequired
 
+from pydantic import Field
 from typing_extensions import TypedDict
 
-from ..app import get_client, mcp
+from ..app import get_client, get_settings, mcp
 from ..client import OmvClient
 from ..errors import OmvError, OmvRpcError
 from ..remote import tier
-from ..tools import READ_ONLY
+from ..tools import ACT, READ_ONLY
+from .changes import StageResult, pending_after, record_staged, stage_check
 
 TEXT_LIMIT = 500  # characters of a NAS-supplied text field returned to the model
 GUEST_VALUES = ("no", "allow", "only")  # ASSUMPTION O-SMB-LIST: SMB's `guest`, as in SMB.setShare
@@ -412,3 +416,468 @@ async def omv_list_shares() -> Shares:
             nfs["enabled"] = enabled
 
     return {"smb": smb, "nfs": nfs}
+
+
+# --- write side (Task 6): create a shared folder, an SMB share, an NFS share ----------------------
+# Each create tool refuses with writes off before anything is sent, validates every argument with a strict pattern,
+# refuses a duplicate (returning ``unchanged`` instead when the existing object is exactly what was asked for),
+# makes one ``set`` call, records the change in the journal, and returns the modules OMV now reports as dirty. None of
+# them applies anything; ``omv_apply_changes`` does (toolsets/changes.py).
+
+NEW_UUID = "fa4b1c66-ef79-11e5-87a0-0002b3a176b4"  # ASSUMPTION O-SHARE-SET: the uuid OMV reads as "a new object"
+
+# ASSUMPTION O-SHARE-SET: the modes OMV's shared folder form offers (owner, group, others), 775 being its default.
+MODES = ("700", "750", "755", "770", "775", "777")
+DEFAULT_MODE = "775"
+
+COMMENT_MAX = 200  # characters in a comment this server sends
+NAME_MAX = 64
+PATH_MAX = 255
+
+# A new shared folder's name: letters, digits, dot, dash, underscore; no space, no leading dot or dash. Stricter than
+# OMV on purpose (OMV 8's own format is stricter than 7's), and safe as a directory, a Samba share, and an export name.
+_NEW_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,63}", re.ASCII)
+_PATH_PART = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,127}", re.ASCII)
+# What a filesystem argument may be: a label (letters, digits, space, and . _ : + -) or a device file.
+_FILESYSTEM = re.compile(r"[A-Za-z0-9/][A-Za-z0-9 ._:/+-]{0,127}", re.ASCII)
+_HOST_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+_HOSTNAME = re.compile(rf"(?=.{{1,253}}$){_HOST_LABEL}(?:\.{_HOST_LABEL})*", re.ASCII)
+_IPISH = re.compile(r"[0-9a-fA-F:.]+(?:/[0-9]{1,3})?", re.ASCII)
+
+# The fixed values this server sends for every SMB.setShare field the tool has no argument for. Documented, one per
+# line, in the README ("SMB share defaults") and checked against it by tests/test_shares_write.py.
+# ASSUMPTION O-SMB-SET-DEFAULTS: these are every field SMB.setShare requires besides the ones the tool sets, and each
+# value means what the README says.
+SMB_DEFAULTS: dict[str, Any] = {
+    "enable": True,
+    "recyclebin": False,
+    "recyclemaxsize": 0,
+    "recyclemaxage": 0,
+    "hidedotfiles": True,
+    "inheritacls": True,
+    "inheritpermissions": False,
+    "easupport": False,
+    "storedosattributes": False,
+    "hostsallow": "",
+    "hostsdeny": "",
+    "audit": False,
+    "extraoptions": "",
+}
+
+NameArg = Annotated[
+    str,
+    Field(
+        description="The new shared folder's name: letters, digits, '.', '-', '_' (no spaces), up to 64 characters.",
+        max_length=NAME_MAX,
+    ),
+]
+FilesystemArg = Annotated[
+    str,
+    Field(
+        description="The mounted filesystem to create it on: its label (such as data1) or device file (such as "
+        "/dev/sdb1), as omv_list_filesystems shows them.",
+        max_length=128,
+    ),
+]
+RelativePathArg = Annotated[
+    str | None,
+    Field(
+        description="The directory under the filesystem's mount point, such as media/ or video/films/; defaults to "
+        "the name followed by '/'. No '..' and no leading '/'.",
+        max_length=PATH_MAX,
+    ),
+]
+CommentArg = Annotated[
+    str | None,
+    Field(description=f"A comment: one line of printable text, up to {COMMENT_MAX} characters.", max_length=1000),
+]
+ModeArg = Annotated[
+    str | None,
+    Field(
+        description="Permissions of the new directory, as OMV offers them: 700, 750, 755, 770, 775 (the default), "
+        "or 777 (everyone may read and write)."
+    ),
+]
+SharedFolderArg = Annotated[
+    str,
+    Field(description="The shared folder to share, by name, as omv_list_shared_folders shows it.", max_length=128),
+]
+GuestArg = Annotated[
+    Literal["no", "allow", "only"],
+    Field(description="Guest access: no (a login is needed), allow (guests may connect too), only (guests only)."),
+]
+ReadOnlyArg = Annotated[bool, Field(description="Make the share read-only for everyone.")]
+BrowseableArg = Annotated[bool, Field(description="Show the share when the server's shares are browsed.")]
+NfsClientArg = Annotated[
+    str,
+    Field(
+        description="Who may mount it: one host name (nas-client.example.com), one address (192.0.2.10), or one "
+        "network in CIDR form (192.0.2.0/24). '*' (anyone) only together with allow_any_client=true.",
+        max_length=253,
+    ),
+]
+NfsReadOnlyArg = Annotated[bool, Field(description="Export read-only (ro, the default) or read-write (rw).")]
+AllowAnyArg = Annotated[bool, Field(description="Must be true for client '*', which lets any host mount it.")]
+SubtreeArg = Annotated[bool, Field(description="Add the subtree_check export option (the default).")]
+InsecureArg = Annotated[
+    bool, Field(description="Add the insecure export option, allowing client ports above 1023 (macOS needs it).")
+]
+
+
+def _validate_comment(comment: str | None) -> str:
+    if comment is None:
+        return ""
+    if len(comment) > COMMENT_MAX or not comment.isprintable():
+        raise OmvError(f"The comment must be one line of printable text, at most {COMMENT_MAX} characters.")
+    return comment
+
+
+def _validate_new_name(name: str) -> str:
+    if not _NEW_NAME.fullmatch(name):
+        raise OmvError(
+            "That shared folder name is not allowed here: use letters, digits, '.', '-', and '_' only, starting with "
+            f"a letter, digit, or '_', at most {NAME_MAX} characters."
+        )
+    return name
+
+
+def _validate_relative_path(path: str | None, name: str) -> str:
+    if path is None:
+        return f"{name}/"
+    if path.startswith("/"):
+        raise OmvError("relative_path must be relative to the filesystem: it cannot start with '/'.")
+    parts = path.rstrip("/").split("/")
+    if ".." in parts:
+        raise OmvError("relative_path cannot contain '..': it must stay inside the filesystem.")
+    if len(path) > PATH_MAX or not all(_PATH_PART.fullmatch(part) for part in parts):
+        raise OmvError(
+            "relative_path must be directory names of letters, digits, '.', '-', and '_' separated by '/', such as "
+            "media/ or video/films/."
+        )
+    return "/".join(parts) + "/"
+
+
+def _validate_mode(mode: str | None) -> str:
+    if mode is None:
+        return DEFAULT_MODE
+    if mode not in MODES:
+        raise OmvError(f"mode must be one of {', '.join(MODES)}, the permissions OMV offers.")
+    return mode
+
+
+def _validate_filesystem(query: str) -> str:
+    if not _FILESYSTEM.fullmatch(query):
+        raise OmvError("filesystem must be a filesystem's label or device file, as omv_list_filesystems shows them.")
+    return query
+
+
+def _validate_folder_ref(name: str) -> str:
+    if not name or not name.isprintable():
+        raise OmvError("shared_folder must be the name of a shared folder, as omv_list_shared_folders shows it.")
+    return name
+
+
+def _validate_nfs_client(client: str, allow_any: bool) -> str:
+    """One host name, one address, or one network in CIDR form; ``*`` only with ``allow_any``."""
+    if client == "*":
+        if not allow_any:
+            raise OmvError("client '*' lets any host mount the share; pass allow_any_client=true if that is intended.")
+        return client
+    if _IPISH.fullmatch(client) and any(ch in client for ch in ".:"):
+        try:
+            if "/" in client:
+                network = ipaddress.ip_network(client, strict=True)
+                if network.prefixlen == network.max_prefixlen:
+                    return str(network.network_address)
+                return str(network)
+            return str(ipaddress.ip_address(client))
+        except ValueError:
+            if not _HOSTNAME.fullmatch(client):
+                raise OmvError(
+                    "client is not a valid address or network: a network must be written as its first address and "
+                    "prefix, such as 192.0.2.0/24."
+                ) from None
+    if _HOSTNAME.fullmatch(client) and not client.replace(".", "").isdigit():
+        return client.lower()
+    raise OmvError(
+        "client must be one host name, one address, or one network in CIDR form (such as 192.0.2.0/24), with no "
+        "spaces, options, or wildcards."
+    )
+
+
+def _same_flag(row: Mapping[str, Any], key: str, value: bool) -> bool:
+    return _flag(row.get(key)) is value
+
+
+def _same_value(row: Mapping[str, Any], key: str, value: Any) -> bool:
+    if isinstance(value, bool):
+        return _same_flag(row, key, value)
+    if isinstance(value, int):
+        got = row.get(key)
+        return not isinstance(got, bool) and isinstance(got, int | str) and str(got) == str(value)
+    return bool(row.get(key) == value)
+
+
+def _identical(row: Mapping[str, Any], params: Mapping[str, Any], skip: tuple[str, ...]) -> bool:
+    """The existing object already holds every value this call would send (the uuid and ``skip`` aside)."""
+    return all(_same_value(row, key, value) for key, value in params.items() if key != "uuid" and key not in skip)
+
+
+async def _stage(
+    client: OmvClient, service: str, method: str, params: dict[str, Any], tool: str, args: Mapping[str, Any]
+) -> list[str]:
+    """Send the one staging call, note it in the journal, and return the modules OMV now reports as dirty."""
+    # ASSUMPTION O-SET-MARKS-DIRTY: the set call only stages: it marks its modules dirty and applies nothing.
+    await client.call(service, method, params)
+    record_staged(tool, args)
+    return await pending_after(client)
+
+
+def _service_note(service: str, enabled: bool | None) -> str:
+    if enabled is False:
+        return (
+            f" The {service} service is disabled, so the share is not served until the service is enabled; this tool "
+            "does not enable it."
+        )
+    if enabled is None:
+        return f" Whether the {service} service is enabled could not be read."
+    return ""
+
+
+async def _require_service(client: OmvClient, service: str) -> bool | None:
+    if not await client.has_service(service):
+        raise OmvError(f"{service} is not available on this NAS, so a share of it cannot be created.")
+    return await _service_enabled(client, service)
+
+
+# --- omv_create_shared_folder ------------------------------------------------------------------
+@mcp.tool(title="Create a shared folder", annotations=ACT)
+@tier("everyday")
+async def omv_create_shared_folder(
+    name: NameArg,
+    filesystem: FilesystemArg,
+    relative_path: RelativePathArg = None,
+    comment: CommentArg = None,
+    mode: ModeArg = None,
+) -> StageResult:
+    """Create a shared folder: a named directory on a mounted filesystem, which SMB and NFS shares are made from.
+
+    filesystem is the filesystem's label or device file (omv_list_filesystems). OMV creates the directory on disk
+    right away; the configuration change is staged and is applied only by omv_apply_changes (pending lists what is
+    waiting). Refuses a name that already exists, a relative_path with '..' or a leading '/', and a mode OMV does not
+    offer. Calling it again with exactly the same arguments as an existing folder returns outcome unchanged. Needs
+    OMV_ALLOW_WRITES=1.
+    """
+    client = get_client()
+    stage_check(client, "ShareMgmt", "set")
+    name = _validate_new_name(name)
+    query = _validate_filesystem(filesystem)
+    reldirpath = _validate_relative_path(relative_path, name)
+    text = _validate_comment(comment)
+    chosen = _validate_mode(mode)
+
+    fs = await find_filesystem(client, query)
+    # ASSUMPTION O-SHARE-SET: ShareMgmt.set takes these fields, and a new folder's uuid is NEW_UUID.
+    params: dict[str, Any] = {
+        "uuid": NEW_UUID,
+        "name": name,
+        "reldirpath": reldirpath,
+        "comment": text,
+        "mntentref": fs.mntentref,
+        "mode": chosen,
+    }
+    taken = [
+        row
+        for row in await list_shared_folder_rows(client)
+        if isinstance(row.get("name"), str) and row["name"].casefold() == name.casefold()
+    ]
+    if taken:
+        if len(taken) == 1 and taken[0].get("name") == name and _identical(taken[0], params, ()):
+            return {
+                "outcome": "unchanged",
+                "detail": f"The shared folder {name} already exists exactly as asked; nothing was sent.",
+                "pending": await pending_after(client),
+            }
+        raise OmvError(
+            "A shared folder with that name already exists (names are compared ignoring case); choose another name, "
+            "or use omv_list_shared_folders to see it."
+        )
+
+    what = f"the shared folder {name} at {reldirpath} on the filesystem you named, with mode {chosen}"
+    if get_settings().dry_run:
+        return {
+            "outcome": "dry_run",
+            "detail": f"Dry run: this would create {what} (ShareMgmt.set), and sent nothing.",
+            "pending": await pending_after(client),
+        }
+    args = {"name": name, "filesystem": query, "relative_path": reldirpath, "mode": chosen, "comment": text or None}
+    pending = await _stage(client, "ShareMgmt", "set", params, "omv_create_shared_folder", args)
+    return {
+        "outcome": "staged",
+        "detail": (
+            f"Staged: created {what}. OMV created the directory on disk now, before any apply; the configuration "
+            "change waits for omv_apply_changes."
+        ),
+        "pending": pending,
+    }
+
+
+# --- omv_create_smb_share ----------------------------------------------------------------------
+@mcp.tool(title="Create an SMB share", annotations=ACT)
+@tier("everyday")
+async def omv_create_smb_share(
+    shared_folder: SharedFolderArg,
+    guest: GuestArg = "no",
+    read_only: ReadOnlyArg = False,
+    browseable: BrowseableArg = True,
+    comment: CommentArg = None,
+) -> StageResult:
+    """Share an existing shared folder over SMB (Windows and macOS file sharing). Staged, not applied.
+
+    Only guest access, read_only, browseable, and the comment are chosen here; every other SMB setting gets this
+    server's fixed default (no recycle bin, dot files hidden, ACLs inherited, no host allow or deny list, no extra
+    options; the README lists them). Refuses when the folder already has an SMB share (OMV allows one); the same
+    arguments as that share return outcome unchanged. Creating a share does not enable a disabled SMB service; the
+    detail says so. Apply with omv_apply_changes. Needs OMV_ALLOW_WRITES=1.
+    """
+    client = get_client()
+    stage_check(client, "SMB", "setShare")
+    _validate_folder_ref(shared_folder)
+    text = _validate_comment(comment)
+    enabled = await _require_service(client, "SMB")
+    folder = await require_shared_folder(client, shared_folder)
+    ref = folder.get("uuid")
+    if not isinstance(ref, str):
+        raise OmvError("OMV listed that shared folder without a uuid, so a share of it cannot be created.")
+    # ASSUMPTION O-SMB-SET-DEFAULTS: SMB.setShare requires every one of these fields; extraoptions is always empty.
+    params: dict[str, Any] = {
+        "uuid": NEW_UUID,
+        **SMB_DEFAULTS,
+        "sharedfolderref": ref,
+        "comment": text,
+        "guest": guest,
+        "readonly": read_only,
+        "browseable": browseable,
+        "extraoptions": "",
+    }
+    existing = [r for r in _rows(await client.list_all("SMB", "getShareList")) if r.get("sharedfolderref") == ref]
+    note = _service_note("SMB", enabled)
+    if existing:
+        if len(existing) == 1 and _identical(existing[0], params, ()):
+            return {
+                "outcome": "unchanged",
+                "detail": "That shared folder already has an SMB share exactly as asked; nothing was sent." + note,
+                "pending": await pending_after(client),
+            }
+        raise OmvError(
+            "That shared folder already has an SMB share, and OMV allows one per folder; omv_list_shares shows it."
+        )
+
+    flags = f"guest {guest}, read_only {str(read_only).lower()}, browseable {str(browseable).lower()}"
+    what = f"an SMB share of the shared folder ({flags})"
+    if get_settings().dry_run:
+        return {
+            "outcome": "dry_run",
+            "detail": f"Dry run: this would create {what} (SMB.setShare), and sent nothing." + note,
+            "pending": await pending_after(client),
+        }
+    args = {
+        "shared_folder": shared_folder,
+        "guest": guest,
+        "read_only": read_only,
+        "browseable": browseable,
+        "comment": text or None,
+    }
+    pending = await _stage(client, "SMB", "setShare", params, "omv_create_smb_share", args)
+    return {
+        "outcome": "staged",
+        "detail": f"Staged: {what}. It is served after omv_apply_changes." + note,
+        "pending": pending,
+    }
+
+
+# --- omv_create_nfs_share ----------------------------------------------------------------------
+def nfs_options(read_only: bool, subtree_check: bool, insecure: bool) -> str:
+    """The export options, from the allow-list only: subtree_check, insecure, then ro or rw."""
+    # ASSUMPTION O-NFS-SET: OMV writes ``options`` into /etc/exports as given, comma-separated.
+    parts = (["subtree_check"] if subtree_check else []) + (["insecure"] if insecure else [])
+    return ",".join([*parts, "ro" if read_only else "rw"])
+
+
+@mcp.tool(title="Create an NFS share", annotations=ACT)
+@tier("everyday")
+async def omv_create_nfs_share(
+    shared_folder: SharedFolderArg,
+    client: NfsClientArg,
+    read_only: NfsReadOnlyArg = True,
+    comment: CommentArg = None,
+    allow_any_client: AllowAnyArg = False,
+    subtree_check: SubtreeArg = True,
+    insecure: InsecureArg = False,
+) -> StageResult:
+    """Export an existing shared folder over NFS to one client: a host, an address, or a CIDR network. Staged.
+
+    The export options come from a fixed list: ro (the default) or rw, subtree_check (on by default), and insecure
+    (only when asked); nothing else, and no extra options. A folder may have several NFS shares, one per client:
+    refuses when it already has one for this client, and returns outcome unchanged when that one is exactly as
+    asked. client '*' (any host) needs allow_any_client=true. Creating a share does not enable a disabled NFS
+    service; the detail says so. Apply with omv_apply_changes. Needs OMV_ALLOW_WRITES=1.
+    """
+    omv = get_client()
+    stage_check(omv, "NFS", "setShare")
+    _validate_folder_ref(shared_folder)
+    who = _validate_nfs_client(client, allow_any_client)
+    text = _validate_comment(comment)
+    options = nfs_options(read_only, subtree_check, insecure)
+    enabled = await _require_service(omv, "NFS")
+    folder = await require_shared_folder(omv, shared_folder)
+    ref = folder.get("uuid")
+    if not isinstance(ref, str):
+        raise OmvError("OMV listed that shared folder without a uuid, so a share of it cannot be created.")
+    # ASSUMPTION O-NFS-SET: these are NFS.setShare's fields; a new share's mntentref is NEW_UUID, and OMV creates the
+    # bind mount under its export directory itself and fills mntentref in. extraoptions is always empty.
+    params: dict[str, Any] = {
+        "uuid": NEW_UUID,
+        "sharedfolderref": ref,
+        "mntentref": NEW_UUID,
+        "client": who,
+        "options": options,
+        "extraoptions": "",
+        "comment": text,
+    }
+    note = _service_note("NFS", enabled)
+    rows = _rows(await omv.list_all("NFS", "getShareList"))
+    existing = [r for r in rows if r.get("sharedfolderref") == ref and r.get("client") == who]
+    if existing:
+        if len(existing) == 1 and _identical(existing[0], params, ("mntentref",)):
+            return {
+                "outcome": "unchanged",
+                "detail": f"That shared folder is already exported to {who} exactly as asked; nothing was sent." + note,
+                "pending": await pending_after(omv),
+            }
+        raise OmvError(
+            "That shared folder already has an NFS share for this client; omv_list_shares shows it. Use another "
+            "client, or change the existing share in the web interface."
+        )
+
+    what = f"an NFS export of the shared folder to {who} with options {options}"
+    if get_settings().dry_run:
+        return {
+            "outcome": "dry_run",
+            "detail": f"Dry run: this would create {what} (NFS.setShare), and sent nothing." + note,
+            "pending": await pending_after(omv),
+        }
+    args = {
+        "shared_folder": shared_folder,
+        "client": who,
+        "read_only": read_only,
+        "subtree_check": subtree_check,
+        "insecure": insecure,
+        "comment": text or None,
+    }
+    pending = await _stage(omv, "NFS", "setShare", params, "omv_create_nfs_share", args)
+    return {
+        "outcome": "staged",
+        "detail": f"Staged: {what}. It is served after omv_apply_changes." + note,
+        "pending": pending,
+    }

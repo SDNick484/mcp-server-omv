@@ -115,6 +115,43 @@ in `config.json` is the variable's name without `OMV_`, in lower case (`ssh_user
 | `omv_start_job` | Start a background job on the NAS and follow it: `refresh_updates` (the package index, works with writes off) or `smart_test` (one of the NAS's scheduled SMART self-tests, chosen by disk and type; needs writes on). Returns a job id; at most 4 jobs at once, one per kind and target |
 | `omv_get_job` | A job's state (running, succeeded, failed, stopped, or lost) and its last 200 output lines, or every job this server run started |
 | `omv_stop_job` | Stop a running job (SIGTERM on the NAS) and keep its last output |
+| `omv_get_pending_changes` | What is staged and not applied: whether the configuration is dirty, the dirty modules, and one line per change this server staged since the last apply or revert |
+| `omv_create_shared_folder` | Create a shared folder on a mounted filesystem chosen by label or device file, with an optional relative path, comment, and mode; OMV creates the directory at once, the configuration change is staged |
+| `omv_create_smb_share` | Share a shared folder over SMB with guest access, read-only, browseable, and a comment; every other setting is a fixed default (see below), never extra options. Staged |
+| `omv_create_nfs_share` | Export a shared folder over NFS to one host, address, or CIDR network, read-only by default, with options from a fixed list. Staged |
+| `omv_apply_changes` | Apply every pending change (OMV's Apply) as a job and follow it to its end, or return the job id while it runs; refuses when nothing is pending |
+| `omv_revert_changes` | Drop every pending change (OMV's Revert) and say what was dropped; directories already created on disk stay |
+
+### Changing shares: stage, review, apply
+
+The three create tools and `omv_revert_changes` need `OMV_ALLOW_WRITES=1`, and with `OMV_DRY_RUN=1` they say what
+they would send and send nothing. A create tool stages one change and returns `pending`, the modules OMV now
+reports as dirty; nothing reaches Samba or NFS until `omv_apply_changes`. Arguments are checked before anything
+is sent: names, relative paths, and NFS clients against strict patterns, comments as one printable line of at most
+200 characters, and `extraoptions` is always empty (no argument can set it). A name or share that already exists is
+refused, except that the same arguments as the existing object return `unchanged`. Creating a share never enables
+a disabled SMB or NFS service; the answer says so.
+
+### SMB share defaults
+
+`omv_create_smb_share` chooses guest access, read-only, browseable, and the comment. Every other `SMB.setShare` field
+gets this fixed value (assumption `O-SMB-SET-DEFAULTS`); change them afterwards in the web interface if you need to.
+
+| Field | Value | Meaning |
+| ----- | ----- | ------- |
+| `enable` | `true` | The share is switched on |
+| `recyclebin` | `false` | No recycle bin: deleted files are gone |
+| `recyclemaxsize` | `0` | No recycle bin size limit (unused without a recycle bin) |
+| `recyclemaxage` | `0` | No recycle bin age limit (unused without a recycle bin) |
+| `hidedotfiles` | `true` | Files whose names start with a dot are hidden |
+| `inheritacls` | `true` | New files and directories inherit the folder's ACLs |
+| `inheritpermissions` | `false` | New files get the usual create mask, not the parent directory's mode |
+| `easupport` | `false` | No extended attribute support |
+| `storedosattributes` | `false` | DOS attributes are not stored |
+| `hostsallow` | `""` | No host allow list: any host that can reach the NAS may connect (logins still apply) |
+| `hostsdeny` | `""` | No host deny list |
+| `audit` | `false` | No access auditing |
+| `extraoptions` | `""` | No extra smb.conf lines, ever |
 
 ## Who may call what
 
@@ -136,6 +173,12 @@ token, if you admit one, gets only `MCP_AUTOMATION_TIERS`. The tiers are `read`,
 | `omv_start_job` | `everyday` |
 | `omv_get_job` | `read` |
 | `omv_stop_job` | `everyday` |
+| `omv_get_pending_changes` | `read` |
+| `omv_create_shared_folder` | `everyday` |
+| `omv_create_smb_share` | `everyday` |
+| `omv_create_nfs_share` | `everyday` |
+| `omv_apply_changes` | `costly` |
+| `omv_revert_changes` | `everyday` |
 
 ## Safety design
 
@@ -198,6 +241,8 @@ What the tests cover:
 | `test_shares.py` | `omv_list_shared_folders` and `omv_list_shares` for OMV 7 and 8, absent and disabled services, NAS text kept as data, and the folder and filesystem lookups the write side reuses |
 | `test_jobs.py` | Background jobs from start to succeeded, failed, stopped, or lost through scripted `Exec.getOutput` answers (never `Exec.isRunning`), the status filename pattern, `smart_test` and `refresh_updates` refusals, the limits, `run_job` for other modules, and a bounded shutdown |
 | `test_redaction.py` | The redactor every result passes through: secret-looking keys at any depth and in any case, empty values kept, settings such as `passwordauthentication` left alone, shapes unchanged, and every origin's results redacted |
+| `test_shares_write.py` | The three create tools: writes off and dry run send nothing, the exact params of each create (`extraoptions` empty), every refusal (existing name, path escape, bad mode, bad NFS client, duplicate share), `unchanged` for identical arguments, a disabled service, and the first use case end to end (folder, SMB share, pending, apply) |
+| `test_changes.py` | `omv_get_pending_changes`, `omv_apply_changes` (nothing pending refuses, the job followed to its end, a failure reported with pending left as OMV says, a run that outlasts the wait, confirmation over MCP), and `omv_revert_changes` with its on-disk caveat |
 
 The shared modules and their tests (`remote.py`, `logsafe.py`, `tasks.py`, `ratelimit.py`, `registry.py`,
 `lookup.py`, `tools.py`, `feedback.py`) come from
@@ -234,6 +279,13 @@ means a real NAS did something else; the rest are read in the OMV source only.
 | `O-APT-UPDATE` | medium | simulator-only |
 | `O-SMART-EXECUTE` | medium | simulator-only |
 | `O-SECRET-KEYS` | low | simulator-only |
+| `O-SHARE-SET` | medium | simulator-only |
+| `O-SMB-SET-DEFAULTS` | medium | simulator-only |
+| `O-NFS-SET` | low | simulator-only |
+| `O-DIRTY-MODULES` | medium | simulator-only |
+| `O-APPLY` | medium | simulator-only |
+| `O-REVERT` | medium | simulator-only |
+| `O-SET-MARKS-DIRTY` | medium | simulator-only |
 
 `test_assumptions.py` fails if this table and `assumptions.py` disagree.
 

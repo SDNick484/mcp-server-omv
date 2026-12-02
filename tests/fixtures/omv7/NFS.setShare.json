@@ -1,0 +1,10 @@
+{
+  "_source": "Hand-built from the openmediavault source (7.x, 7.7.24): NFS.setShare for a new share answers with the stored object, its new uuid and the bind mount's mntentref filled in (O-NFS-SET). Replace with a hardware recording (HARDWARE_VALIDATION.md step 8).",
+  "uuid": "c3000000-0000-4000-8000-000000000004",
+  "sharedfolderref": "a1000000-0000-4000-8000-000000000004",
+  "mntentref": "d4000000-0000-4000-8000-000000000004",
+  "client": "192.0.2.0/24",
+  "options": "subtree_check,ro",
+  "extraoptions": "",
+  "comment": ""
+}
