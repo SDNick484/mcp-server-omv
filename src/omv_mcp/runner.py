@@ -92,8 +92,8 @@ _MESSAGES: dict[Failure, str] = {
         "line from known_hosts, and otherwise do not connect until you know why it changed."
     ),
     Failure.AUTH: (
-        "The NAS refused the SSH login; check OMV_SSH_USER and OMV_SSH_KEY, and that the key is in that account's "
-        "authorized_keys on the NAS."
+        "The NAS refused the SSH login; check OMV_SSH_USER and OMV_SSH_KEY, that the key is in that account's "
+        "authorized_keys on the NAS, and that the account is in the NAS's _ssh group."
     ),
     Failure.DNS: "The NAS's name could not be resolved; check the spelling of OMV_HOST and that DNS can find it.",
     Failure.REFUSED: (
