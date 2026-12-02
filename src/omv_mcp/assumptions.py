@@ -254,6 +254,17 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "docs/plans/v1.md section 3; the field names and the type letters are not checked",
         "medium",
     ),
+    Assumption(
+        "O-SECRET-KEYS",
+        "OMV names every secret field in an RPC result `password`, `passwd`, `pass`, `secret`, `psk`, `wpapsk`, "
+        "`bindpw`, `privatekey`, `token`, or `apikey`, or with a key ending in `password` or `secret`, so the "
+        "client's redactor catches it. The reads the policy denies as sensitive for that reason (`LogFile.getList`, "
+        "`Rsync.get` and `getList`, `Rsyncd.getModule` and `getModuleList`, `Network.getWirelessIface`, "
+        "`enumerateConfiguredDevices`, and `getInterfaceList`) do return secrets or log lines.",
+        "memory of the OMV source and its plugins (issue #27), not re-read; denying those reads is safe whether or "
+        "not they return secrets, but a secret under another key name would pass the redactor",
+        "low",
+    ),
 )
 
 # by_id, not a dict comprehension: a repeated id fails at import instead of silently dropping an entry.

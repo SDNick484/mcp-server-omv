@@ -15,6 +15,10 @@ What a tool module gets from the client, so none of them reinvents it:
   Detection comes from the plugin list and a probe, never from the major version.
 - ``await client.list_all(service, method, params)``: a list RPC (``{start, limit}`` in, ``{total, data}`` out),
   paged to the end, returning ``data``.
+
+Every result ``call`` returns, for every origin, has passed through ``redact``: the value of any key that looks
+like a secret is replaced with ``"[redacted]"``. That is defense in depth behind the policy's sensitive-read
+denials, not a reason to allow a read.
 """
 
 from __future__ import annotations
@@ -38,6 +42,15 @@ SUPPORTED_MAJORS = (7, 8)
 NOT_FOUND = 404  # ASSUMPTION O-404-MISSING: the code omv-rpc reports for a service or method that does not exist
 LIST_PAGE = 100  # rows per request in ``list_all``
 LIST_MAX = 10_000  # rows ``list_all`` will collect before it gives up and says so
+
+# ASSUMPTION O-SECRET-KEYS: OMV names every secret field in an RPC result with one of these keys, or a key ending in
+# one of SECRET_SUFFIXES. Matched ignoring case. "passwordauthentication" (an SSH setting) and "nullpasswords" (an SMB
+# setting) are booleans, not secrets, and match neither.
+SECRET_KEYS = frozenset(
+    {"password", "passwd", "pass", "secret", "psk", "wpapsk", "bindpw", "privatekey", "token", "apikey"}
+)
+SECRET_SUFFIXES = ("password", "secret")
+REDACTED = "[redacted]"
 
 # ASSUMPTION O-VERSION-STRING: System.getInformation's ``version`` starts with the major, as in "7.7.24-7 (Sandworm)".
 _VERSION = re.compile(r"\s*(\d+)\.\d+")
@@ -69,6 +82,58 @@ OPTIONAL_SERVICES: tuple[OptionalService, ...] = (
     OptionalService("Apt", None, "enumerateUpgraded"),
 )
 SERVICE_NAMES = tuple(spec.name for spec in OPTIONAL_SERVICES)
+
+
+def is_secret_key(key: object) -> bool:
+    """Whether a result key looks like it holds a secret (``SECRET_KEYS``, or ending in ``SECRET_SUFFIXES``)."""
+    if not isinstance(key, str):
+        return False
+    folded = key.casefold()
+    return folded in SECRET_KEYS or folded.endswith(SECRET_SUFFIXES)
+
+
+def _is_empty(value: Any) -> bool:
+    return value is None or (isinstance(value, (str, list, dict)) and not value)
+
+
+_Node = dict[Any, Any] | list[Any]
+
+
+def _empty_like(value: _Node) -> _Node:
+    return {} if isinstance(value, dict) else []
+
+
+def redact(value: Any) -> Any:
+    """A copy of ``value`` with the value of every secret-looking key, at any depth, replaced by ``REDACTED``.
+
+    An empty value (``""``, null, ``[]``, ``{}``) is kept, so "no password set" stays visible. Nothing else
+    changes: the same keys in the same order, the same list lengths, the same scalars. Walked with a stack, not
+    recursion, so a deeply nested answer cannot exhaust Python's stack.
+    """
+    if not isinstance(value, (dict, list)):
+        return value
+    root = _empty_like(value)
+    stack: list[tuple[_Node, _Node]] = [(value, root)]
+    while stack:
+        source, target = stack.pop()
+        if isinstance(source, dict) and isinstance(target, dict):
+            for key, child in source.items():
+                if is_secret_key(key) and not _is_empty(child):
+                    target[key] = REDACTED
+                elif isinstance(child, (dict, list)):
+                    target[key] = shell = _empty_like(child)
+                    stack.append((child, shell))
+                else:
+                    target[key] = child
+        elif isinstance(source, list) and isinstance(target, list):
+            for child in source:
+                if isinstance(child, (dict, list)):
+                    shell = _empty_like(child)
+                    target.append(shell)
+                    stack.append((child, shell))
+                else:
+                    target.append(child)
+    return root
 
 
 def parse_major(version: object) -> int | None:
@@ -138,6 +203,8 @@ class OmvClient:
         ``origin`` says which part of the server is calling: ``Origin.RPC`` for ``omv_rpc``, ``Origin.JOBS`` and
         ``Origin.CHANGES`` for the job and change tools, otherwise the default. It is never taken from the model.
 
+        The result has passed through ``redact``: a secret-looking key's value is ``"[redacted]"``.
+
         Raises ``OmvDenied`` when the policy refuses (nothing is sent), ``OmvTransportError`` when SSH, sudo, or
         omv-rpc fails, and ``OmvRpcError`` when OMV answers with an error.
         """
@@ -157,7 +224,7 @@ class OmvClient:
             self._reachable = True  # OMV answered, with an error
             raise
         self._reachable = True
-        return result
+        return redact(result)
 
     # --- capabilities (docs/plans/v1.md section 6) ---------------------------------------------
     async def capabilities(self, *, info: Mapping[str, Any] | None = None, refresh: bool = False) -> Capabilities:

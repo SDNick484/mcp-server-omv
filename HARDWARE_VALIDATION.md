@@ -89,7 +89,24 @@ contradicted**. If `sudo -n` prompts, hangs, or fails for `omv-rpc` itself, chec
 example), **O-SUDO is contradicted**. Look `rpc-error.txt` over before pasting it into an issue: the trace
 names files on the NAS.
 
-Confirms: **O-RPC-CLI**, **O-RPC-ERROR**, **O-SUDO**.
+Then the names of secret fields, by hand over SSH, so nothing passes through this server. This needs an rsync
+job, an rsync server module with a user, or a wireless interface on the NAS; skip the calls for ones it does not
+have. It also needs `jq` on your machine.
+
+```sh
+ssh -o BatchMode=yes -i ~/.ssh/omv-mcp omv-mcp@nas.example.com -- \
+  "sudo -n /usr/sbin/omv-rpc -u admin Rsync getList '{\"start\":0,\"limit\":null}'" \
+  | jq -c '[paths | .[-1] | strings] | unique'
+```
+
+Repeat with `Rsyncd getModuleList '{"start":0,"limit":null}'` and `Network enumerateConfiguredDevices '{}'`. The
+`jq` filter prints the key names only, never the values, so the output is safe to keep. Every key that holds a
+password, passphrase, or secret (the OMV web UI shows which fields those are) should be one of `password`,
+`passwd`, `pass`, `secret`, `psk`, `wpapsk`, `bindpw`, `privatekey`, `token`, or `apikey`, or end in `password`
+or `secret`. A secret under any other key name, or one of these reads holding no secret at all, means
+**O-SECRET-KEYS is contradicted**: note the service, method, and key name only.
+
+Confirms: **O-RPC-CLI**, **O-RPC-ERROR**, **O-SUDO**, **O-SECRET-KEYS**.
 
 ---
 
@@ -431,3 +448,4 @@ Confirms: **O-BG-FILENAME**, **O-EXEC-OUTPUT**, **O-EXEC-DELETES**, **O-EXEC-STO
 | `O-EXEC-STOP` | 6 | low | `Exec.stop` sends SIGTERM; what a read after it returns |
 | `O-APT-UPDATE` | 6 | medium | `Apt.update` is a background job and works with writes off |
 | `O-SMART-EXECUTE` | 6 | medium | `Smart.getScheduleList` fields and `executeScheduledTest` as a job |
+| `O-SECRET-KEYS` | 1 | low | secret fields carry one of the redactor's key names; the denied sensitive reads return secrets |

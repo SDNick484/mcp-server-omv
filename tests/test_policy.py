@@ -10,6 +10,8 @@ from __future__ import annotations
 import dataclasses
 import itertools
 import random
+import re
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -18,7 +20,7 @@ from omv_mcp import policy
 from omv_mcp.client import OmvClient
 from omv_mcp.config import Settings
 from omv_mcp.errors import OmvDenied
-from omv_mcp.policy import DENY, GRANTS, GROUPS, Origin, Permit, check, is_read
+from omv_mcp.policy import DENY, GRANTS, GROUPS, RPC_READS, RPC_WRITES, Origin, Permit, check, is_read
 
 ALL_ORIGINS = list(Origin)
 BG = "/tmp/bgstatusAbC123"
@@ -116,6 +118,15 @@ SENSITIVE = [
     ("EmailNotification", "get"),
     ("Apt", "getChangeLog"),
     ("UserMgmt", "authUser"),
+    ("LogFile", "getList"),  # issue 27, finding 1: the same lines as getContent
+    ("LogFile", "enumerateLogs"),  # LogFile.* as a whole
+    ("Rsync", "get"),  # finding 2: rsync job passwords
+    ("Rsync", "getList"),
+    ("Rsyncd", "getModule"),  # finding 3: module user secrets
+    ("Rsyncd", "getModuleList"),
+    ("Network", "getWirelessIface"),  # finding 4: the Wi-Fi passphrase
+    ("Network", "enumerateConfiguredDevices"),
+    ("Network", "getInterfaceList"),
 ]
 
 
@@ -128,10 +139,17 @@ def test_sensitive_reads_are_denied_in_every_mode(service, method, writes, origi
     assert decision.group in ("sensitive", "accounts"), decision.group  # CertificateMgmt is in both
 
 
-def test_a_read_next_to_a_sensitive_one_is_still_allowed():
-    assert allowed("LogFile", "getList", writes=False)
+@pytest.mark.parametrize("origin", ALL_ORIGINS)
+def test_a_read_next_to_a_sensitive_one_is_still_allowed(origin):
     assert allowed("Apt", "getSettings", writes=False)
     assert allowed("EmailNotification", "getSettings", writes=False)
+    for service, method in (
+        ("Rsyncd", "getSettings"),
+        ("Network", "getGeneralSettings"),
+        ("Network", "enumerateDevices"),
+        ("FileSystemMgmt", "enumerateFilesystems"),
+    ):
+        assert allowed(service, method, writes=False, origin=origin), (service, method, origin)
 
 
 # --- Exec: the job tools only ---------------------------------------------------------------------
@@ -246,6 +264,8 @@ PLAN_DENY = [
     ("packages", "Apt", "upgrade"),
     ("packages", "Apt", "upload"),
     ("packages", "Apt", "setSoftwareSettings"),
+    ("packages", "Apt", "setSettings"),  # issue 27, finding 8: every Apt.set*
+    ("packages", "Apt", "setSomethingNew"),
     ("packages", "Plugin", "install"),
     ("packages", "Plugin", "remove"),
     ("packages", "Plugin", "upload"),
@@ -263,6 +283,7 @@ PLAN_DENY = [
     ("destruction", "FileSystemMgmt", "grow"),
     ("destruction", "FileSystemMgmt", "umountByFsName"),
     ("destruction", "FileSystemMgmt", "umountByDir"),
+    ("destruction", "FileSystemMgmt", "umount"),  # issue 27, finding 7
     ("destruction", "FsTab", "set"),
     ("destruction", "FsTab", "delete"),
     ("destruction", "MdMgmt", "create"),
@@ -309,7 +330,8 @@ def test_the_deny_list_is_well_formed():
     for entry in DENY:
         assert entry.group in GROUPS, entry
         assert policy.NAME.fullmatch(entry.service), entry
-        assert entry.method == "*" or policy.NAME.fullmatch(entry.method), entry
+        method = entry.method.removesuffix("*")
+        assert entry.method == "*" or policy.NAME.fullmatch(method), entry
         assert not entry.writes_only or entry.method == "*", entry
 
 
@@ -338,6 +360,168 @@ def test_writes_only_entries_leave_reads_alone():
     for service in ("Cron", "EnvVars", "UserMgmt", "MdMgmt", "Network", "Iptables"):
         assert allowed(service, "getList", writes=False)
         assert not allowed(service, "set", writes=True)
+
+
+# --- issue 27: the findings, one by one -----------------------------------------------------------
+# (finding, service, method, a curated call next to it that must keep working, with that call's origin and switch)
+FINDINGS = [
+    (1, "LogFile", "getList", ("System", "getInformation", Origin.TOOL, False)),
+    (2, "Rsync", "get", ("Rsyncd", "getSettings", Origin.TOOL, False)),
+    (2, "Rsync", "getList", ("Rsyncd", "getSettings", Origin.TOOL, False)),
+    (3, "Rsyncd", "getModule", ("Rsyncd", "getSettings", Origin.TOOL, False)),
+    (3, "Rsyncd", "getModuleList", ("Rsyncd", "getSettings", Origin.TOOL, False)),
+    (4, "Network", "getWirelessIface", ("Network", "getGeneralSettings", Origin.TOOL, False)),
+    (4, "Network", "enumerateConfiguredDevices", ("Network", "getGeneralSettings", Origin.TOOL, False)),
+    (5, "RemoteMount", "getList", ("MdMgmt", "enumerateDevices", Origin.TOOL, False)),
+    (5, "Ldap", "get", ("MdMgmt", "enumerateDevices", Origin.TOOL, False)),
+    (5, "MdMgmt", "enumerateDevices", ("MdMgmt", "enumerateDevices", Origin.TOOL, False)),
+    (6, "Compose", "setContainer", ("Smart", "executeScheduledTest", Origin.JOBS, True)),
+    (6, "Kvm", "doCommand", ("ShareMgmt", "set", Origin.TOOL, True)),
+    (6, "MdMgmt", "create", ("Config", "applyChangesBg", Origin.CHANGES, True)),
+    (7, "FileSystemMgmt", "umount", ("FileSystemMgmt", "enumerateFilesystems", Origin.TOOL, False)),
+    (8, "Apt", "setSettings", ("Apt", "update", Origin.JOBS, False)),
+    (8, "Apt", "setSomethingNew", ("Apt", "enumerateUpgraded", Origin.TOOL, False)),
+]
+
+
+@pytest.mark.parametrize("finding, service, method, curated", FINDINGS)
+@pytest.mark.parametrize("writes", [False, True])
+def test_each_finding_is_refused_to_omv_rpc_and_curated_calls_still_work(finding, service, method, curated, writes):
+    decision = check(service, method, {}, writes, origin=Origin.RPC)
+    assert not decision.allowed and decision.kind == "denied", (finding, decision)
+    assert "OMV_ALLOW_WRITES" not in decision.reason  # the switch would not help, so it is not offered
+    c_service, c_method, c_origin, c_writes = curated
+    assert allowed(c_service, c_method, writes=c_writes, origin=c_origin), (finding, curated)
+
+
+@pytest.mark.parametrize("finding, service, method, _curated", [f for f in FINDINGS if f[0] not in (5, 6)])
+@pytest.mark.parametrize("origin", ALL_ORIGINS)
+def test_findings_on_the_deny_list_are_refused_to_every_origin(finding, service, method, _curated, origin):
+    decision = check(service, method, {}, True, origin=origin)
+    assert not decision.allowed and decision.group in ("sensitive", "destruction", "packages"), (finding, decision)
+
+
+@pytest.mark.parametrize("service", ["RemoteMount", "Ldap", "Compose", "MdMgmt", "Zfs", "Kvm", "smb", "SYSTEM"])
+@pytest.mark.parametrize("writes", [False, True])
+def test_omv_rpc_reads_only_core_services(service, writes):
+    decision = check(service, "getList", {}, writes, origin=Origin.RPC)
+    assert not decision.allowed and decision.group == policy.RPC_READ_REFUSED
+    assert "plugin" in decision.reason and "omv_rpc" in decision.reason
+    # the curated tools are not limited by the list (the storage tool reads MdMgmt with Origin.TOOL)
+    assert allowed(service, "getList", writes=writes, origin=Origin.TOOL)
+
+
+@pytest.mark.parametrize("service", ["Compose", "RemoteMount", "Kvm", "UserMgmt", "System", "Apt", "Cron", "Plugin"])
+@pytest.mark.parametrize("writes", [False, True])
+def test_omv_rpc_writes_only_to_its_short_list(service, writes):
+    decision = check(service, "setThing", {}, writes, origin=Origin.RPC)
+    assert not decision.allowed and decision.kind == "denied"
+    assert "not in v1" in decision.reason and "OMV_ALLOW_WRITES" not in decision.reason
+    assert decision.group in (policy.RPC_WRITE_REFUSED, *GROUPS)  # Cron and UserMgmt hit the deny list first
+
+
+def test_curated_tools_keep_todays_write_rules():
+    for origin in (Origin.TOOL, Origin.JOBS, Origin.CHANGES):
+        assert allowed("Compose", "setThing", writes=True, origin=origin)
+        assert not allowed("Compose", "setThing", writes=False, origin=origin)
+
+
+@pytest.mark.parametrize(
+    "service, method",
+    [
+        ("SMB", "setShare"),
+        ("SMB", "setSettings"),
+        ("NFS", "setShare"),
+        ("ShareMgmt", "set"),
+        ("ShareMgmt", "setPrivileges"),
+        ("Smart", "setScheduledTest"),
+        ("Smart", "executeScheduledTest"),
+        ("Rsyncd", "setSettings"),
+    ],
+)
+def test_omv_rpc_writes_on_the_list_need_the_switch(service, method):
+    on = check(service, method, {}, True, origin=Origin.RPC)
+    assert on.allowed and on.kind == "write", on.reason
+    off = check(service, method, {}, False, origin=Origin.RPC)
+    assert not off.allowed and off.kind == "write" and "OMV_ALLOW_WRITES=1" in off.reason
+
+
+@pytest.mark.parametrize(
+    "service, method, group",
+    [
+        ("SMB", "deleteShare", "destruction"),
+        ("NFS", "deleteShare", "destruction"),
+        ("SMB", "emptyRecycleBin", "destruction"),
+        ("ShareMgmt", "delete", "destruction"),
+        ("ShareMgmt", "setFileACL", "destruction"),
+        ("Rsyncd", "setModule", "command"),
+    ],
+)
+def test_the_deny_list_applies_inside_the_write_list(service, method, group):
+    decision = check(service, method, {}, True, origin=Origin.RPC)
+    assert not decision.allowed and decision.group == group
+
+
+def test_extraoptions_applies_inside_the_write_list():
+    decision = check("SMB", "setShare", {"extraoptions": "force user = root"}, True, origin=Origin.RPC)
+    assert not decision.allowed and decision.group == "extraoptions"
+
+
+def test_the_allow_lists_match_exact_names():
+    assert allowed("SMB", "getShareList", writes=False, origin=Origin.RPC)
+    assert not allowed("smb", "getShareList", writes=False, origin=Origin.RPC)
+    assert allowed("SMB", "setShare", writes=True, origin=Origin.RPC)
+    assert not allowed("Smb", "setShare", writes=True, origin=Origin.RPC)
+
+
+def test_the_allow_lists_are_well_formed():
+    assert len(set(RPC_READS)) == len(RPC_READS)
+    for service in [*RPC_READS, *RPC_WRITES]:
+        assert policy.NAME.fullmatch(service), service
+    assert set(RPC_WRITES) == {"SMB", "NFS", "ShareMgmt", "Smart", "Rsyncd"}
+    assert all(reason.strip() for reason in RPC_WRITES.values())
+    assert "MdMgmt" not in RPC_READS and "MdMgmt" not in RPC_WRITES  # a plugin service
+    # nothing on the lists is wholly denied: each could otherwise be removed
+    for service in RPC_READS:
+        assert allowed(service, "getSomething", writes=False, origin=Origin.RPC), service
+
+
+def test_omv_rpc_reads_every_core_service_the_curated_tools_read():
+    from omv_mcp.client import OPTIONAL_SERVICES
+    from omv_mcp.toolsets.services import SETTINGS
+
+    required = {"System", "Plugin", "DiskMgmt", "Smart", "FileSystemMgmt", "ShareMgmt", "SMB", "NFS", "Services"}
+    required |= {"SSH", "Rsyncd", "Apt"}
+    required |= {spec.name for spec in OPTIONAL_SERVICES if spec.plugin is None}  # the probes
+    required |= {source.service for source in SETTINGS.values()}
+    root = Path(policy.__file__).parent
+    called = re.compile(r'\b(?:call|list_all)\(\s*"([A-Za-z][A-Za-z0-9]*)",\s*"([A-Za-z][A-Za-z0-9]*)"')
+    for path in root.rglob("*.py"):
+        if path.name != "policy.py":
+            for service, method in called.findall(path.read_text()):
+                if check(service, method, {}, False).kind == "read":  # a read, not a grant or a write
+                    required.add(service)
+    plugin_services = {spec.name for spec in OPTIONAL_SERVICES if spec.plugin is not None}
+    assert required - plugin_services <= set(RPC_READS), (required - plugin_services) - set(RPC_READS)
+
+
+@pytest.mark.parametrize(
+    "service, method, params, writes",
+    [
+        ("System", "getInformation", {}, False),
+        ("SMB", "getShareList", {"start": 0, "limit": 5}, False),
+        ("ShareMgmt", "getList", {"start": 0, "limit": 5}, False),
+        ("Plugin", "enumeratePlugins", {}, False),
+        ("Services", "getStatus", {}, False),
+        ("SSH", "get", {}, False),
+        ("Smart", "getList", {"start": 0, "limit": 1}, False),
+        ("System", "noop", {}, False),
+        ("SMB", "setShare", {"uuid": "x"}, True),
+        ("ShareMgmt", "set", {"name": "roms"}, True),
+    ],
+)
+def test_what_omv_rpc_may_still_do(service, method, params, writes):
+    assert allowed(service, method, params, writes=writes, origin=Origin.RPC)
 
 
 # --- extraoptions at any depth ------------------------------------------------------------------
