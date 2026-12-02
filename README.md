@@ -1,0 +1,167 @@
+# mcp-server-omv
+
+[![CI](https://github.com/SDNick484/mcp-server-omv/actions/workflows/ci.yml/badge.svg)](https://github.com/SDNick484/mcp-server-omv/actions/workflows/ci.yml)
+
+An [MCP](https://modelcontextprotocol.io) server for [OpenMediaVault](https://www.openmediavault.org/) (OMV) 7
+and 8. It runs `omv-rpc` on the NAS over SSH, so an MCP client such as Claude can read storage health, list
+shares, and stage changes that you review and apply. There is no web-UI scraping and no agent on the NAS: the
+only thing it can run there is `omv-rpc`.
+
+> **Status: scaffold.** The server starts and answers `omv_get_status`, and nothing more yet. The NAS tools,
+> the SSH runner, and the call policy are being added one task at a time (see `docs/plans/v1.md`). Nothing has
+> been run against a real NAS: every detail of how OMV answers `omv-rpc` is a named assumption (see
+> [Verification status](#verification-status)).
+
+Not affiliated with the OpenMediaVault project.
+
+## Design
+
+- **Two phases.** OMV stages configuration changes and applies them separately, and so does this server: write
+  tools stage, a person reviews the pending changes, and a separate tool applies them.
+- **Writes are off by default.** `OMV_ALLOW_WRITES=1` turns the write tier on.
+- **One narrow transport.** The only remote command the server will build is an `omv-rpc` call. There is no
+  shell tool, no file transfer, and no port forwarding.
+
+## Install
+
+Not on PyPI yet. From source:
+
+```sh
+git clone https://github.com/SDNick484/mcp-server-omv.git && cd mcp-server-omv
+python -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev]" && pytest
+```
+
+Requires Python 3.11+ and an OpenSSH client (`ssh`) on the machine that runs the server.
+
+## First contact
+
+```sh
+mcp-server-omv --version
+mcp-server-omv call omv_get_status
+```
+
+With no NAS configured the status tool still answers, and says what to set.
+
+## Use it with an MCP client
+
+Local (stdio): Claude Code and Claude Desktop launch it themselves. For Claude Code:
+`claude mcp add omv -- mcp-server-omv` (use the full path to the venv's `mcp-server-omv`). In Claude Desktop's
+`claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "omv": {
+      "command": "/path/to/venv/bin/mcp-server-omv",
+      "env": { "OMV_HOST": "nas.example.com", "OMV_SSH_KEY": "/path/to/key" }
+    }
+  }
+}
+```
+
+As a service (Streamable HTTP), to share one instance between clients through a Cloudflare Tunnel with
+Cloudflare Access in front:
+
+```sh
+CF_ACCESS_TEAM_DOMAIN=<team>.cloudflareaccess.com CF_ACCESS_AUD=<aud tag> \
+  mcp-server-omv serve --http --public-host mcp.example.com     # 127.0.0.1:8719/omv/mcp
+```
+
+`GET /healthz` and `GET /omv/mcp/healthz` answer 200 while the process is up. Every other request must carry a
+valid Access JWT (`Cf-Access-Jwt-Assertion`); the checks and the flags are documented in
+`src/omv_mcp/remote.py`.
+
+## Configuration
+
+Environment variables beat `config.json` in `OMV_CONFIG_DIR` (default `$XDG_CONFIG_HOME/mcp-server-omv`). A key
+in `config.json` is the variable's name without `OMV_`, in lower case (`ssh_user`). A bad value is reported by
+`omv_get_status` and the default is used.
+
+| Setting | Default | What it does |
+| ------- | ------- | ------------ |
+| `OMV_HOST` | none | NAS host name or address. Without it the server starts and every tool says what to set |
+| `OMV_SSH_USER` | `omv-mcp` | SSH login user on the NAS |
+| `OMV_SSH_PORT` | `22` | SSH port |
+| `OMV_SSH_KEY` | none | Private key file; without it `ssh` uses its own defaults |
+| `OMV_SUDO` | `1` | Run `omv-rpc` through `sudo -n`; `0` is for a user in the `openmediavault-engined` group |
+| `OMV_TIMEOUT` | `60` | Seconds per RPC call, 1 to 170 (OMV's own socket timeout is 180 s) |
+| `OMV_ALLOW_WRITES` | `0` | `1` enables the write tier. Off by default |
+| `OMV_DRY_RUN` | `0` | Write tools report what they would send and send nothing (`serve --dry-run` too) |
+| `OMV_LOG_UNREDACTED` | `0` | Skip address masking in logs (`--no-redact`); secrets are still masked |
+
+`OMV_CONFIG_DIR` itself is read from the environment only. For `serve --http`, `MCP_ALLOWED_SERVICE_TOKENS` and
+`MCP_AUTOMATION_TIERS` come from the shared `remote.py`
+([what each caller may do](https://github.com/SDNick484/mcp-server-shared#what-each-caller-may-do)).
+
+## Tools
+
+| Tool | What it does |
+| ---- | ------------ |
+| `omv_get_status` | Start here: whether a NAS is configured, whether writes and dry run are on, and configuration problems |
+
+## Who may call what
+
+Every tool has an authorization tier. People (an Access login, or stdio) may use all of them; an Access service
+token, if you admit one, gets only `MCP_AUTOMATION_TIERS`. The tiers are `read`, `everyday`, and `costly`
+(`costly` asks the person to confirm).
+
+| Tool | Tier |
+| ---- | ---- |
+| `omv_get_status` | `read` |
+
+## Safety design
+
+What exists now: writes are off by default, a malformed `OMV_HOST` or account name is refused before anything
+could use it, and the HTTP transport checks the Cloudflare Access assertion on every request. The NAS-side
+account setup, the call policy, and what the account does and does not limit are written up when the runner and
+the policy land.
+
+## Troubleshooting
+
+`omv_get_status` (or `mcp-server-omv call omv_get_status`) lists configuration problems, one sentence each.
+
+## Development
+
+```sh
+pip install -e ".[dev]"
+pytest -q           # no NAS needed: tests never touch the network
+ruff check . && ruff format --check . && mypy
+python scripts/sync_shared.py --check
+```
+
+What the tests cover:
+
+| File | Covers |
+| ---- | ------ |
+| `test_tools.py` | The MCP contract the model sees: tool names, titles, annotations, tiers, schemas |
+| `test_config.py` | Settings sources and order, bad values, and that the table above matches the code's defaults |
+| `test_cli.py` | `--version`, `call`, and the `serve --http` defaults |
+| `test_stdio.py` | The console script over stdio with no NAS configured |
+| `test_assumptions.py` | Every assumption appears in the README table and in HARDWARE_VALIDATION.md |
+
+The shared modules and their tests (`remote.py`, `logsafe.py`, `tasks.py`, `ratelimit.py`, `registry.py`,
+`lookup.py`, `tools.py`, `feedback.py`) come from
+[mcp-server-shared](https://github.com/SDNick484/mcp-server-shared) and are not edited here.
+
+## Verification status
+
+These are the OpenMediaVault details the code depends on (claim, source, and for verified ones the evidence, in
+`src/omv_mcp/assumptions.py`). `hardware-verified` means seen working on a real NAS; `hardware-contradicted`
+means a real NAS did something else; the rest are read in the OMV source only. None yet.
+
+| Assumption | Confidence | Status |
+| ---------- | ---------- | ------ |
+
+`test_assumptions.py` fails if this table and `assumptions.py` disagree.
+
+## Roadmap
+
+- The SSH runner, the call policy, and version detection
+- Storage health, shares, two-phase changes, services and updates, and background jobs
+- An Alpine service and a release workflow
+- Validate on hardware ([HARDWARE_VALIDATION.md](https://github.com/SDNick484/mcp-server-omv/blob/main/HARDWARE_VALIDATION.md))
+
+## License
+
+MIT. See [LICENSE](https://github.com/SDNick484/mcp-server-omv/blob/main/LICENSE).

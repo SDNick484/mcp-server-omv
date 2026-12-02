@@ -1,0 +1,42 @@
+name: Hardware report
+description: What worked (and didn't) on your OpenMediaVault NAS. Reports that everything worked are just as useful.
+title: "Hardware report: OMV <version>"
+labels: ["hardware-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing. Every detail of how OpenMediaVault answers `omv-rpc` is recorded as an assumption in
+        `assumptions.py`, and so far each one has only been read in the OMV source. Each report moves an
+        assumption from "simulator-only" to confirmed or disproved.
+
+        **Before pasting anything:** the server masks addresses in its log by default (don't use `--no-redact`
+        here). Never paste a private key, a password, or the contents of your sudoers file.
+  - type: input
+    id: omv
+    attributes:
+      label: OpenMediaVault version
+      description: e.g. 7.7.24 (Sandworm) or 8.8.1 (Synchrony). Shown on the dashboard.
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Where mcp-server-omv runs
+      description: OS, Python version, and how it's run (stdio from Claude Desktop/Code, uvx, the Alpine service, ...)
+    validations:
+      required: true
+  - type: checkboxes
+    id: worked
+    attributes:
+      label: What worked
+      description: Tick what you tried and saw work on the real NAS. Leave the rest unticked and say what happened below.
+      options:
+        - label: The server started and `omv_get_status` answered
+  - type: textarea
+    id: details
+    attributes:
+      label: What didn't work, or surprised you
+      description: |
+        What you asked for, what happened, and the tool's reply. If you followed HARDWARE_VALIDATION.md,
+        say which steps passed.
