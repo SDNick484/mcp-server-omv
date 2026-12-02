@@ -16,6 +16,7 @@ import pytest
 from mcp import Client
 
 from omv_mcp import server
+from omv_mcp.assumptions import ASSUMPTIONS, contradicted, unverified
 from omv_mcp.remote import tier_of
 from tests.test_tools import TOOL_NAMES
 
@@ -141,9 +142,16 @@ def test_the_readme_says_the_sudoers_entry_does_not_limit_omv():
         assert needed in safety, needed
 
 
-def test_the_readme_does_not_claim_a_real_nas_run():
-    # Hardware verification is HARDWARE_VALIDATION.md's job; the README must not get ahead of it.
-    assert "not yet run on a real NAS" in README
+def test_the_readme_status_says_what_the_hardware_run_found_and_no_more():
+    # Hardware verification is the registry's and HARDWARE_VALIDATION.md's job; the README must not get ahead of
+    # them. Its status note says one run happened and gives the registry's own counts, so a status that moves in
+    # assumptions.py fails here until the note follows, and it never claims a general "tested on a NAS".
+    status = re.sub(r"\s*\n>\s*", " ", README[README.index("> **Status") :].split("\n\n", 1)[0])
+    held = [a for a in ASSUMPTIONS if a.status == "hardware-verified"]
+    assert "run once on a real NAS" in status
+    assert f"{len(held)} of the {len(ASSUMPTIONS)} held" in status
+    assert f"{len(contradicted())} did not" in status
+    assert f"{len(unverified())} are not confirmed yet" in status
     assert not re.search(r"\b(?:tested|verified|confirmed) on (?:a|my|real) ", README, re.I)
 
 

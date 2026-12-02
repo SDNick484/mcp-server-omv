@@ -443,7 +443,8 @@ def test_by_default_the_server_runs_the_real_runner():
 @pytest.mark.parametrize("fake_runner", [7, 8], indirect=True)
 async def test_the_fake_answers_from_the_fixtures_of_its_major(fake_runner):
     client = OmvClient(settings(), fake_runner)
-    assert await client.call("System", "noop") is None
+    # OMV 8's answer was recorded on a real NAS (a JSON string); OMV 7's is still the hand-built null
+    assert (await client.call("System", "noop") is None) == (fake_runner.major == 7)
     assert fake_runner.major in (7, 8)
     assert fake_runner.calls == [("System", "noop", {})]
 

@@ -7,11 +7,19 @@ and 8. It runs `omv-rpc` on the NAS over SSH, so an MCP client such as Claude ca
 shares, and stage changes that you review and apply. There is no web-UI scraping and no agent on the NAS: the
 only thing it can run there is `omv-rpc`.
 
-> **Status: v1 feature-complete, not yet run on a real NAS.** Every tool below exists and is tested against
-> simulated `omv-rpc` answers built from the OpenMediaVault source, and nothing more. Each detail of how OMV
-> answers is a named assumption (see [Verification status](#verification-status)), and
+> **Status: v1 feature-complete, run once on a real NAS.** Every tool below exists. The first hardware run
+> (2026-12-01 and 2026-12-02: one OpenMediaVault NAS in a virtual machine, OMV 8.2.7 and then 8.8.1) checked the 31
+> OMV details the code depends on (see [Verification status](#verification-status)): 8 of the 31 held (3 of them
+> after the claim was corrected), 5 did not, and 18 are not confirmed yet, mostly because that NAS had no md
+> plugin, no SMART data, one NFS export, and no external drive. What did not hold is filed as issues
+> [#36](https://github.com/SDNick484/mcp-server-omv/issues/36) to
+> [#44](https://github.com/SDNick484/mcp-server-omv/issues/44) and is not fixed yet, so today:
+> `omv_list_services` cannot show SMB's settings (OMV names it `samba`), `omv_create_nfs_share` is refused by
+> OMV 8.2.7, `omv_get_status` and the write tools do not name the pending modules, `omv_get_disk_health` reports a
+> disk without SMART data as failing, `omv_list_updates` does not show the installed version, and
+> `omv_create_shared_folder` never answers `unchanged`. Each detail of how OMV answers is a named assumption, and
 > [HARDWARE_VALIDATION.md](https://github.com/SDNick484/mcp-server-omv/blob/main/HARDWARE_VALIDATION.md) is the
-> checklist for confirming them. If you have a NAS, a
+> checklist and the record of that run. If you have a NAS, a
 > [hardware report](https://github.com/SDNick484/mcp-server-omv/issues/new?template=hardware_report.yml) of what
 > worked on yours is the most useful thing you can send.
 
@@ -295,7 +303,8 @@ curl http://127.0.0.1:8710/omv/mcp/healthz
 Re-running `install.sh` upgrades the code and keeps the settings, the key, and `known_hosts`. To turn writes on,
 set `OMV_ALLOW_WRITES=1` in the env file and `rc-service mcp-server-omv restart`. CI runs
 `deploy/alpine/smoke-test.sh` in a stock `python:3.12-alpine` container (install, upgrade without clobbering,
-`/healthz`, and one MCP call over HTTP); the service has not run against a real NAS.
+`/healthz`, and one MCP call over HTTP). The service has run once against a real NAS, behind Cloudflare Access
+(HARDWARE_VALIDATION.md steps 10 and 11); the upgrade check was not run there.
 
 ## Configuration
 
@@ -325,7 +334,7 @@ in `config.json` is the variable's name without `OMV_`, in lower case (`ssh_user
 | Tool | What it does |
 | ---- | ------------ |
 | `omv_get_status` | Start here: whether a NAS is configured and reachable, its OpenMediaVault version, host name, uptime, load, memory, pending changes, reboot and update counts, which plugins and optional services it has, whether writes and dry run are on, and configuration problems |
-| `omv_list_services` | The NAS's services (SMB, NFS, SSH, the rsync server, and the rest) with enabled and running; name one (ssh, smb, nfs, rsyncd) for its key settings, from a fixed allow-list that never includes free-text options or secrets |
+| `omv_list_services` | The NAS's services (SMB, NFS, SSH, the rsync server, and the rest) with enabled and running; name one (ssh, nfs, rsyncd) for its key settings; SMB's are not reachable yet because OMV names it `samba` (issue #39), from a fixed allow-list that never includes free-text options or secrets |
 | `omv_list_updates` | The upgradable packages with their installed and candidate versions, and the count, as of the NAS's last package index refresh. Read only: it neither refreshes the index nor installs anything |
 | `omv_list_shared_folders` | The shared folders: name, filesystem, relative and absolute path, comment, and the SMB and NFS shares that reference each one |
 | `omv_list_shares` | The SMB and NFS shares with the settings that decide who can reach them (enabled, guest access, read-only, browseable, NFS client and options), and whether each service is installed and enabled; an absent or disabled service is stated, not an error |
@@ -339,7 +348,7 @@ in `config.json` is the variable's name without `OMV_`, in lower case (`ssh_user
 | `omv_get_pending_changes` | What is staged and not applied: whether the configuration is dirty, the dirty modules, and one line per change this server staged since the last apply or revert |
 | `omv_create_shared_folder` | Create a shared folder on a mounted filesystem chosen by label or device file, with an optional relative path, comment, and mode; OMV creates the directory at once, the configuration change is staged |
 | `omv_create_smb_share` | Share a shared folder over SMB with guest access, read-only, browseable, and a comment; every other setting is a fixed default (see below), never extra options. Staged |
-| `omv_create_nfs_share` | Export a shared folder over NFS to one host, address, or CIDR network, read-only by default, with options from a fixed list. Staged |
+| `omv_create_nfs_share` | Export a shared folder over NFS to one host, address, or CIDR network, read-only by default, with options from a fixed list. Staged. OMV 8.2.7 refuses it today (issue #38) |
 | `omv_apply_changes` | Apply every pending change (OMV's Apply) as a job and follow it to its end, or return the job id while it runs; refuses when nothing is pending |
 | `omv_revert_changes` | Drop every pending change (OMV's Revert) and say what was dropped; directories already created on disk stay |
 | `omv_rpc` | The escape hatch: calls one OMV RPC method through the call policy, narrower than the tools. Reads only on core services (`RPC_READS`; plugin services are refused); writes only on SMB, NFS, ShareMgmt, Smart, and Rsyncd (`RPC_WRITES`), only with `OMV_ALLOW_WRITES=1`, staged and never applied; the deny list, sensitive reads, `Exec`, and `Config` apply and revert refused in every mode. OMV's answer comes back under `result`, with secret-looking values redacted; a read over 64 KB is refused with a hint to page it |
@@ -537,50 +546,51 @@ The shared modules and their tests (`remote.py`, `logsafe.py`, `tasks.py`, `rate
 
 ## Verification status
 
-Nothing here has run against a real NAS. These are the OpenMediaVault details the code depends on (claim, source,
-and for verified ones the evidence, in `src/omv_mcp/assumptions.py`). `hardware-verified` means seen working on a real NAS; `hardware-contradicted`
-means a real NAS did something else; the rest are read in the OMV source only.
+One hardware run has happened (see the status note at the top). These are the OpenMediaVault details the code
+depends on (claim, source, and what the NAS showed, in `src/omv_mcp/assumptions.py`). `hardware-verified` means
+seen working on a real NAS; `hardware-contradicted` means a real NAS did something else, and its note names the
+issue that changes the code; the rest are read in the OMV source only, and a note says what part of them was seen.
 
 | Assumption | Confidence | Status |
 | ---------- | ---------- | ------ |
-| `O-RPC-CLI` | medium | simulator-only |
-| `O-RPC-ERROR` | medium | simulator-only |
-| `O-SUDO` | medium | simulator-only |
-| `O-INFO-FIELDS` | medium | simulator-only |
-| `O-VERSION-STRING` | medium | simulator-only |
+| `O-RPC-CLI` | medium | hardware-verified |
+| `O-RPC-ERROR` | medium | hardware-verified |
+| `O-SUDO` | medium | hardware-verified |
+| `O-INFO-FIELDS` | medium | hardware-contradicted |
+| `O-VERSION-STRING` | medium | hardware-verified |
 | `O-PLUGIN-LIST` | medium | simulator-only |
-| `O-404-MISSING` | medium | simulator-only |
-| `O-SERVICES-STATUS` | medium | simulator-only |
+| `O-404-MISSING` | medium | hardware-contradicted |
+| `O-SERVICES-STATUS` | medium | hardware-contradicted |
 | `O-APT-LIST` | low | simulator-only |
 | `O-SHARE-FIELDS` | medium | simulator-only |
-| `O-SMB-LIST` | medium | simulator-only |
+| `O-SMB-LIST` | medium | hardware-verified |
 | `O-NFS-LIST` | medium | simulator-only |
 | `O-DISK-FIELDS` | low | simulator-only |
 | `O-SMART-FIELDS` | low | simulator-only |
 | `O-FS-FIELDS` | medium | simulator-only |
 | `O-MD-PLUGIN` | medium | simulator-only |
-| `O-BG-FILENAME` | medium | simulator-only |
+| `O-BG-FILENAME` | medium | hardware-verified |
 | `O-EXEC-OUTPUT` | medium | simulator-only |
-| `O-EXEC-DELETES` | medium | simulator-only |
+| `O-EXEC-DELETES` | medium | hardware-verified |
 | `O-EXEC-STOP` | low | simulator-only |
 | `O-APT-UPDATE` | medium | simulator-only |
 | `O-SMART-EXECUTE` | medium | simulator-only |
 | `O-SECRET-KEYS` | low | simulator-only |
 | `O-SHARE-SET` | medium | simulator-only |
 | `O-SMB-SET-DEFAULTS` | medium | simulator-only |
-| `O-NFS-SET` | low | simulator-only |
+| `O-NFS-SET` | low | hardware-contradicted |
 | `O-DIRTY-MODULES` | medium | simulator-only |
 | `O-APPLY` | medium | simulator-only |
-| `O-REVERT` | medium | simulator-only |
+| `O-REVERT` | medium | hardware-verified |
 | `O-SET-MARKS-DIRTY` | medium | simulator-only |
-| `O-CATALOG` | low | simulator-only |
+| `O-CATALOG` | low | hardware-contradicted |
 
 `test_assumptions.py` fails if this table and `assumptions.py` disagree.
 
 ## Roadmap
 
-Next: validate on hardware ([HARDWARE_VALIDATION.md](https://github.com/SDNick484/mcp-server-omv/blob/main/HARDWARE_VALIDATION.md)),
-then release 0.1.0. After that, the `later` issues, all refused by the deny list until then:
+Next: fix what the first hardware run found (issues #36 to #44), finish the checks it could not
+([HARDWARE_VALIDATION.md](https://github.com/SDNick484/mcp-server-omv/blob/main/HARDWARE_VALIDATION.md)), then release 0.1.0. After that, the `later` issues, all refused by the deny list until then:
 
 - [#14](https://github.com/SDNick484/mcp-server-omv/issues/14) Users and groups
 - [#15](https://github.com/SDNick484/mcp-server-omv/issues/15) Rsync and backup jobs

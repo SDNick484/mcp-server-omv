@@ -12,6 +12,15 @@ What `FakeRunner` (in `tests/conftest.py`) answers with: one file per RPC call, 
 - A call with neither file, and no answer scripted in the test, fails the test and names the file to add.
 
 Fixtures are hand-built from the OpenMediaVault source until a hardware run replaces them; `_source` says which.
+The first hardware run recorded none (HARDWARE_VALIDATION.md, "Replacing the hand-built fixtures"). It did show
+where these files differ from a real OMV 8 NAS, and the issues below re-record or fix them, each in its own PR:
+
+- `System.getInformation` and `dirtyModules`: an object while changes are pending, `[]` otherwise (#37).
+- `MdMgmt.enumerateDevices.error.json`: a real missing service has `code` 0, not 404 (#36).
+- `Services.getStatus`: SMB is named `samba` (#39). `Apt.enumerateUpgraded`: the installed version is `oldversion` (#43).
+- `DiskMgmt`, `Smart`, and `FileSystemMgmt` rows: `devicefile` is a by-id path, there is no `devicemodel`,
+  `temperature` is a string, and `used` is a human string (#42). `ShareMgmt.getList` rows have no `mode` (#44).
+- `NFS.setShare`: OMV refuses an empty `extraoptions` (#38).
 
 ## Index
 
@@ -21,7 +30,7 @@ list against the files.
 | Fixture | Source |
 | ------- | ------ |
 | `omv7/System.noop.json` | hand-built, OMV 7.7.24 source |
-| `omv8/System.noop.json` | hand-built, OMV 8.8.1 source |
+| `omv8/System.noop.json` | hand-built, OMV 8.8.1 source; the answer corrected from a hardware recording (OMV 8.2.7): a JSON string, not null |
 | `omv7/System.getInformation.json` | hand-built, OMV 7.7.24 source; the NAS `nas` (system disk, two data disks, one external NVMe drive) |
 | `omv7/Plugin.enumeratePlugins.json` | hand-built, OMV 7.7.24 source; the md plugin is installed here |
 | `omv7/SMB.getSettings.json` | hand-built, OMV 7.7.24 source; a capability probe, SMB present |

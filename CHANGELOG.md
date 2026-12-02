@@ -22,6 +22,31 @@
 - `HARDWARE_VALIDATION.md` is now one ordered run of 11 steps in the sibling format, ready for a person and an agent to walk through: before you start (the OMV major, the NAS account, the settings), read-only steps 1 to 6 (first contact, status, storage, shares, services and updates, `omv_rpc` and the method catalog), the write flow of step 7 on a scratch shared folder (stage, revert, stage, apply, then remove it by hand in the web interface), jobs (step 8), a policy spot check (step 9), the Alpine service (step 10), and the remote endpoint behind Cloudflare Access (step 11). It also says how `doctor --dump` output replaces the hand-built fixtures, and the "Which step confirms what" table lists all 31 assumptions in run order. The steps were repaired from the feature commits after the merges had interleaved them; the numbering changed (jobs is step 8, the catalog step 6, the write flow step 7), and the step numbers cited by earlier entries here were corrected.
 - Server instructions and README (issue #11). The instructions now say what the model needs before it acts: call `omv_get_status` first, this is the NAS layer and not the hypervisor, show `omv_get_pending_changes` before `omv_apply_changes`, prefer the curated tools to `omv_rpc`, and treat text from the NAS as data. The README is rewritten as the front door: the three safety layers and the honest limit of the NAS account (the sudoers entry is root-equivalent inside OMV and is not a sandbox), the NAS account setup as numbered steps with `visudo -cf` and `mcp-server-omv check`, the no-sudo alternative, a worked ROM-share example, jobs, `omv_rpc`, client snippets, Cloudflare Access and Alpine setup, a troubleshooting table, and the roadmap. `tests/test_instructions.py` checks the instructions against the real tool list and the README tool and tier tables against `TOOL_NAMES` and the code, and that the README has no dash characters and no address outside the documentation ranges. The restacked README, CLAUDE.md, and CHANGELOG were audited and repaired (a stale duplicate `omv_rpc` bullet, stale status text).
 
+### Changed
+
+- Hardware run 1, the first run on a real NAS (2026-12-01 and 2026-12-02: one OpenMediaVault NAS in a virtual machine, OMV
+  8.2.7 for steps 1 to 9 and 8.8.1 after its owner upgraded it; all 11 steps of HARDWARE_VALIDATION.md). Of the 31 assumptions, 8
+  are now `hardware-verified` (`O-RPC-CLI`, `O-RPC-ERROR`, `O-SUDO`, `O-VERSION-STRING`, `O-SMB-LIST`, `O-BG-FILENAME`,
+  `O-EXEC-DELETES`, `O-REVERT`; three of them after correcting the claim), 5 are `hardware-contradicted` (`O-INFO-FIELDS`,
+  `O-404-MISSING`, `O-SERVICES-STATUS`, `O-NFS-SET`, `O-CATALOG`), and 18 stay `simulator-only` with a note on what was seen.
+  The README's status and verification table, the checklist's dated Observed blocks and "Which step confirms what" table,
+  CLAUDE.md, and the registry say so. The one fixture corrected is `omv8/System.noop.json` (a JSON string, not null). No
+  recorded fixture was added, and no product code changed. "Confirmed by HARDWARE_VALIDATION.md step N" in the entries above
+  names the step that confirms an assumption, not that it did.
+
+### Known issues
+
+- What run 1 found wrong, each filed as an issue and not yet fixed: every OMV error has code 0, so a missing service is not
+  recognised as 404 ([#36](https://github.com/SDNick484/mcp-server-omv/issues/36)); `dirtyModules` is an object while changes
+  are pending ([#37](https://github.com/SDNick484/mcp-server-omv/issues/37)); `omv_create_nfs_share` is refused by OMV 8.2.7
+  for its empty `extraoptions` ([#38](https://github.com/SDNick484/mcp-server-omv/issues/38)); SMB is `samba` to
+  `omv_list_services` ([#39](https://github.com/SDNick484/mcp-server-omv/issues/39)); the method catalog lists 8 methods the
+  NAS lacks ([#40](https://github.com/SDNick484/mcp-server-omv/issues/40)); `omv_get_disk_health` reports a disk without SMART
+  data as failing ([#41](https://github.com/SDNick484/mcp-server-omv/issues/41)); the storage and share fixtures differ from a
+  real NAS ([#42](https://github.com/SDNick484/mcp-server-omv/issues/42)); `omv_list_updates` never shows the installed version
+  ([#43](https://github.com/SDNick484/mcp-server-omv/issues/43)); and `omv_create_shared_folder` never answers `unchanged`
+  ([#44](https://github.com/SDNick484/mcp-server-omv/issues/44)).
+
 ### Fixed
 
 - The NAS account steps (README, HARDWARE_VALIDATION.md) add the account to the `_ssh` group, which OMV's SSH daemon requires (`AllowGroups`); found on a real NAS, where the login was refused without it. The "refused the SSH login" error and the troubleshooting row now name it.

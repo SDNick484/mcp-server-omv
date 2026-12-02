@@ -1,10 +1,14 @@
 # Hardware validation (OpenMediaVault)
 
-This server has only been run against fixtures built from the OpenMediaVault source (7.7.24 and 8.8.1), never
-against a real NAS, so every entry in `src/omv_mcp/assumptions.py` is `simulator-only`. This is the checklist for
-confirming them. It is written to be run by a person with an agent walking them through it one step at a time: each
-step says what to run, what to look for, and what to record. The steps are ordered so each one depends only on the
-ones before it, and each names the assumptions it confirms (ids and sources in `src/omv_mcp/assumptions.py`).
+This server was built against fixtures made from the OpenMediaVault source (7.7.24 and 8.8.1) and has been run
+against a real NAS once: **run 1**, all eleven steps, on 2026-12-01 and 2026-12-02, on one NAS (a virtual machine,
+OMV 8.2.7 for steps 1 to 9 and 8.8.1 after its owner upgraded it). Each assumption's status in
+`src/omv_mcp/assumptions.py` says where it stands, and "Which step confirms what" at the end has one line per
+assumption with run 1's result. This is the checklist for confirming the rest, and it holds the record of run 1: a
+dated **Observed** block under each step. It is written to be run by a person with an agent walking them through it
+one step at a time: each step says what to run, what to look for, and what to record. The steps are ordered so each
+one depends only on the ones before it, and each names the assumptions it confirms (ids and sources in
+`src/omv_mcp/assumptions.py`).
 
 | Steps | What | Changes the NAS? |
 | ----- | ---- | ---------------- |
@@ -14,8 +18,9 @@ ones before it, and each names the assumptions it confirms (ids and sources in `
 | 9 | a spot check that the call policy refuses what it should | no |
 | 10 and 11 | the Alpine service, then the remote endpoint behind Cloudflare Access | no |
 
-Plan on about two hours. OMV 7 and OMV 8 are validated separately, so a run covers one major; a second NAS (or the
-same one after an upgrade) is a second run. Keep the numbering if you edit this file: `doctor` points at step 1
+Plan on about two hours of your own time, and more if the NAS has something pending or apt is unhappy (run 1 had
+both). OMV 7 and OMV 8 are validated separately, so a run covers one major; a second NAS (or the same one after an
+upgrade) is a second run. Run 1 covered OMV 8 only, and nothing on OMV 7. Keep the numbering if you edit this file: `doctor` points at step 1
 and `src/omv_mcp/catalog.py` at step 6.
 
 ## Before you start
@@ -68,8 +73,9 @@ pytest -q          # expect: all passed
 
 **Recording a result.** When a step confirms an assumption, set its `status` to `"hardware-verified"` in
 `assumptions.py` and put what you saw, the OMV version, and the date in `note`. When it contradicts one, set
-`"hardware-contradicted"`, put what you saw in `note`, change the code so it no longer relies on the claim, and keep
-the output. Set the same status in that assumption's row of the README's verification table in the same commit:
+`"hardware-contradicted"`, put what you saw in `note`, change the code so it no longer relies on the claim (or, when
+that change is a piece of work of its own, file a `Prompt:` issue and put its number in the `note`, as run 1 did), and
+keep the output. Set the same status in that assumption's row of the README's verification table in the same commit:
 `tests/test_assumptions.py` fails when the two differ. A misspelled status fails at import. When a run only half
 confirms an assumption (a NAS without the md plugin cannot confirm the RAID fields), leave it `simulator-only` and
 say which half in the Observed block.
@@ -107,7 +113,9 @@ ssh -o BatchMode=yes -i ~/.ssh/omv-mcp omv-mcp@nas.example.com -- \
   "sudo -n /usr/sbin/omv-rpc -u admin System noop '{}'"; echo "exit $?"
 ```
 
-Expected: `null` on stdout, then `exit 0`. Nothing else on stdout or stderr.
+Expected: the JSON result on stdout, then `exit 0`. Nothing else on stdout or stderr. (The claim said `null`; on
+OMV 8.2.7 `System.noop` printed a JSON string, a quote, and `null` is what a method that returns nothing, such as
+`Exec.stop`, prints.)
 
 ```sh
 ssh -o BatchMode=yes -i ~/.ssh/omv-mcp omv-mcp@nas.example.com -- \
@@ -116,7 +124,8 @@ cat rpc-error.txt
 ```
 
 Expected: nothing on stdout, `exit 1`, and `rpc-error.txt` holds one JSON object,
-`{"response":null,"error":{"code":<n>,"message":"...","trace":"..."}}`. Note the code and the message.
+`{"response":null,"error":{"code":<n>,"message":"...","trace":"..."}}`. Note the code and the message (the
+code was 0 on OMV 8.2.7, as it was for every error that run saw).
 
 ```sh
 ssh -o BatchMode=yes -i ~/.ssh/omv-mcp omv-mcp@nas.example.com -- "sudo -n /bin/true"; echo "exit $?"
@@ -142,10 +151,11 @@ except Exception as e:
 '
 ```
 
-Expected: `None`, then `OmvRpcError OMV refused NoSuchService.getAnything (error <n>): <message>`, with no trace.
+Expected: the same value as the first command (`None` only for a method that returns nothing), then
+`OmvRpcError OMV refused NoSuchService.getAnything (error <n>): <message>`, with no trace.
 
-If the first command prints something other than `null`, or prints the result on stderr, **O-RPC-CLI is
-contradicted**: keep the output. If the error is not that JSON shape, or is not on stderr, **O-RPC-ERROR is
+If the first command prints no JSON value, or prints the result on stderr, **O-RPC-CLI is contradicted**: keep the
+output. If the error is not that JSON shape, or is not on stderr, **O-RPC-ERROR is
 contradicted**. If `sudo -n` prompts, hangs, or fails for `omv-rpc` itself, check the sudoers entry with
 `sudo visudo -cf /etc/sudoers.d/<file>` first; if it is right and `sudo -n` still fails (`requiretty`, for
 example), **O-SUDO is contradicted**. Look `rpc-error.txt` over before pasting it into an issue: the trace
@@ -170,6 +180,21 @@ or `secret`. A secret under any other key name, or one of these reads holding no
 
 Confirms: **O-RPC-CLI**, **O-RPC-ERROR**, **O-SUDO**, **O-SECRET-KEYS**.
 
+**Observed (2026-12-01, OMV 8.2.7-1, a virtual machine with QEMU virtual disks and no md plugin; run from an Alpine app host as the service account; by hand over ssh, then through the server's client).**
+- `System.noop`: exit 0, stdout one JSON string (a quote), stderr empty. Not `null`: the claim was corrected
+  (**O-RPC-CLI**), and the `System.noop` fixture and the stub's description with it.
+- An unknown service: exit 1, nothing on stdout, one stderr line, `{"response": null, "error": {code, message,
+  trace}}` with the trace in its own field (about 600 characters). The `code` is an integer, and it is 0
+  (**O-RPC-ERROR**; the 0 is **O-404-MISSING**'s finding).
+- `sudo -n /bin/true` as the service account: exit 1 and `sudo: a password is required`, with no prompt
+  (**O-SUDO**). This ran over a non-interactive ssh session with no TTY, as does everything else in the run.
+- Through the server's client: the same string, and the error as `OmvRpcError ... (error 0)`.
+- Secret key names: `Rsync.getList` and `Rsyncd.getModuleList` had no rows, and the network configuration list had one
+  row with the key `wpapsk`, which the redactor lists. No row held a secret to compare key names against, so
+  **O-SECRET-KEYS** stays `simulator-only`. A small Python script printed the key names, because the Alpine app host
+  has no `jq`.
+- Not done: any secret field of another kind.
+
 ---
 
 ## 2. Status and capabilities
@@ -188,11 +213,14 @@ ssh -o BatchMode=yes -i ~/.ssh/omv-mcp omv-mcp@nas.example.com -- \
 ```
 
 Expected: `System.getInformation` prints one object with `hostname`, `version` (for example `7.7.24-7 (Sandworm)`),
-`uptime` in seconds, `loadAverage` as `{"1min": ..., "5min": ..., "15min": ...}`, `memTotal`, `memFree`, `memUsed`, and
-`memAvailable` in bytes, `configDirty`, `dirtyModules`, `rebootRequired`, and `availablePkgUpdates`.
+`uptime` in seconds (a number, a float on OMV 8.2.7), `loadAverage` as `{"1min": ..., "5min": ..., "15min": ...}`,
+`memTotal`, `memFree`, `memUsed`, and `memAvailable` in bytes (digit strings on 8.2.7), `configDirty`, `dirtyModules` (`[]`
+when nothing is pending, and an object of module name to description when something is), `rebootRequired`, and
+`availablePkgUpdates`.
 `Plugin.enumeratePlugins` prints a list in which each plugin has a `name` and an `installed` flag, and
 `openmediavault-md` is `installed: true` exactly when the RAID page exists in the web interface. The third command
-prints an error whose `code` is `404`.
+prints an error. The claim says its `code` is `404`; OMV 8.2.7 printed `code` 0 with the message
+`RPC service 'NoSuchService' not found.`
 
 Then the server's own view:
 
@@ -233,13 +261,32 @@ which probe.
 
 Confirms: **O-INFO-FIELDS**, **O-VERSION-STRING**, **O-PLUGIN-LIST**, **O-404-MISSING**.
 
+**Observed (2026-12-01, OMV 8.2.7-1, a virtual machine with QEMU virtual disks and no md plugin; run from an Alpine app host as the service account).**
+- `System.getInformation`: every claimed field present. The memory fields are digit strings, `uptime` is a float,
+  and there are extra fields (`ts`, `time`, `kernel`, and others). `dirtyModules` was `[]` on a clean NAS. The
+  version was `8.2.7-1 (Synchrony)`, major 8; `check`, `doctor`, and `omv_get_status` agreed (**O-VERSION-STRING**).
+  **O-INFO-FIELDS** is contradicted by `dirtyModules`' shape when something is pending (step 6 and 7 saw it).
+- `Plugin.enumeratePlugins`: a bare list of rows with `name` and a boolean `installed`. The md plugin is listed with
+  `installed: false`, and `MdMgmt` is absent from the capabilities, so "plugin absent means service absent" held.
+  "Plugin present means service present" cannot be seen on this NAS, so **O-PLUGIN-LIST** stays `simulator-only`.
+- An unknown service, an unknown method, and the `MdMgmt.enumerateDevices` probe: each exit 1 with the error JSON on
+  stderr, and each `code` 0, never 404 (`RPC service 'X' not found.` and `The method 'X' does not exist for the RPC
+  service 'System'.`): **O-404-MISSING** is contradicted (issue #36). The detection is right today only because the
+  plugin list decides `MdMgmt`.
+- `check`, `omv_get_status`, and `doctor`: consistent, and `doctor` says the plugin list decided `MdMgmt`.
+  The services present were SMB, NFS, the rsync server, SMART, and apt.
+- `doctor --dump` recorded nine files and the checklist's grep found no address, key, or e-mail address. None was
+  staged (see "Replacing the hand-built fixtures").
+- Not compared with the web UI by a person: the dashboard's memory and update figures.
+
 ---
 
 ## 3. Storage: disks, SMART, filesystems, and RAID
 
 Needs step 2 to have passed. First by hand, over the same ssh command as step 1, to see the answers the four
 storage tools read. Keep the output and look it over before pasting it anywhere: it holds serial numbers, models,
-and mount points. Use a disk that is in the list for `<dev>` (for example `/dev/sda`).
+and mount points. Use a disk that is in the list for `<dev>`, as `DiskMgmt` and `Smart.getList` print it (a
+`/dev/disk/by-id/...` path on OMV 8.2.7, whose `/dev/sda` is the `canonicaldevicefile`).
 
 ```sh
 SSH='ssh -o BatchMode=yes -i ~/.ssh/omv-mcp omv-mcp@nas.example.com --'
@@ -254,14 +301,17 @@ $SSH "sudo -n /usr/sbin/omv-rpc -u admin MdMgmt enumerateDevices '{}'" | python 
 
 Expected: `DiskMgmt.enumerateDevices` prints a list (or `{"total":..,"data":[..]}`) with one object per physical
 disk holding `devicefile`, `model`, `vendor`, `serialnumber`, and `size` in bytes, and `isroot` true on the
-system disk. `Smart.getList` has `devicefile`, `devicemodel`, `temperature` in degrees Celsius, `overallstatus`
-(`GOOD` for a healthy disk), and `monitor`. `getInformation` prints the disk's identity block, either as an
+system disk. `Smart.getList` has `devicefile`, `devicemodel` (`model` on OMV 8.2.7), `temperature` in degrees Celsius
+(a string on 8.2.7), `overallstatus` (`GOOD` for a healthy disk; `BAD_STATUS` for a virtual disk with no SMART data), and
+`monitor`. `getInformation` prints the disk's identity block, either as an
 object or as text (note which). `getAttributes` prints rows with `id`, `attrname`, `value`, `worst`, `treshold`,
 `whenfailed`, and `rawvalue`; `getSelfTestLogs` rows with `num`, `description`, `status`, `remaining`, and
 `lifetime`. `enumerateFilesystems` has one object per filesystem with `devicefile`, `parentdevicefile`, `label`,
-`type`, `mounted`, `mountpoint`, `size`, `used`, `available`, and `percentage`, and an external or USB drive
+`type`, `mounted`, `mountpoint`, `size`, `used` (a human string such as `49.95 GiB` on 8.2.7, not bytes), `available`,
+and `percentage`, and an external or USB drive
 appears there with its usage once it is mounted. `MdMgmt enumerateDevices` prints a list of arrays (`devicefile`,
-`level`, `size`, `state`, `devices`) when the md plugin is installed and a 404 error when it is not.
+`level`, `size`, `state`, `devices`) when the md plugin is installed and an error when it is not (code 404 in the
+claim; code 0 on OMV 8.2.7).
 
 Then the server's own view:
 
@@ -294,6 +344,29 @@ it). Keep the output of the failing call.
 
 Confirms: **O-DISK-FIELDS**, **O-SMART-FIELDS**, **O-FS-FIELDS**, **O-MD-PLUGIN**.
 
+**Observed (2026-12-01, OMV 8.2.7-1, a virtual machine with QEMU virtual disks and no md plugin; run from an Alpine app host as the service account; the disks are QEMU virtual disks, so they have no SMART data).**
+- `DiskMgmt.enumerateDevices`: a bare list of 3 disks. Every claimed field is present with the right type: `size` is a
+  digit string of bytes and `isroot` is true only on the system disk. `devicefile` is a `/dev/disk/by-id/...` path and
+  `/dev/sda` is `canonicaldevicefile`, so the claim's example is wrong (**O-DISK-FIELDS**).
+- `Smart.getList` rows have `model`, not `devicemodel`, a string `temperature` (`"0"`), `overallstatus` `BAD_STATUS` on
+  all three, and `monitor` false. `Smart.getInformation` answers an object (`smartsupportis` says SMART is unavailable)
+  and accepts the by-id form and the form `getList` returns. `getAttributes` and `getSelfTestLogs` answer empty
+  lists, so their row fields (`treshold` and the rest) were not seen, and `GOOD` was never seen (**O-SMART-FIELDS**).
+- `FileSystemMgmt.enumerateFilesystems`: 5 rows. `devicefile` is a `by-uuid` path, `label` is empty on every row, `size`
+  and `available` are digit strings of bytes, and `used` is a human string. Unmounted swap shows `-1` strings and
+  `mounted: false`. There is no external drive (**O-FS-FIELDS**).
+- `MdMgmt.enumerateDevices`: an error with code 0, because the md plugin is not installed (**O-MD-PLUGIN**'s array
+  fields cannot be checked here).
+- The server's tools: serials are starred except the last four characters, and in full with `include_serial=true`; an
+  unlisted device is refused with a sentence naming the real disks; `omv_list_raid_arrays` answers `available: false`
+  with a reason, not an error. `omv_get_disk_health` raises the concern "SMART's overall status is BAD_STATUS, not
+  GOOD", which reads as a failing disk and never says SMART is unavailable (issue #41). Whether a `Smart` call was
+  made for the unlisted device was not observed.
+- The code copes (it accepts `devicefile` and `canonicaldevicefile`, drops an unparseable `used`, and takes the model
+  from `DiskMgmt`), but the hand-built storage fixtures do not match this NAS (issue #42).
+- Not done: `smartctl -H` on a disk to show OMV maps "no SMART" to `BAD_STATUS`; a comparison with the web UI's Disks
+  and File Systems pages by a person.
+
 ---
 
 ## 4. Shared folders, SMB shares, and NFS shares
@@ -322,7 +395,7 @@ Expected: `ShareMgmt getList` and the two `getShareList` calls print `{"total": 
 `ShareMgmt getCandidates` prints a list of `{uuid, description}` with one entry per mounted filesystem, and each
 `uuid` equals the `mntentref` of the folders on that filesystem. Write down the exact form of a `description`: this
 server reads the filesystem's label as the text before the first ` [` and the device file as the `/dev/...` text
-after it. `SMB getSettings` and `NFS getSettings` each print `"enable": true` or `false` that matches the service's
+after it. (On OMV 8.2.7 an unlabelled filesystem's description starts with its device file, `/dev/sdb1 [EXT4, ...]`.) `SMB getSettings` and `NFS getSettings` each print `"enable": true` or `false` that matches the service's
 switch on the web interface's Services page.
 
 Then the server's own view:
@@ -345,11 +418,29 @@ also run `omv_list_shares` on a NAS where the NFS plugin is absent: expect `avai
 so, and no error.
 
 If a field above is missing or has another name, **O-SHARE-FIELDS**, **O-SMB-LIST**, or **O-NFS-LIST** is
-contradicted (name the field and keep the output). If `getCandidates` descriptions do not start with the label and
-name the device file, **O-SHARE-FIELDS** is contradicted: the write side's lookup of a filesystem by label or device
-depends on it.
+contradicted (name the field and keep the output). If `getCandidates` descriptions do not start with the label (or,
+for an unlabelled filesystem, with the device file) and name the device file, **O-SHARE-FIELDS** is contradicted: the
+write side's lookup of a filesystem by label or device depends on it.
 
 Confirms: **O-SHARE-FIELDS**, **O-SMB-LIST**, **O-NFS-LIST**.
+
+**Observed (2026-12-01, OMV 8.2.7-1, a virtual machine with QEMU virtual disks and no md plugin; run from an Alpine app host as the service account).**
+- `ShareMgmt.getList`: `{total, data}` with 5 folders. Every claimed field is present (`uuid`, `name`, `reldirpath`,
+  `comment`, `mntentref`, `device`, `absdirpath`, and `_used` as a boolean), plus `description`, `privileges`, `mntent`,
+  `snapshots`, and `status`. `device` is the short name (`/dev/sdb1`). There is no `mode` (issue #44).
+- `ShareMgmt.getCandidates`: a bare list of `{uuid, description}`, one per mounted data filesystem, each `uuid` equal
+  to the `mntentref` of its folders. All three filesystems are unlabelled, so each description starts with the device
+  file. The labelled form `label [/dev/sdb1, ...]` was never seen (**O-SHARE-FIELDS**).
+- `SMB.getShareList`: `{total, data}` with 3 shares; every claimed field present, booleans are JSON booleans, and
+  `guest` is `allow` on two shares and `no` on one (`only` not seen). `SMB.getSettings` has `enable: true`, and step 5's
+  `Services.getStatus` agrees (**O-SMB-LIST**).
+- `NFS.getShareList`: 1 export, every claimed field present; its `mntentref` differs from its folder's. `NFS.getSettings`
+  has `enable: true`, which `Services.getStatus` agrees with. Several exports on one folder, the last sentence of
+  **O-NFS-LIST**, cannot be seen on this NAS.
+- The server's tools: every SMB share and the NFS export sit under the folder they export, folders with no share have
+  empty lists, and `omv_list_shares` reports `available` and `enabled` true for both services.
+- Not done: the optional SMB-off toggle (the NAS is in use, so "installed but disabled" is unobserved) and the NFS
+  plugin-absent check. Not compared with the web UI by a person: the Shared Folders and Services pages.
 
 ---
 
@@ -367,7 +458,8 @@ ssh -o BatchMode=yes -i ~/.ssh/omv-mcp omv-mcp@nas.example.com -- \
 ```
 
 Expected: `Services.getStatus` accepts the parameters and prints `total` and `data`, one entry per service, each with
-`name`, `title`, `enabled`, and `running` (compare with the Services pages of the web interface). `SSH.get` prints an
+`name`, `title`, `enabled`, and `running` (compare with the Services pages of the web interface; on OMV 8.2.7 the
+names are not all lower case, and SMB is `samba`). `SSH.get` prints an
 object with `enable`, `port`, `permitrootlogin`, `tcpforwarding`, `compression`, `passwordauthentication`, and
 `pubkeyauthentication` (and `extraoptions`). `Apt.enumerateUpgraded` prints a list whose entries have a `name` and a
 `version`, and perhaps `installedversion`; it is empty when nothing is upgradable.
@@ -377,7 +469,7 @@ Then the server's view:
 ```sh
 export OMV_HOST=nas.example.com OMV_SSH_KEY=~/.ssh/omv-mcp
 mcp-server-omv call omv_list_services
-mcp-server-omv call omv_list_services name=smb
+mcp-server-omv call omv_list_services name=smb     # OMV 8.2.7 names it samba, so this is refused (issue #39)
 mcp-server-omv call omv_list_services name=ssh
 mcp-server-omv call omv_list_services name=nfs
 mcp-server-omv call omv_list_services name=rsyncd
@@ -400,6 +492,20 @@ have no `name` or `version`, or a different field names the installed version, *
 which fields you saw.
 
 Confirms: **O-SERVICES-STATUS**, **O-APT-LIST**.
+
+**Observed (2026-12-01, OMV 8.2.7-1, a virtual machine with QEMU virtual disks and no md plugin; run from an Alpine app host as the service account).**
+- `Services.getStatus {start: 0, limit: null}` is accepted and answers `{total, data}` with 7 rows, each with `name`,
+  `title`, and boolean `enabled` and `running`. The names are not all lower case, and SMB is `samba`, not `smb`. The
+  checklist's `name=smb` call is refused with "The NAS reports no service named 'smb'" and the list of real names;
+  `name=samba` was not tried. **O-SERVICES-STATUS** is contradicted (issue #39).
+- `name=ssh`, `name=nfs`, and `name=rsyncd` each show only allow-listed short settings, with `extra_options_set` false.
+  `SSH.get` has every expected key with the right type.
+- `Services.getStatus` shows SMB and NFS enabled, which agrees with step 4's `enable` flags.
+- `Apt.enumerateUpgraded`: a bare list of 155 rows, each with `name` and `version` (the upgrade target) and no
+  `installedversion`: the installed version is in `oldversion`, so `omv_list_updates` never shows it (issue #43). The
+  raw list, `omv_list_updates` (100 rows with `truncated: true`, and 2 with `limit=2`), and `omv_get_status` agreed on
+  155. **O-APT-LIST** stays `simulator-only`: "as of the last package index refresh" was not seen to change anything.
+- Not compared with the web UI by a person: the Services page and the update count.
 
 ---
 
@@ -435,8 +541,9 @@ LC_ALL=C comm -23 catalog-methods.txt live-methods.txt
 ```
 
 Expected: `live-methods.txt` has a few hundred `Service.method` lines, and `comm` prints only methods of services
-your NAS does not have (`MdMgmt.*` without the md plugin). Methods that are on the NAS and not in the catalog are
-fine: the catalog covers the services v1 touches, not all of OMV.
+your NAS does not have (`MdMgmt.*` without the md plugin, and `EnvVars.*` on a NAS older than 8.8, where it is not
+installed). Methods that are on the NAS and not in the catalog are fine: the catalog covers the services v1 touches,
+not all of OMV. (On OMV 8.8.1, 8 more lines were printed, for services the NAS has: see Observed.)
 
 Finally `omv_rpc`, with writes off. Each refusal must come back as an error before anything runs on the NAS:
 
@@ -459,6 +566,24 @@ major it exists on.
 
 Confirms: **O-CATALOG**.
 
+**Observed (2026-12-01 on OMV 8.2.7-1, a virtual machine with QEMU virtual disks and no md plugin; run from an Alpine app host as the service account; the comparison again on 2026-12-02 on OMV 8.8.1-1, the same virtual machine after its owner upgraded it).**
+- `omv_list_methods`: `live: false`, `source` says it is a catalog and not a live listing, `omv_major` 8, and `MdMgmt` under
+  `left_out`; `omv_list_methods service=MdMgmt` lists no service. `Config`, `Exec`, `CertificateMgmt`, and `LogFile`
+  have no readable or writable method.
+- `omv_rpc`: `System.getInformation` and `ShareMgmt.getList` returned `kind: "read"` with OMV's answer under `result`.
+  `Config.get` was refused as sensitive, `Exec.getOutput` as reserved for the job tools, `ShareMgmt.set` because writes
+  are off (naming `OMV_ALLOW_WRITES=1`), and `System.reboot` as not in v1: four one-sentence refusals before anything
+  reached the NAS.
+- The comparison, run as the service account from the app host (not with the owner's own login as the step says): 323
+  methods were registered on 8.2.7 against the catalog's 199, and 22 catalog methods were not among them. On 8.8.1 the
+  NAS registers 343, and 18 are not: `MdMgmt.*` (10, the plugin is not installed) and 8 methods of services the NAS
+  has: `Apt.getSettings`, `Apt.setSettings`, `EmailNotification.get`, `EmailNotification.set`,
+  `EmailNotification.sendTestEmail`, `FileSystemMgmt.mount`, `FileSystemMgmt.umount`, and `FsTab.getList`. `EnvVars.*`
+  (4) was missing on 8.2.7 only. **O-CATALOG** is contradicted (issue #40). The catalog never decides what `omv_rpc` may
+  call, so the effect is that `omv_list_methods` lists methods this NAS lacks.
+- During this step `System.getInformation` showed `configDirty: true` with `dirtyModules` an **object** of module names
+  to descriptions, from a change the owner had made in the web UI. It was `[]` before and after (**O-INFO-FIELDS**).
+
 ---
 
 ## 7. Writes on a scratch folder: stage, revert, stage, apply, remove (CHANGES THE NAS)
@@ -480,7 +605,8 @@ ssh -o BatchMode=yes -i ~/.ssh/omv-mcp omv-mcp@nas.example.com -- \
   | python -c 'import json, sys; i = json.load(sys.stdin); print(i["configDirty"], i["dirtyModules"])'
 ```
 
-Expected: `False []` when the web interface shows no pending-changes banner. If it prints `True`, apply or revert
+Expected: `False []` when the web interface shows no pending-changes banner. If it prints `True` (and an object of
+module names to descriptions: on OMV 8.2.7 `dirtyModules` is not a list while something is pending), apply or revert
 in the web interface first.
 
 **7.2 Writes off, then a dry run.** Neither sends a write:
@@ -539,7 +665,8 @@ python changes-check.py '[
 
 Expected, in order: nothing pending. The folder is `staged`, its `detail` says the directory was created on disk now,
 and `pending` names the modules OMV marked dirty (write them down). The SMB share is `staged`, with `pending`
-growing. `omv_get_pending_changes` shows `dirty: true`, those modules, and two `staged_by_this_server` lines. The
+growing (both come back empty on OMV 8.2.7, because of the `dirtyModules` object: issue #37). `omv_get_pending_changes`
+shows `dirty: true`, those modules, and two `staged_by_this_server` lines. The
 revert answers `outcome: "reverted"`, `dropped_modules` lists what was pending, `dropped_staged` holds the two lines,
 and its `detail` says directories stay on disk. The last `omv_get_pending_changes` shows nothing pending and
 nothing staged. In the web interface: no `mcp-test2` shared folder or SMB share, and no banner. On the NAS, with your
@@ -580,9 +707,10 @@ Type `yes`: the apply answers `outcome: "applied"` with OMV's output in `lines` 
 interface's banner is gone, `omv_get_pending_changes` shows nothing pending, and the 7.1 command prints `False []`.
 Now `smbclient -L nas.example.com -N` lists `mcp-test`, `showmount -e nas.example.com` lists the export for your
 network, and the share's settings in the web interface (SMB/CIFS, Shares, edit `mcp-test`) match the README's "SMB
-share defaults" table, with nothing in its extra options. The rest of the script: the same folder and the same SMB
-share come back `unchanged`, the read-only SMB share is refused as a duplicate, and client `*` is refused because
-`allow_any_client` is not set. Also run `mcp-server-omv call omv_list_shared_folders` and
+share defaults" table, with nothing in its extra options. The rest of the script: the same SMB share comes back
+`unchanged`, the read-only SMB share is refused as a duplicate, and client `*` is refused because `allow_any_client` is
+not set. The same folder is meant to come back `unchanged` too, but on OMV 8.2.7 it is refused as "already exists"
+(issue #44). On 8.2.7 the NFS line is also refused, by OMV, for its empty `extraoptions` (issue #38). Also run `mcp-server-omv call omv_list_shared_folders` and
 `mcp-server-omv call omv_list_shares`: `mcp-test` shows its SMB share (and NFS share) with the README's defaults.
 
 **7.6 Remove the scratch folders by hand.** v1 deliberately has no delete. In the OMV web interface (menu names
@@ -622,6 +750,34 @@ is contradicted.
 Confirms: **O-SHARE-SET**, **O-SMB-SET-DEFAULTS**, **O-NFS-SET**, **O-DIRTY-MODULES**, **O-APPLY**, **O-REVERT**,
 **O-SET-MARKS-DIRTY**.
 
+**Observed (2026-12-01, OMV 8.2.7-1, a virtual machine with QEMU virtual disks and no md plugin; run from an Alpine app host as the service account; writes on only inline, for one process at a time, never in the env file; no snapshot was
+taken; the folders went on a data filesystem addressed by its device file, because none is labelled).**
+- 7.1 and 7.2: nothing pending (`dirty: false`, no modules) before staging. With writes off `omv_create_shared_folder`
+  was refused in one sentence naming `OMV_ALLOW_WRITES=1`, and with `OMV_DRY_RUN=1` it answered `outcome: "dry_run"` and
+  sent nothing.
+- 7.4 stage, then revert: the folder was `staged` and OMV made its directory at call time (mode 2775, `root:users`, seen
+  on the NAS by the owner); the SMB share was `staged` (guest no, read-only false, browseable true). The pending check
+  showed `dirty: true` and two `staged_by_this_server` lines, with `modules` empty (issue #37), and `omv_revert_changes`
+  answered `reverted` with no filename, dropping both lines. Afterwards nothing was pending, the web UI showed no
+  scratch folder, share, or banner (the owner), and the directory was still on the NAS (**O-REVERT**).
+- 7.5: the folder and SMB share were `staged`. The NFS export was refused by OMV: `extraoptions: The value '' doesn't
+  match the pattern ...` (error code 0), so nothing NFS was staged (**O-NFS-SET**, issue #38). `System.getInformation`
+  then showed `dirtyModules` as the object `{avahi, samba, sharedfolders, systemd}` (the first two with descriptions, the
+  last two empty). From a client, `smbclient -L` did not list the share while it was only staged, and
+  `showmount -e` listed no export for it (**O-SET-MARKS-DIRTY** for SMB; the NFS third was not seen). At the prompt
+  the owner typed `yes`; the apply answered `outcome: "applied"` through `Config.applyChangesBg`, with OMV's output a
+  JSON list of the modules applied; afterwards `configDirty` was false and `dirtyModules` `[]`, and `smbclient -L`
+  listed the share (**O-APPLY**'s success path). The share's row matched the README defaults table field for field,
+  with guest `no` (**O-SMB-SET-DEFAULTS**).
+- 7.5 duplicates: the same SMB share came back `unchanged`; a read-only duplicate was refused ("one per folder"); client
+  `*` was refused (needs `allow_any_client`); the same folder was refused as "already exists", not `unchanged` (issue #44).
+- 7.6: the owner removed the share and the folder in the web UI, applied, and removed both empty directories. `smbclient -L`
+  no longer listed the share, and a read-only check showed 5 folders and no scratch one, no SMB or NFS scratch share,
+  nothing pending, and no `mcp-test*` directory on the NAS.
+- Not seen: any folder mode but 775 (**O-SHARE-SET**), OMV refusing a taken name itself, an apply that fails
+  (**O-APPLY**), what each SMB default does and the web UI's share form (**O-SMB-SET-DEFAULTS**), and anything about NFS
+  beyond its refusal.
+
 ---
 
 ## 8. Background jobs
@@ -646,8 +802,8 @@ omv Exec getOutput "{\"filename\":\"$F\",\"pos\":0}"
 omv Exec getOutput "{\"filename\":\"$F\",\"pos\":0}"
 ```
 
-Expected: each answer is `{"filename": ..., "pos": <n>, "output": "...", "running": true|false}`, with `pos` the
-length of what has been printed so far. Once an answer says `running: false`, the next `getOutput` for the same
+Expected: each answer is `{"filename": ..., "pos": <n>, "output": "...", "running": true|false}` (plus a
+`pendingOutput` key on OMV 8), with `pos` the length of what has been printed so far. Once an answer says `running: false`, the next `getOutput` for the same
 path fails with an RPC error (the status file is gone). If `running` stays true after a minute, run the last line
 again until it is false.
 
@@ -730,6 +886,32 @@ not show in the disk's log, **O-SMART-EXECUTE** is contradicted.
 Confirms: **O-BG-FILENAME**, **O-EXEC-OUTPUT**, **O-EXEC-DELETES**, **O-EXEC-STOP**, **O-APT-UPDATE**,
 **O-SMART-EXECUTE**.
 
+**Observed (2026-12-02 on OMV 8.2.7-1, a virtual machine with QEMU virtual disks and no md plugin; run from an Alpine app host as the service account: two attempts; and again on OMV 8.8.1-1, the same virtual machine after its owner upgraded it).** `Apt.update` printed its job path as a JSON string
+with escaped slashes (`"\/tmp\/bgstatus..."`), so a script has to decode it before it uses it.
+- OMV 8.2.7, first attempt: the script did not decode the path, so the by-hand polls were skipped and two refreshes were
+  left running. The server's first `refresh_updates` was refused by OMV with "the storage area for state information ...
+  is held by another process" (apt's lock, held by those leftovers). The next `refresh_updates` started, and
+  `omv_stop_job` straight after ended it `stopped` with the detail that it sent SIGTERM, with no output lines.
+  `omv_start_job smart_test` with a target and writes off was refused in one sentence naming `OMV_ALLOW_WRITES=1`; with
+  writes on and no target it was refused and said there are no scheduled tests, and `Smart.getScheduleList` answered
+  with no rows.
+- OMV 8.2.7, second attempt (the NAS idle first): the polls showed the answer keys `filename`, `output`, `pendingOutput`,
+  `pos`, and `running` (`pendingOutput` is an extra key), then **the job failed**: `apt-get update` exited 100 (a
+  repository problem on the NAS), and `Exec.getOutput` answered with an RPC error, code 0, carrying the command, the exit
+  code, and the output; a second read gave the same error. `Exec.stop` exited 0 with `null`, and the read after it failed.
+  Through the server, `omv_get_job` ended `failed` in 4 s with 23 output lines kept, and no tool answer showed a
+  `bgstatus` path.
+- OMV 8.8.1, after the owner upgraded the NAS and apt worked again: `Apt.update` answered with the path (suffix masked
+  in the output); the first poll gave `pos` 0, `running: true`, and no output; the poll 30 s later gave `running: false`
+  with `pos` 976 equal to the 976 characters of output (16 lines, from `Ign:1 file:...` to `Reading package lists...`); and
+  the very next read of the same path failed with an RPC error, "Failed to open file ... mode=r" (**O-EXEC-DELETES**). A
+  second refresh stopped by hand: `Exec.stop` exit 0 and `null`, the read after it failed the same way, and no `apt-get`
+  was left 10 s later (**O-EXEC-STOP** is only partial: the job may have ended by itself first). Through the server,
+  `omv_start_job refresh_updates` with writes off started (`outcome: "started"`, a job id), ended `succeeded` in 4 s
+  with 16 lines kept, and the update count was 8 before and after (**O-APT-UPDATE**, **O-BG-FILENAME**, **O-EXEC-OUTPUT**).
+- Not done: a self-test (none scheduled, and the disks have no SMART data), a read with `pos` above 0, `omv_stop_job` on a
+  job that was surely still running, and `Smart.executeScheduledTest`, so **O-SMART-EXECUTE** is not run.
+
 ---
 
 ## 9. Policy spot check
@@ -777,6 +959,12 @@ error instead of the policy's sentence: that is a bug in `policy.py`, not an ass
 
 Confirms: no registry assumption (the policy is code under test; this is the check against your real settings).
 
+**Observed (2026-12-02, OMV 8.2.7-1, a virtual machine with QEMU virtual disks and no md plugin; run from an Alpine app host as the service account).** Run with writes on. All nine calls came back `OK`: exit 1 with the policy's own
+sentence, first against a host that cannot exist and then against the real NAS, with no SSH or RPC error in any of them.
+The allowed read against the host that cannot exist ended in "the NAS's name could not be resolved", so a call the policy
+allows does try the network and a refused one does not. With writes off, `SMB.setShare` was refused for the switch alone.
+No policy bug was found. No registry assumption depends on this step.
+
 ---
 
 ## 10. The Alpine service
@@ -818,7 +1006,8 @@ curl -fsS $H -H "mcp-session-id: $SID" "$URL" -d '{"jsonrpc":"2.0","id":2,"metho
 ```
 
 Expected: the answer has `"configured": true`, the NAS's OMV version and major (the same as step 2), and no `error`.
-Then:
+(If the settings already carry the Cloudflare Access variables of step 11, the origin refuses this unauthenticated session
+with a 403: use a copy of the service without them, on another port.) Then:
 
 ```sh
 ls -l /var/lib/mcp-server-omv            # id_ed25519 and known_hosts are mode 600, owned by mcp-omv
@@ -830,7 +1019,8 @@ tail -n 30 /var/log/mcp-server-omv/server.log
 ```
 
 Expected: the files are as listed, `known_hosts` holds the NAS's host key, the upgrade prints `kept`, and the log shows
-the calls without a key, a password, or (addresses are masked by default) an IP address; a host name may appear.
+the calls without a key or a password, and with addresses masked (loopback addresses are left alone by design, and the
+proxy connects from loopback); a host name may appear.
 Write down whether the log named the NAS. Then the unreachable case:
 
 ```sh
@@ -851,6 +1041,27 @@ account's `authorized_keys`, the container unable to reach the SSH port, or `kno
 confirms no registry assumption; it checks the packaging and the service's own account.
 
 Confirms: no registry assumption (it re-runs steps 1 and 2 as the service user, from a second machine).
+
+**Observed (2026-12-02, OMV 8.8.1-1, the same virtual machine after its owner upgraded it; on the app host that already ran the service, as root).** The service had been installed,
+keyed, and authorized earlier, so the first-time install and the key creation were not run, and neither was the checklist's
+edit of the live settings: that service sits behind Cloudflare Access and serves an OMV connector, so the session and
+unreachable checks ran on two throwaway loopback instances (the same settings minus Access, writes off, on other ports),
+stopped afterwards. The live service was not restarted or edited. The commit installed was 5837bd0, two merges behind main.
+- `rc-service status` said started, and `/healthz` and `/omv/mcp/healthz` both answered 200 with `"status": "ok"`, the
+  commit, and the repo. The settings file is `root:mcp-omv`, mode 640, and names the host, the SSH account, the key, the
+  Access team and audience, the public host, and the allowed e-mail addresses (names of variables only were read).
+- A real MCP session on a throwaway instance: `omv_get_status` answered `configured: true`, `reachable: true`, major 8, the
+  version present, writes off, no `error`, and `MdMgmt` false with SMB, NFS, rsync server, SMART, and apt true.
+- Files: the state directory is 700, `id_ed25519` and `known_hosts` are 600, the public key 644, all owned by `mcp-omv`.
+  `known_hosts` has one `ssh-ed25519` line for the NAS (not hashed).
+- A throwaway instance pointed at `nas.invalid`: `omv_get_status` still answered, with `reachable: false` and "The NAS's name
+  could not be resolved", and `/healthz` returned 503 `degraded`. The live service's `/healthz` stayed 200.
+- The live service's log (136 lines and growing) has no key, password, or e-mail address, and does not name the NAS outside
+  the URL path and the program name. Every address in it (141 strings) is loopback: the access lines and the `Denied`
+  warnings carry the proxy's loopback address, and the client's real address (`Cf-Connecting-IP`) is not logged. Masking of
+  a non-loopback address was therefore not exercised.
+- Not run: a first-time install and key creation, the upgrade idempotence check (it replaces the running code of a live
+  service; CI's Alpine smoke test covers it), and the restart cycle with the live settings.
 
 ---
 
@@ -912,6 +1123,22 @@ that is not the application's, or an e-mail address outside `MCP_ALLOWED_EMAILS`
 
 Confirms: no registry assumption (this is the checklist's last step, and the one that proves the whole path).
 
+**Observed (2026-12-02, OMV 8.8.1-1, the same virtual machine after its owner upgraded it).** The tunnel and Access application already existed.
+- The public URL with no Access login, from the app host: Cloudflare answered `401` with a Managed OAuth JSON body
+  (`invalid_token`, a `resource_metadata` link) and a `www-authenticate` header, `server: cloudflare`, and no `Location`; the
+  service log gained no line (so no request reached the origin). The host is the one listed in `MCP_PUBLIC_HOSTS`.
+- Straight to the origin with `Cf-Connecting-IP: 203.0.113.7` and no assertion: `403`, body `{"error": "forbidden"}`, and one new
+  `Denied` line in the log ("no Cloudflare Access assertion").
+- `/omv/mcp/healthz`: `200` with `"status": "ok"`, the commit, and the repo, and no host name or address.
+- Through a client already connected to the endpoint (a claude.ai connector): `omv_get_status`
+  answered configured, reachable, major 8, writes off, with the version `8.8.1-1` (step 2 saw `8.2.7-1`; the owner had upgraded
+  the NAS in between), memory 3.8 GiB, and the same services; `omv_list_disks` listed the same 3 disks with masked serials; and
+  `omv_create_shared_folder` was refused in one sentence ("ShareMgmt.set changes the NAS, and writes are off; the person
+  running this server can set OMV_ALLOW_WRITES=1 to allow it"). The refused call named a filesystem that does not exist, so
+  it could not have created anything. `omv_get_status` also showed `pending_changes: true`, a change the owner had made.
+- Not run: `claude mcp add` and the browser sign-in as a new client, and the Access service-token check (no token is
+  admitted).
+
 ---
 
 ## Replacing the hand-built fixtures with your NAS's answers
@@ -920,6 +1147,11 @@ Confirms: no registry assumption (this is the checklist's last step, and the one
 file), and the tests run against them through `FakeRunner`. A hardware run can replace them with what a real NAS
 answered. `mcp-server-omv doctor --dump DIR` writes the files in the fixtures' own format, so a recorded file can be
 copied over the hand-built one of the same name.
+
+Run 1 recorded the nine files and **staged none of them**: `Plugin.enumeratePlugins` and `Apt.enumerateUpgraded` show the
+installed plugin set, `NFS.getSettings` the export's network and options, and the real `MdMgmt` answer is code 0, which
+would break tests that simulate 404 until issue #36 is fixed. Issue #42 re-records the storage and share fixtures once
+the code fits the real answers. The one fixture changed is `omv8/System.noop.json` (a JSON string), by hand, from step 1.
 
 1. **Record.** Step 2 runs `mcp-server-omv doctor --dump ./recorded`. It calls the nine reads in `DUMP_CALLS`
    (`System.noop`, `System.getInformation`, `Plugin.enumeratePlugins`, and the optional services' probes:
@@ -996,41 +1228,42 @@ copied over the hand-built one of the same name.
 ## Which step confirms what
 
 In run order. "Confidence before" is the registry's confidence in the claim, judged from its source; a note says what a
-run needs to confirm it fully. Steps 9, 10, and 11 confirm no assumption.
+run needs to confirm it fully. "Run 1" is where the assumption stood after the run of 2026-12-01 and 2026-12-02 (the
+registry's note says what was seen); `#n` is the issue that changes the code. Steps 9, 10, and 11 confirm no assumption.
 
-| Assumption | Step | Confidence before | Notes |
-| ---------- | ---- | ----------------- | ----- |
-| `O-RPC-CLI` | 1 | medium | exit codes and which stream carries what |
-| `O-RPC-ERROR` | 1 | medium | the error JSON shape on stderr |
-| `O-SUDO` | 1 | medium | `sudo -n` with the absolute path, no TTY; step 10 repeats it as the service user |
-| `O-SECRET-KEYS` | 1 | low | secret fields carry one of the redactor's key names; the denied sensitive reads return secrets. Needs an rsync job, an rsync server module with a user, or a wireless interface on the NAS; with none, leave it `simulator-only` |
-| `O-INFO-FIELDS` | 2 | medium | the fields and types of `System.getInformation` |
-| `O-VERSION-STRING` | 2 | medium | the major is the digits before the first dot of `version` |
-| `O-PLUGIN-LIST` | 2 | medium | `Plugin.enumeratePlugins` shape; `openmediavault-md` provides MdMgmt |
-| `O-404-MISSING` | 2 | medium | a missing service is error 404; the probe methods exist when it is present |
-| `O-DISK-FIELDS` | 3 | low | `DiskMgmt.enumerateDevices` fields and the size in bytes |
-| `O-SMART-FIELDS` | 3 | low | `Smart` list, information, attribute, and self-test fields; `treshold` spelling |
-| `O-FS-FIELDS` | 3 | medium | `FileSystemMgmt.enumerateFilesystems` fields, usage in bytes, the unmounted case |
-| `O-MD-PLUGIN` | 3 | medium | `MdMgmt.enumerateDevices` fields, and the service exists exactly with the plugin. A NAS without the md plugin confirms only the 404 half; the fields need one with it |
-| `O-SHARE-FIELDS` | 4 | medium | `ShareMgmt.getList` fields (device, absolute path, in use) and `getCandidates` `{uuid, description}` |
-| `O-SMB-LIST` | 4 | medium | `SMB.getShareList` fields and `SMB.getSettings` `enable` |
-| `O-NFS-LIST` | 4 | medium | `NFS.getShareList` fields and `NFS.getSettings` `enable`. Needs the NFS plugin and a share |
-| `O-SERVICES-STATUS` | 5 | medium | `Services.getStatus` rows and the settings keys the allow-lists read |
-| `O-APT-LIST` | 5 | low | `Apt.enumerateUpgraded` entries: `name`, `version`, maybe `installedversion`. Needs at least one upgradable package |
-| `O-CATALOG` | 6 | low | every catalog line names a method the NAS registers |
-| `O-SHARE-SET` | 7 | medium | `ShareMgmt.set` fields, the new-object uuid, the modes, and the directory created at call time |
-| `O-SMB-SET-DEFAULTS` | 7 | medium | `SMB.setShare`'s required fields and what this server's fixed defaults mean |
-| `O-NFS-SET` | 7 | low | `NFS.setShare` fields, the new-object `mntentref`, and `options` written as given. Needs the NFS plugin |
-| `O-DIRTY-MODULES` | 7 | medium | `configDirty` and `dirtyModules` follow staged changes and clear on apply or revert |
-| `O-APPLY` | 7 | medium | `Config.applyChangesBg {modules: [], force: false}` as a job, its success and failure |
-| `O-REVERT` | 7 | medium | `Config.revertChanges {}` drops pending changes and leaves directories on disk |
-| `O-SET-MARKS-DIRTY` | 7 | medium | the set calls only stage; nothing reaches a service before the apply |
-| `O-BG-FILENAME` | 8 | medium | a background RPC answers with a `/tmp/bgstatus...` path |
-| `O-EXEC-OUTPUT` | 8 | medium | `Exec.getOutput`'s shape; a failed job is an RPC error |
-| `O-EXEC-DELETES` | 8 | medium | the status file is gone after the read that reports the end |
-| `O-EXEC-STOP` | 8 | low | `Exec.stop` sends SIGTERM; what a read after it returns |
-| `O-APT-UPDATE` | 8 | medium | `Apt.update` is a background job and works with writes off |
-| `O-SMART-EXECUTE` | 8 | medium | `Smart.getScheduleList` fields and `executeScheduledTest` as a job. Needs a scheduled self-test |
+| Assumption | Step | Confidence before | Run 1 | Notes |
+| ---------- | ---- | ----------------- | ----- | ----- |
+| `O-RPC-CLI` | 1 | medium | verified; claim corrected (`System.noop` prints a string) | exit codes and which stream carries what |
+| `O-RPC-ERROR` | 1 | medium | verified; the code is always 0 | the error JSON shape on stderr |
+| `O-SUDO` | 1 | medium | verified | `sudo -n` with the absolute path, no TTY; step 10 repeats it as the service user |
+| `O-SECRET-KEYS` | 1 | low | partial: no secret-bearing row; `simulator-only` | secret fields carry one of the redactor's key names; the denied sensitive reads return secrets. Needs an rsync job, an rsync server module with a user, or a wireless interface on the NAS; with none, leave it `simulator-only` |
+| `O-INFO-FIELDS` | 2 | medium | contradicted: `dirtyModules` is an object when dirty (#37) | the fields and types of `System.getInformation` |
+| `O-VERSION-STRING` | 2 | medium | verified on 8.2.7 and 8.8.1; OMV 7 not seen | the major is the digits before the first dot of `version` |
+| `O-PLUGIN-LIST` | 2 | medium | partial: only the plugin-absent half; `simulator-only` | `Plugin.enumeratePlugins` shape; `openmediavault-md` provides MdMgmt |
+| `O-404-MISSING` | 2 | medium | contradicted: every error is code 0 (#36) | a missing service is error 404; the probe methods exist when it is present |
+| `O-DISK-FIELDS` | 3 | low | partial: `devicefile` is a by-id path (#42); `simulator-only` | `DiskMgmt.enumerateDevices` fields and the size in bytes |
+| `O-SMART-FIELDS` | 3 | low | partial: virtual disks have no SMART data (#41, #42); `simulator-only` | `Smart` list, information, attribute, and self-test fields; `treshold` spelling |
+| `O-FS-FIELDS` | 3 | medium | partial: `used` is a human string (#42); `simulator-only` | `FileSystemMgmt.enumerateFilesystems` fields, usage in bytes, the unmounted case |
+| `O-MD-PLUGIN` | 3 | medium | partial: no md plugin on this NAS; `simulator-only` | `MdMgmt.enumerateDevices` fields, and the service exists exactly with the plugin. A NAS without the md plugin confirms only the 404 half; the fields need one with it |
+| `O-SHARE-FIELDS` | 4 | medium | partial: unlabelled descriptions differ, rows have no `mode` (#42, #44); `simulator-only` | `ShareMgmt.getList` fields (device, absolute path, in use) and `getCandidates` `{uuid, description}` |
+| `O-SMB-LIST` | 4 | medium | verified; SMB off not seen | `SMB.getShareList` fields and `SMB.getSettings` `enable` |
+| `O-NFS-LIST` | 4 | medium | partial: one export only; `simulator-only` | `NFS.getShareList` fields and `NFS.getSettings` `enable`. Needs the NFS plugin and a share |
+| `O-SERVICES-STATUS` | 5 | medium | contradicted: SMB is `samba` (#39) | `Services.getStatus` rows and the settings keys the allow-lists read |
+| `O-APT-LIST` | 5 | low | partial: `oldversion`, not `installedversion` (#43); `simulator-only` | `Apt.enumerateUpgraded` entries: `name`, `version`, maybe `installedversion`. Needs at least one upgradable package |
+| `O-CATALOG` | 6 | low | contradicted: 8 methods of services the NAS has are not registered (#40) | every catalog line names a method the NAS registers |
+| `O-SHARE-SET` | 7 | medium | partial: mode 775 only; `simulator-only` | `ShareMgmt.set` fields, the new-object uuid, the modes, and the directory created at call time |
+| `O-SMB-SET-DEFAULTS` | 7 | medium | partial: defaults accepted and read back; meanings unchecked; `simulator-only` | `SMB.setShare`'s required fields and what this server's fixed defaults mean |
+| `O-NFS-SET` | 7 | low | contradicted: an empty `extraoptions` is refused (#38) | `NFS.setShare` fields, the new-object `mntentref`, and `options` written as given. Needs the NFS plugin |
+| `O-DIRTY-MODULES` | 7 | medium | partial: shape is an object (#37); `simulator-only` | `configDirty` and `dirtyModules` follow staged changes and clear on apply or revert |
+| `O-APPLY` | 7 | medium | partial: success path only; `simulator-only` | `Config.applyChangesBg {modules: [], force: false}` as a job, its success and failure |
+| `O-REVERT` | 7 | medium | verified | `Config.revertChanges {}` drops pending changes and leaves directories on disk |
+| `O-SET-MARKS-DIRTY` | 7 | medium | partial: SMB seen, NFS not; `simulator-only` | the set calls only stage; nothing reaches a service before the apply |
+| `O-BG-FILENAME` | 8 | medium | verified; claim narrowed to the two RPCs seen | a background RPC answers with a `/tmp/bgstatus...` path |
+| `O-EXEC-OUTPUT` | 8 | medium | partial: no read with `pos` above 0, extra `pendingOutput` key; `simulator-only` | `Exec.getOutput`'s shape; a failed job is an RPC error |
+| `O-EXEC-DELETES` | 8 | medium | verified; claim corrected (`isRunning` dropped) | the status file is gone after the read that reports the end |
+| `O-EXEC-STOP` | 8 | low | partial: not shown that SIGTERM ended a running job; `simulator-only` | `Exec.stop` sends SIGTERM; what a read after it returns |
+| `O-APT-UPDATE` | 8 | medium | partial: refusal on unapplied `apt` changes not seen; `simulator-only` | `Apt.update` is a background job and works with writes off |
+| `O-SMART-EXECUTE` | 8 | medium | not run: no scheduled test, no SMART; `simulator-only` | `Smart.getScheduleList` fields and `executeScheduledTest` as a job. Needs a scheduled self-test |
 
 ## What to send back if something fails
 
