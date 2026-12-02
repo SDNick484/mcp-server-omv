@@ -123,6 +123,36 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "openmediavault source, rpc/apt.inc (7.x at 7.7.24 and master at 8.8.1), as read for docs/plans/v1.md "
         "section 3, which marks the element fields unverified",
         "low",
+        "O-SHARE-FIELDS",
+        "`ShareMgmt.getList` (paged, `{total, data}`) returns one object per shared folder with `uuid`, `name`, "
+        "`reldirpath`, `comment`, `mntentref`, and the fields the list call adds: `device` (the device file), "
+        "`absdirpath`, and `_used` (a boolean). `ShareMgmt.getCandidates` (no params) returns the mounted filesystems "
+        "a folder can be created on as `[{uuid, description}]`, where `uuid` is the `mntentref` and the description "
+        "starts with the filesystem's label and names its device file after it, as `label [/dev/sdb1, ...]`.",
+        "openmediavault source, rpc/sharemgmt.inc (7.x at 7.7.24 and master at 8.8.1), as read for docs/plans/v1.md "
+        "section 3; the added list fields and the description's wording are read from the web interface's columns, "
+        "not checked against a running NAS",
+        "medium",
+    ),
+    Assumption(
+        "O-SMB-LIST",
+        "`SMB.getShareList` (paged, `{total, data}`) returns one object per SMB share with `uuid`, `enable`, "
+        "`sharedfolderref` (a shared folder's uuid), `sharedfoldername`, `comment`, `guest` (`no`, `allow`, or "
+        "`only`), `readonly`, `browseable`, `recyclebin`, `hostsallow`, and `hostsdeny`, with booleans as JSON "
+        "booleans. `SMB.getSettings` has a boolean `enable` that says whether the SMB service is switched on.",
+        "openmediavault source, rpc/smb.inc and the SMB share model (7.x and master); field names as in "
+        "`SMB.setShare` (docs/plans/v1.md section 3), `sharedfoldername` from the list columns, not checked",
+        "medium",
+    ),
+    Assumption(
+        "O-NFS-LIST",
+        "`NFS.getShareList` (paged, `{total, data}`) returns one object per NFS share with `uuid`, "
+        "`sharedfolderref` (a shared folder's uuid), `sharedfoldername`, `mntentref`, `client`, `options`, "
+        "`extraoptions`, and `comment`. `NFS.getSettings` has a boolean `enable` that says whether the NFS service "
+        "is switched on. A shared folder may have several NFS shares, one per client.",
+        "openmediavault source, rpc/nfs.inc and the NFS share model (7.x and master); field names as in "
+        "`NFS.setShare` (docs/plans/v1.md section 3), `sharedfoldername` from the list columns, not checked",
+        "medium",
     ),
 )
 

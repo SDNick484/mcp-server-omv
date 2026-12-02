@@ -1,0 +1,62 @@
+{
+  "_source": "Hand-built from the openmediavault source (master, 8.8.1): ShareMgmt.getList, the shared folders of nas: media, backups, roms, and scratch (not shared). A made-up NAS named nas. Replace with a hardware recording (HARDWARE_VALIDATION.md step 4).",
+  "total": 4,
+  "data": [
+    {
+      "uuid": "a1000000-0000-4000-8000-000000000001",
+      "name": "media",
+      "reldirpath": "media/",
+      "comment": "Movies and music",
+      "mntentref": "5c0e2b0a-3b5e-4a7a-9d0e-6a1f1c2d3e01",
+      "mode": "775",
+      "privileges": [],
+      "_used": true,
+      "_readonly": false,
+      "device": "/dev/sdb1",
+      "absdirpath": "/srv/dev-disk-by-uuid-data1/media/",
+      "description": "media [on /dev/sdb1, media/]"
+    },
+    {
+      "uuid": "a1000000-0000-4000-8000-000000000002",
+      "name": "backups",
+      "reldirpath": "backups/",
+      "comment": "",
+      "mntentref": "5c0e2b0a-3b5e-4a7a-9d0e-6a1f1c2d3e02",
+      "mode": "775",
+      "privileges": [],
+      "_used": true,
+      "_readonly": false,
+      "device": "/dev/sdc1",
+      "absdirpath": "/srv/dev-disk-by-uuid-data2/backups/",
+      "description": "backups [on /dev/sdc1, backups/]"
+    },
+    {
+      "uuid": "a1000000-0000-4000-8000-000000000003",
+      "name": "roms",
+      "reldirpath": "roms/",
+      "comment": "Game ROMs",
+      "mntentref": "5c0e2b0a-3b5e-4a7a-9d0e-6a1f1c2d3e03",
+      "mode": "775",
+      "privileges": [],
+      "_used": true,
+      "_readonly": false,
+      "device": "/dev/nvme0n1p1",
+      "absdirpath": "/srv/dev-disk-by-uuid-external/roms/",
+      "description": "roms [on /dev/nvme0n1p1, roms/]"
+    },
+    {
+      "uuid": "a1000000-0000-4000-8000-000000000004",
+      "name": "scratch",
+      "reldirpath": "scratch/",
+      "comment": "Safe to delete",
+      "mntentref": "5c0e2b0a-3b5e-4a7a-9d0e-6a1f1c2d3e01",
+      "mode": "775",
+      "privileges": [],
+      "_used": false,
+      "_readonly": false,
+      "device": "/dev/sdb1",
+      "absdirpath": "/srv/dev-disk-by-uuid-data1/scratch/",
+      "description": "scratch [on /dev/sdb1, scratch/]"
+    }
+  ]
+}

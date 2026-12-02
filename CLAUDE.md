@@ -85,6 +85,9 @@ One bullet per file or area, so a task adds its own line and touches no other.
 - `src/omv_mcp/toolsets/services.py`: `omv_list_services` (`Services.getStatus`; one named service adds its settings, only
   the keys in that service's allow-list `SETTINGS`, never the raw object) and `omv_list_updates`
   (`Apt.enumerateUpgraded`; read only, the hint points at `omv_start_job` kind `refresh_updates`). `tests/test_services.py`
+- `src/omv_mcp/toolsets/shares.py`: `omv_list_shared_folders` and `omv_list_shares` (SMB and NFS; an absent or disabled
+  service is stated, never an error), and the reusable lookups `find_shared_folder` / `require_shared_folder` (by name)
+  and `find_filesystem` (by label or device file, from `ShareMgmt.getCandidates`). NAS text stays in data fields
 
 ## What changes together with a tool
 

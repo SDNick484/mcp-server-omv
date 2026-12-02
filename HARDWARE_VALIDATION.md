@@ -202,6 +202,58 @@ have no `name` or `version`, or a different field names the installed version, *
 which fields you saw.
 
 Confirms: **O-SERVICES-STATUS**, **O-APT-LIST**.
+## 4. Shared folders, SMB shares, and NFS shares
+
+Needs step 2 to have passed. Read-only. Have at least one shared folder with an SMB share, and if you can, one NFS
+share and one SMB share on a folder of its own, so the join between them is visible. First by hand, over the same
+ssh command as step 1, keeping the output (it names your folders, comments, and clients, so look it over before
+pasting it anywhere):
+
+```sh
+for call in "ShareMgmt getList" "ShareMgmt getCandidates" "SMB getShareList" "NFS getShareList" "SMB getSettings" "NFS getSettings"; do
+  echo "== $call"
+  case "$call" in
+    *getList|*getShareList) params='{"start":0,"limit":100}' ;;
+    *) params='{}' ;;
+  esac
+  ssh -o BatchMode=yes -i ~/.ssh/omv-mcp omv-mcp@nas.example.com -- \
+    "sudo -n /usr/sbin/omv-rpc -u admin $call '$params'" | python -m json.tool
+done
+```
+
+Expected: `ShareMgmt getList` and the two `getShareList` calls print `{"total": N, "data": [...]}`. Each shared folder has
+`uuid`, `name`, `reldirpath`, `comment`, `mntentref`, `device`, `absdirpath`, and `_used`. Each SMB share has
+`sharedfolderref`, `sharedfoldername`, `enable`, `guest` (`no`, `allow`, or `only`), `readonly`, `browseable`,
+`hostsallow`, and `hostsdeny`. Each NFS share has `sharedfolderref`, `sharedfoldername`, `client`, and `options`.
+`ShareMgmt getCandidates` prints a list of `{uuid, description}` with one entry per mounted filesystem, and each
+`uuid` equals the `mntentref` of the folders on that filesystem. Write down the exact form of a `description`: this
+server reads the filesystem's label as the text before the first ` [` and the device file as the `/dev/...` text
+after it. `SMB getSettings` and `NFS getSettings` each print `"enable": true` or `false` that matches the service's
+switch on the web interface's Services page.
+
+Then the server's own view:
+
+```sh
+mcp-server-omv call omv_list_shared_folders
+mcp-server-omv call omv_list_shares
+```
+
+Expected: `omv_list_shared_folders` has one entry per folder in the web interface's Shared Folders page, with the right
+`relative_path`, `path`, `filesystem.device`, and a `filesystem.description` that matches `getCandidates`. Every SMB
+and NFS share appears under the folder it exports, an SMB entry's `enabled` matches the share's checkbox, and a
+folder with no share has both lists empty. `omv_list_shares` has `available: true` and the right `enabled` for each
+service, and each share's `guest`, `read_only`, `browseable`, NFS `client`, and `options` match the web interface.
+Then stop the SMB service in the web interface (do not apply anything else), run `omv_list_shares` again, and expect
+`enabled: false` with a `detail` that says the service is installed but disabled, and the shares still listed.
+If you can, run it on a NAS where the NFS plugin is absent: expect `available: false`, a `detail` that says so, and no
+error.
+
+If a field above is missing or has another name, **O-SHARE-FIELDS**, **O-SMB-LIST**, or **O-NFS-LIST** is
+contradicted (name the field and keep the output). If `getCandidates` descriptions do not start with the label and
+name the device file, **O-SHARE-FIELDS** is contradicted: the write side's lookup of a filesystem by label or device
+depends on it.
+
+Confirms: **O-SHARE-FIELDS**, **O-SMB-LIST**, **O-NFS-LIST**.
 
 ---
 
@@ -218,3 +270,6 @@ Confirms: **O-SERVICES-STATUS**, **O-APT-LIST**.
 | `O-404-MISSING` | 2 | medium | a missing service is error 404; the probe methods exist when it is present |
 | `O-SERVICES-STATUS` | 5 | medium | `Services.getStatus` rows and the settings keys the allow-lists read |
 | `O-APT-LIST` | 5 | low | `Apt.enumerateUpgraded` entries: `name`, `version`, maybe `installedversion` |
+| `O-SHARE-FIELDS` | 4 | medium | `ShareMgmt.getList` fields (device, absolute path, in use) and `getCandidates` `{uuid, description}` |
+| `O-SMB-LIST` | 4 | medium | `SMB.getShareList` fields and `SMB.getSettings` `enable` |
+| `O-NFS-LIST` | 4 | medium | `NFS.getShareList` fields and `NFS.getSettings` `enable` |

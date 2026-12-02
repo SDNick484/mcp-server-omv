@@ -1,0 +1,36 @@
+{
+  "_source": "Hand-built from the openmediavault source (7.x, 7.7.24): NFS.getShareList, three NFS shares (two clients on one folder). A made-up NAS named nas. Replace with a hardware recording (HARDWARE_VALIDATION.md step 4).",
+  "total": 3,
+  "data": [
+    {
+      "uuid": "c3000000-0000-4000-8000-000000000001",
+      "sharedfolderref": "a1000000-0000-4000-8000-000000000001",
+      "sharedfoldername": "media",
+      "mntentref": "5c0e2b0a-3b5e-4a7a-9d0e-6a1f1c2d3e01",
+      "client": "192.0.2.0/24",
+      "options": "subtree_check,insecure,ro",
+      "extraoptions": "",
+      "comment": "Read-only for the LAN"
+    },
+    {
+      "uuid": "c3000000-0000-4000-8000-000000000002",
+      "sharedfolderref": "a1000000-0000-4000-8000-000000000001",
+      "sharedfoldername": "media",
+      "mntentref": "5c0e2b0a-3b5e-4a7a-9d0e-6a1f1c2d3e01",
+      "client": "198.51.100.7",
+      "options": "subtree_check,insecure,rw",
+      "extraoptions": "",
+      "comment": ""
+    },
+    {
+      "uuid": "c3000000-0000-4000-8000-000000000003",
+      "sharedfolderref": "a1000000-0000-4000-8000-000000000003",
+      "sharedfoldername": "roms",
+      "mntentref": "5c0e2b0a-3b5e-4a7a-9d0e-6a1f1c2d3e03",
+      "client": "192.0.2.50",
+      "options": "subtree_check,insecure,ro",
+      "extraoptions": "",
+      "comment": ""
+    }
+  ]
+}

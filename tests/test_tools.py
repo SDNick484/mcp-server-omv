@@ -20,6 +20,8 @@ TOOL_NAMES = {
     "omv_get_status",
     "omv_list_services",
     "omv_list_updates",
+    "omv_list_shared_folders",
+    "omv_list_shares",
 }
 
 # This server has no power-off tier (the shared remote.py knows it, but nothing here powers a device off).
