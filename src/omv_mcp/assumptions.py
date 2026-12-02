@@ -154,6 +154,8 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "is switched on. A shared folder may have several NFS shares, one per client.",
         "openmediavault source, rpc/nfs.inc and the NFS share model (7.x and master); field names as in "
         "`NFS.setShare` (docs/plans/v1.md section 3), `sharedfoldername` from the list columns, not checked",
+    ),
+    Assumption(
         "O-DISK-FIELDS",
         "`DiskMgmt.enumerateDevices` (no params) answers with a list (or the same under `data`) of the NAS's disks, "
         "each an object with `devicefile` (such as `/dev/sda`), `canonicaldevicefile`, `devicename`, `vendor`, "
