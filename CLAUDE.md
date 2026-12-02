@@ -94,7 +94,8 @@ One bullet per file or area, so a task adds its own line and touches no other.
   files rather than adding a second NAS
 - `tests/test_runner.py` (with `tests/stub_ssh.py`, the portable stand-in for `ssh`) and `tests/test_policy.py`
 - `src/omv_mcp/toolsets/services.py`: `omv_list_services` (`Services.getStatus`; one named service adds its settings, only
-  the keys in that service's allow-list `SETTINGS`, never the raw object) and `omv_list_updates`
+  the keys in that service's allow-list `SETTINGS`, never the raw object; `SETTINGS` is keyed by the NAS's own name,
+  folded to lower case, so SMB is `samba`, and `ALIASES` maps another name such as `smb` to it) and `omv_list_updates`
   (`Apt.enumerateUpgraded`; read only, the hint points at `omv_start_job` kind `refresh_updates`). `tests/test_services.py`
 - `src/omv_mcp/toolsets/shares.py`: `omv_list_shared_folders` and `omv_list_shares` (SMB and NFS; an absent or disabled
   service is stated, never an error), and the reusable lookups `find_shared_folder` / `require_shared_folder` (by name)
@@ -177,12 +178,13 @@ authored as `Nick Andrade <SDNick484@users.noreply.github.com>`.
 
 Every v1 tool exists (see `TOOL_NAMES`), with the SSH runner, the call policy, the Alpine service, and the release
 workflow. Hardware run 1 (2026-12-01 and 2026-12-02, one OMV NAS in a virtual machine, OMV 8.2.7 then 8.8.1, all 11
-steps of HARDWARE_VALIDATION.md) is recorded there and in `assumptions.py`: 10 assumptions `hardware-verified`, 3
+steps of HARDWARE_VALIDATION.md) is recorded there and in `assumptions.py`: 11 assumptions `hardware-verified`, 2
 `hardware-contradicted`, and 18 still `simulator-only` (a note on each says which part was seen). Trust a claim only as
 far as its status says. Since the run, #36 is fixed (errors are code 0, so `client.is_not_found` decides "not found"
-from OMV's message) and #37 (`dirtyModules` is an object while changes are pending, read by `client.dirty_modules`),
-neither yet re-run on a NAS. The contradicted ones are open issues, #38 to #40, and the code still relies on them until
-those land: `NFS.setShare` needs a non-empty `extraoptions`, SMB is named `samba`, and the catalog lists 8 methods the NAS lacks. The run found no md plugin,
+from OMV's message), #37 (`dirtyModules` is an object while changes are pending, read by `client.dirty_modules`), and
+#39 (SMB is named `samba`; `services.ALIASES` maps `smb`), none yet re-run on a NAS. The contradicted ones are open
+issues, #38 and #40, and the code still relies on them until those land: `NFS.setShare` needs a non-empty
+`extraoptions`, and the catalog lists 8 methods the NAS lacks. The run found no md plugin,
 SMART, labelled filesystem, or second NFS export to test, and OMV 7 was not seen. The hand-built fixtures still differ from
 a real NAS in the ways `tests/fixtures/README.md` lists (#42).
 

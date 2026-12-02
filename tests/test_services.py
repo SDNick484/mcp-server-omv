@@ -14,6 +14,7 @@ from mcp import Client
 
 from omv_mcp import server
 from omv_mcp.runner import Failure
+from omv_mcp.toolsets import services
 from omv_mcp.toolsets.services import SETTINGS, SettingsSource, pick_settings
 from tests.conftest import FIXTURES, load_fixture
 
@@ -48,10 +49,10 @@ async def test_services_report_enabled_and_running(fake_runner):
     answer = await ok("omv_list_services")
     services = by_name(answer)
     assert answer["count"] == len(answer["services"]) == 7
-    for name in ("ssh", "smb", "nfs"):
+    for name in ("ssh", "samba", "nfs"):
         assert services[name]["enabled"] is True and services[name]["running"] is True
     assert services["rsyncd"] == {"name": "rsyncd", "title": "Rsync", "enabled": False, "running": False}
-    assert services["smb"]["title"] == "SMB/CIFS"
+    assert services["samba"]["title"] == "SMB/CIFS" and "smb" not in services  # OMV 8.2.7 names SMB samba
     assert "ntp" in services  # whatever else the NAS reports
     assert all("settings" not in s for s in answer["services"])  # settings only when one service is asked for
     assert fake_runner.calls == [("Services", "getStatus", {"start": 0, "limit": None})]
@@ -91,7 +92,7 @@ async def test_services_that_is_not_a_list_is_an_error(fake_runner):
     ("name", "service", "method", "expected"),
     [
         ("ssh", "SSH", "get", {"enable": True, "port": 22, "permitrootlogin": False, "passwordauthentication": False}),
-        ("smb", "SMB", "getSettings", {"enable": True, "workgroup": "WORKGROUP", "loglevel": "0", "aio": True}),
+        ("samba", "SMB", "getSettings", {"enable": True, "workgroup": "WORKGROUP", "loglevel": "0", "aio": True}),
         ("nfs", "NFS", "getSettings", {"enable": True, "numproc": 8}),
         ("rsyncd", "Rsyncd", "getSettings", {"enable": False, "port": 873}),
     ],
@@ -107,22 +108,58 @@ async def test_one_service_shows_its_settings(fake_runner, name, service, method
 
 
 async def test_name_is_matched_without_regard_to_case_or_spaces(fake_runner):
-    answer = await ok("omv_list_services", name="  SMB ")
-    assert answer["services"][0]["name"] == "smb" and "settings" in answer["services"][0]
+    answer = await ok("omv_list_services", name="  SAMBA ")
+    assert answer["services"][0]["name"] == "samba" and "settings" in answer["services"][0]
+
+
+@BOTH
+@pytest.mark.parametrize("asked", ["smb", "SMB", " Smb "])
+async def test_smb_finds_samba_and_its_settings(fake_runner, asked):
+    # OMV 8.2.7 reports SMB as samba (hardware run 1, O-SERVICES-STATUS); smb is what people and the RPC call it.
+    answer = await ok("omv_list_services", name=asked)
+    (entry,) = answer["services"]
+    assert entry["name"] == "samba" and entry["settings"]["workgroup"] == "WORKGROUP"
+    assert "notes" not in answer
+    assert fake_runner.calls_to("SMB", "getSettings")[-1] == {}
+
+
+@pytest.mark.parametrize("asked", ["smb", "samba"])
+async def test_a_nas_that_names_it_smb_is_found_by_either_name(fake_runner, asked):
+    rows = [{"name": "smb", "title": "SMB/CIFS", "enabled": True, "running": True}]
+    fake_runner.answer("Services", "getStatus", {"total": 1, "data": rows})
+    (entry,) = (await ok("omv_list_services", name=asked))["services"]
+    assert entry["name"] == "smb" and entry["settings"]["workgroup"] == "WORKGROUP"
+
+
+async def test_a_capitalised_service_name_is_kept_and_found_ignoring_case(fake_runner):
+    # Not every name is lower case: one plugin's service was capitalised on OMV 8.2.7. Made-up names here.
+    rows = [{"name": "Exampled", "title": "Example", "enabled": True, "running": False}, {"name": "ssh"}]
+    fake_runner.answer("Services", "getStatus", {"total": 2, "data": rows})
+    assert [s["name"] for s in (await ok("omv_list_services"))["services"]] == ["Exampled", "ssh"]
+    answer = await ok("omv_list_services", name="exampled")
+    assert answer["services"][0]["name"] == "Exampled" and "settings" not in answer["services"][0]
+    assert "Exampled" in answer["notes"][0]
+
+
+def test_every_settings_name_and_alias_is_folded_and_the_aliases_lead_somewhere():
+    assert all(key == key.casefold() for key in services.SETTINGS)
+    assert all(key == key.casefold() and target in services.SETTINGS for key, target in services.ALIASES.items())
+    assert not set(services.ALIASES) & set(services.SETTINGS)
+    assert set(services.HAS_SETTINGS) == set(services.SETTINGS)
 
 
 async def test_an_unknown_service_name_lists_the_known_ones(fake_runner):
     result = await call("omv_list_services", name="plex")
     assert result.is_error
     text = result.content[0].text
-    assert "plex" in text and "smb" in text and "rsyncd" in text
+    assert "plex" in text and "samba" in text and "rsyncd" in text
 
 
 async def test_a_service_without_a_settings_source_says_so(fake_runner):
     answer = await ok("omv_list_services", name="ntp")
     (entry,) = answer["services"]
     assert "settings" not in entry and entry["running"] is True
-    assert "ntp" in answer["notes"][0] and "ssh, smb, nfs, rsyncd" in answer["notes"][0]
+    assert "ntp" in answer["notes"][0] and "ssh, samba, nfs, rsyncd" in answer["notes"][0]
     assert [c for c in fake_runner.calls if c[0] != "Services"] == []
 
 

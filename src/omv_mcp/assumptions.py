@@ -185,23 +185,27 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
     Assumption(
         "O-SERVICES-STATUS",
         "`Services.getStatus` answers a list of services (an object with `total` and `data`, or a bare list), each "
-        "with a `name` (lower case, such as `smb`), a `title`, and boolean `enabled` and `running`; it accepts "
-        "`{start: 0, limit: null}`. The settings calls `SSH.get`, `SMB.getSettings`, `NFS.getSettings`, and "
+        "with a `name` (OMV's own, not always lower case; SMB is `samba`), a `title`, and boolean `enabled` and "
+        "`running`; it accepts `{start: 0, limit: null}`. The settings calls `SSH.get`, `SMB.getSettings`, "
+        "`NFS.getSettings`, and "
         "`Rsyncd.getSettings` return objects whose keys include the ones omv_list_services shows (`enable`, `port`, "
         "`permitrootlogin`, `passwordauthentication`, and the rest of its per-service allow-list); a key that is "
         "missing is left out, and no other key is ever returned.",
         "openmediavault source, rpc/services.inc and the services' RPC classes (7.x at 7.7.24 and master at 8.8.1), "
-        "as read for docs/plans/v1.md section 3, which marks the element fields unverified",
+        "as read for docs/plans/v1.md section 3, which marks the element fields unverified and led to the first "
+        "claim (lower-case names, SMB as `smb`); corrected to what hardware run 1 saw",
         "medium",
-        status="hardware-contradicted",
+        status="hardware-verified",
         note=(
-            "Hardware run 1, step 5. `Services.getStatus {start: 0, limit: null}` is accepted and answers "
-            "{total, data} with `name`, `title`, and boolean `enabled` and `running`, and the settings calls "
-            "for ssh, nfs, and rsyncd return the keys the tool shows. But SMB is named `samba`, not `smb`, "
-            "and the names are not all lower case (a plugin's service was capitalised). services.py keys "
-            "SMB's settings on `smb` and matches names with casefold, so SMB's settings cannot be reached by "
-            "the name the NAS uses, and omv_list_services name=smb is refused with a sentence listing the "
-            "real names. Issue #39. Code unchanged in the run's PR."
+            "Hardware run 1, step 5, on 8.2.7. Corrected: the claim said the names are lower case and SMB is "
+            "`smb`. `Services.getStatus {start: 0, limit: null}` is accepted and answers {total, data} with "
+            "`name`, `title`, and boolean `enabled` and `running`; SMB is named `samba`, and the names are not "
+            "all lower case (a plugin's service was capitalised). The settings calls SSH.get, "
+            "SMB.getSettings, NFS.getSettings, and Rsyncd.getSettings returned the expected keys. Issue #39 "
+            "then changed the code to fit: services.py keys SMB's settings on `samba`, takes `smb` (and "
+            "`rsync`) as another name for the same service through ALIASES, and still matches ignoring case; "
+            "the Services.getStatus fixtures name SMB `samba`. That code has not been re-run on a NAS "
+            "(HARDWARE_VALIDATION.md step 5; name=samba was not tried in run 1). Not seen: OMV 7's names."
         ),
     ),
     Assumption(
