@@ -16,10 +16,9 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from typing import Annotated, Any, NotRequired
+from typing import Annotated, Any, NotRequired, TypedDict
 
 from pydantic import Field
-from typing_extensions import TypedDict
 
 from ..app import get_client, mcp
 from ..client import OmvClient, is_not_found
