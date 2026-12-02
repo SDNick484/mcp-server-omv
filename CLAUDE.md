@@ -40,13 +40,16 @@ One bullet per file or area, so a task adds its own line and touches no other.
 - `src/omv_mcp/runner.py`: `SshRunner`, the only code that starts `ssh`; builds the one `omv-rpc` command line,
   maps every failure to an error (`Failure`), and accepts only a `policy.Permit`
 - `src/omv_mcp/policy.py`: `check()` decides every call and is the only maker of a `Permit`; `DENY` and `GRANTS`
-  are data, one entry per line; `Origin` says which part of the server is calling (`RPC` for `omv_rpc`)
+  are data, one entry per line; `Origin` says which part of the server is calling (`RPC` for `omv_rpc`).
+  `RPC_READS` and `RPC_WRITES` (one per line) are the only services `omv_rpc` may read and write; the curated
+  origins are not limited by them, so a tool reading a new core service adds it to `RPC_READS` (a test checks)
 - `src/omv_mcp/client.py`: `OmvClient.call(service, method, params, origin=...)`: the policy, then the runner. What
   tool modules use from it, instead of writing their own: `await client.capabilities()` (cached, detected from
   `System.getInformation`, `Plugin.enumeratePlugins`, and probes; `omv_major`, `plugins`, `services`, `supported`;
   read again after an SSH failure), `await client.has_service("MdMgmt")` (one of `OPTIONAL_SERVICES`: MdMgmt, SMB,
   NFS, Rsyncd, Smart, Apt), and `await client.list_all(service, method, params)` (pages a `{start, limit}` list RPC
-  and returns the `data` rows). `client.reachable` is what `/healthz` reads
+  and returns the `data` rows). `client.reachable` is what `/healthz` reads. Every result `call` returns has
+  passed through `redact()` (secret-looking keys become `"[redacted]"`, empty values stay empty; `O-SECRET-KEYS`)
 - `src/omv_mcp/sizes.py`: byte sizes for results, shared by storage and shares: `size(value)` gives
   `{"bytes", "human"}` (`"1.8 TiB"`) or None, `to_bytes()` reads what OMV sent (int, float, or digit string)
 - `src/omv_mcp/doctor.py`: `check` and `doctor` (layer by layer), and `doctor --dump DIR`, which records the calls in
@@ -120,6 +123,9 @@ fixture index. Add your line. Do not reflow, sort, or reorder anyone else's.
 
 - **Every OMV call goes through the policy** (`policy.py`, from the runner task on). Nothing else may call the
   runner. A method the policy has never heard of is a write; unknown is never a read.
+- **`omv_rpc` is narrower than the tools.** It reads only core services in `RPC_READS` and writes only to
+  `RPC_WRITES`; never widen either to a plugin service. Results are redacted for every caller, which is defense
+  in depth, not a reason to allow a read that returns secrets: deny that read instead.
 - **Writes are off by default** (`OMV_ALLOW_WRITES=0`). Write tools are always listed and refuse with one sentence
   naming the switch. Write tools stage changes and never apply them.
 - Every tool: name `omv_<verb>_<noun>`, a `title`, explicit `ToolAnnotations` from the shared `tools.py` presets

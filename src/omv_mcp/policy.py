@@ -22,6 +22,12 @@ The rules, in the order they are applied:
    followed by a capital letter, and does not end in ``Bg``; plus ``System.noop``. Allowed in every mode.
 6. **Write**: everything else, including every method this module has never heard of (unknown is never a
    read). Allowed only with ``OMV_ALLOW_WRITES=1``.
+7. **The escape hatch** (``Origin.RPC`` only, applied between rules 4 and 5): a read is allowed only on a core
+   service in ``RPC_READS``, and a write only on a service in ``RPC_WRITES``, with the deny list still applying
+   inside them. A plugin service is in neither, so ``omv_rpc`` can neither read a plugin's secrets (remote mount
+   or bind passwords) nor reach a plugin write that runs commands or containers. A write outside ``RPC_WRITES``
+   is refused as "not in v1" whatever the writes switch says, since turning it on would not help. The curated
+   tools (``TOOL``, ``JOBS``, ``CHANGES``) are not limited by these lists: they call only what their code names.
 
 A ``Permit`` carries the params as the exact JSON text that was checked, so nothing can change them between
 the check and the call.
@@ -42,6 +48,8 @@ __all__ = [
     "DENY",
     "GRANTS",
     "GROUPS",
+    "RPC_READS",
+    "RPC_WRITES",
     "BG_FILENAME",
     "Decision",
     "Deny",
@@ -81,7 +89,7 @@ GROUPS: dict[str, str] = {
     "accounts": "it changes accounts, keys, certificates, or how people log in",
     "destruction": "it can destroy data",
     "availability": "it can take the NAS or its network offline",
-    "sensitive": "it can return secrets, keys, raw configuration, or files",
+    "sensitive": "it can return secrets, keys, raw configuration, log lines, or files",
     "extraoptions": "a non-empty extraoptions value is written into a service's configuration file as is",
 }
 
@@ -93,7 +101,7 @@ _NOT_IN_V1 = {"command", "packages", "accounts", "destruction", "availability", 
 class Deny:
     group: str
     service: str
-    method: str  # a method name, or "*" for every method of the service
+    method: str  # a method name, "*" for every method of the service, or "set*" for every method starting "set"
     writes_only: bool = False  # with "*": only the methods that are not reads
 
 
@@ -119,6 +127,7 @@ DENY: tuple[Deny, ...] = (
     Deny("packages", "Apt", "upgrade"),
     Deny("packages", "Apt", "upload"),
     Deny("packages", "Apt", "setSoftwareSettings"),
+    Deny("packages", "Apt", "set*"),  # Apt.setSettings and the rest: where packages come from
     Deny("packages", "Plugin", "install"),
     Deny("packages", "Plugin", "remove"),
     Deny("packages", "Plugin", "upload"),
@@ -132,6 +141,7 @@ DENY: tuple[Deny, ...] = (
     Deny("destruction", "FileSystemMgmt", "grow"),
     Deny("destruction", "FileSystemMgmt", "umountByFsName"),
     Deny("destruction", "FileSystemMgmt", "umountByDir"),
+    Deny("destruction", "FileSystemMgmt", "umount"),
     Deny("destruction", "FsTab", "set"),
     Deny("destruction", "FsTab", "delete"),
     Deny("destruction", "MdMgmt", "*", writes_only=True),
@@ -156,12 +166,56 @@ DENY: tuple[Deny, ...] = (
     Deny("sensitive", "Config", "*"),
     Deny("sensitive", "CertificateMgmt", "*"),
     Deny("sensitive", "FolderBrowser", "*"),
-    Deny("sensitive", "LogFile", "getContent"),
+    Deny("sensitive", "LogFile", "*"),  # getList returns the same lines as getContent
     Deny("sensitive", "System", "getDiagnosticReport"),
     Deny("sensitive", "EmailNotification", "get"),
     Deny("sensitive", "Apt", "getChangeLog"),
     Deny("sensitive", "UserMgmt", "authUser"),
+    # ASSUMPTION O-SECRET-KEYS: these return secrets (from memory of the OMV source; refusing them is safe either way).
+    Deny("sensitive", "Rsync", "get"),  # rsync job passwords
+    Deny("sensitive", "Rsync", "getList"),
+    Deny("sensitive", "Rsyncd", "getModule"),  # rsync server module user secrets
+    Deny("sensitive", "Rsyncd", "getModuleList"),
+    Deny("sensitive", "Network", "getWirelessIface"),  # the Wi-Fi passphrase
+    Deny("sensitive", "Network", "enumerateConfiguredDevices"),
+    Deny("sensitive", "Network", "getInterfaceList"),  # the same configured devices, a page at a time
 )
+
+# The escape hatch's reads (rule 7): Origin.RPC may read only these core services, one per line. Every service a
+# curated tool or a capability probe reads is here, plus a few harmless ones. A plugin service is never here: its
+# reads can carry secrets (a remote mount's password, an LDAP bind password). The deny list still applies.
+RPC_READS: tuple[str, ...] = (
+    "System",
+    "Plugin",
+    "DiskMgmt",
+    "Smart",
+    "FileSystemMgmt",
+    "ShareMgmt",
+    "SMB",
+    "NFS",
+    "Services",
+    "SSH",
+    "Rsyncd",
+    "Apt",
+    "Network",
+    "PowerMgmt",
+)
+
+# The escape hatch's writes (rule 7): with OMV_ALLOW_WRITES=1, Origin.RPC may write only to these, one per line,
+# with why. The deny list still applies inside them (SMB.deleteShare, Rsyncd.setModule, and the rest).
+RPC_WRITES: dict[str, str] = {
+    "SMB": "SMB settings and shares, staged like any OMV change",
+    "NFS": "NFS settings and shares, staged like any OMV change",
+    "ShareMgmt": "shared folders and their privileges; deleting and snapshot restores stay denied",
+    "Smart": "SMART monitoring settings and self-tests, which read disks and change no data",
+    "Rsyncd": "the rsync server's settings; its modules stay denied",
+}
+
+_RPC_WRITE_NAMES = ", ".join(list(RPC_WRITES)[:-1]) + ", and " + list(RPC_WRITES)[-1]
+
+# Decision.group for a refusal by rule 7. Not deny groups (GROUPS), since no DENY entry has them.
+RPC_READ_REFUSED = "rpc-reads"
+RPC_WRITE_REFUSED = "rpc-writes"
 
 
 @dataclass(frozen=True)
@@ -250,9 +304,9 @@ class Decision:
 
     service: str
     method: str
-    kind: Kind  # "denied" only for the deny list and malformed calls; a write with writes off is "write"
+    kind: Kind  # "denied" for the deny list, rule 7, and malformed calls; a write with writes off is "write"
     reason: str  # one sentence when refused, empty when allowed
-    group: str | None = None  # the deny group, when the deny list or extraoptions refused it
+    group: str | None = None  # the deny group (or RPC_READ_REFUSED / RPC_WRITE_REFUSED) when one refused it
     permit: Permit | None = None
 
     @property
@@ -280,6 +334,9 @@ def _deny_entry(service: str, method: str) -> Deny | None:
             continue
         if entry.method == "*":
             if not entry.writes_only or not is_read(service, method):
+                return entry
+        elif entry.method.endswith("*"):
+            if m.startswith(entry.method[:-1].casefold()):
                 return entry
         elif entry.method.casefold() == m:
             return entry
@@ -378,7 +435,27 @@ def check(
             service, method, f"{name} is not in v1 with extraoptions set: {GROUPS['extraoptions']}.", "extraoptions"
         )
 
-    if is_read(service, method):
+    read = is_read(service, method)
+    if origin is Origin.RPC:
+        # Rule 7. Exact names, so a service spelled another way is refused rather than guessed at.
+        if read and service not in RPC_READS:
+            return _deny(
+                service,
+                method,
+                f"{name} is refused through omv_rpc: it reads only core OpenMediaVault services, and {service} is "
+                "not one of them (a plugin service's reads can return secrets such as mount or bind passwords).",
+                RPC_READ_REFUSED,
+            )
+        if not read and service not in RPC_WRITES:
+            return _deny(
+                service,
+                method,
+                f"{name} is not in v1 through omv_rpc: it changes only {_RPC_WRITE_NAMES}; other services are "
+                "left to curated tools.",
+                RPC_WRITE_REFUSED,
+            )
+
+    if read:
         return allow("read")
     if not writes_enabled:
         return Decision(service, method, "write", _writes_off(name))

@@ -150,6 +150,16 @@ could use it, and the HTTP transport checks the Cloudflare Access assertion on e
   policy allowed. Reads are allowed; anything else, including a method the policy does not know, is a write and
   needs `OMV_ALLOW_WRITES=1`. A deny list refuses, in every mode, what v1 does not offer (commands, packages,
   accounts and keys, destroying data, taking the NAS offline, `extraoptions`) and reads that return secrets.
+- **A narrower escape hatch.** Calls the model names through `omv_rpc` get two more limits. It reads only core
+  OpenMediaVault services (`RPC_READS` in `policy.py`), never a plugin's, because plugin reads can carry
+  secrets such as remote mount or LDAP bind passwords. With writes on, it writes only to SMB, NFS, shared
+  folders, SMART, and the rsync server (`RPC_WRITES`), and the deny list still applies inside them; every other
+  service's writes, plugins included, are refused as not in v1. The curated tools are not limited by these lists.
+- **Secrets are redacted from every answer.** Whatever a call returns, for every tool, passes through a redactor
+  that replaces the value of any key that looks like a secret (`password`, `secret`, `psk`, `bindpw`, `token`,
+  and the like, or a key ending in `password` or `secret`) with `"[redacted]"`. An empty value stays empty, so
+  "no password set" is still visible. This is a second line behind the deny list, which refuses the reads known
+  to return secrets: log files, rsync jobs, rsync server modules, and wireless settings.
 
 The NAS-side account setup, and what that account does and does not limit, are written up with the tools that
 use it.
@@ -180,13 +190,14 @@ What the tests cover:
 | `test_assumptions.py` | Every assumption appears in the README table and in HARDWARE_VALIDATION.md |
 | `test_deploy.py` | The Alpine service files are OpenRC, the settings template holds placeholders only, and `release.yml` triggers only on a `v*` tag |
 | `test_runner.py` | The ssh argv and remote command against a stub `ssh` (hostile names and params), each failure's message, timeout, one call at a time, and the test fixtures |
-| `test_policy.py` | Every rule and deny group of the call policy, and that no refused call reaches the runner |
+| `test_policy.py` | Every rule and deny group of the call policy, `omv_rpc`'s read and write allow-lists, and that no refused call reaches the runner |
 | `test_status.py` | `omv_get_status` for OMV 7 and 8, an unreachable NAS, an unsupported major, capability detection from the plugin list and probes, the client's cache, `list_all`, and byte sizes |
 | `test_storage.py` | The four storage tools for OMV 7 and 8: the disk and SMART join, masked serials, disk health and its refusal of an unlisted device, filesystems including the external drive, RAID with and without the md plugin, and that no write method is called |
 | `test_doctor.py` | `check` and `doctor`, the `/healthz` check, and that `doctor --dump` scrubs addresses, keys, serial numbers, and e-mail addresses |
 | `test_services.py` | `omv_list_services` and `omv_list_updates` for OMV 7 and 8: the service rows, the settings allow-lists (free text and secrets never appear), the refusals, and that nothing is refreshed or installed |
 | `test_shares.py` | `omv_list_shared_folders` and `omv_list_shares` for OMV 7 and 8, absent and disabled services, NAS text kept as data, and the folder and filesystem lookups the write side reuses |
 | `test_jobs.py` | Background jobs from start to succeeded, failed, stopped, or lost through scripted `Exec.getOutput` answers (never `Exec.isRunning`), the status filename pattern, `smart_test` and `refresh_updates` refusals, the limits, `run_job` for other modules, and a bounded shutdown |
+| `test_redaction.py` | The redactor every result passes through: secret-looking keys at any depth and in any case, empty values kept, settings such as `passwordauthentication` left alone, shapes unchanged, and every origin's results redacted |
 
 The shared modules and their tests (`remote.py`, `logsafe.py`, `tasks.py`, `ratelimit.py`, `registry.py`,
 `lookup.py`, `tools.py`, `feedback.py`) come from
@@ -222,6 +233,7 @@ means a real NAS did something else; the rest are read in the OMV source only.
 | `O-EXEC-STOP` | low | simulator-only |
 | `O-APT-UPDATE` | medium | simulator-only |
 | `O-SMART-EXECUTE` | medium | simulator-only |
+| `O-SECRET-KEYS` | low | simulator-only |
 
 `test_assumptions.py` fails if this table and `assumptions.py` disagree.
 
