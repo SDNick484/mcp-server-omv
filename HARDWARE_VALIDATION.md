@@ -219,8 +219,8 @@ when nothing is pending, and an object of module name to description when someth
 `availablePkgUpdates`.
 `Plugin.enumeratePlugins` prints a list in which each plugin has a `name` and an `installed` flag, and
 `openmediavault-md` is `installed: true` exactly when the RAID page exists in the web interface. The third command
-prints an error. The claim says its `code` is `404`; OMV 8.2.7 printed `code` 0 with the message
-`RPC service 'NoSuchService' not found.`
+prints an error with `code` 0 and the message `RPC service 'NoSuchService' not found.` (the claim said `404` until
+run 1 found 0 on OMV 8.2.7; the server now decides "not found" from that message).
 
 Then the server's own view:
 
@@ -256,8 +256,8 @@ If `version` is missing or its major is not 7 or 8, **O-VERSION-STRING** is cont
 supported). If a field in the `System.getInformation` list above is missing or has another type, **O-INFO-FIELDS** is
 contradicted: keep the output. If `Plugin.enumeratePlugins` is not a list with `name` and `installed`, or
 `doctor` says the plugin list could not be read, **O-PLUGIN-LIST** is contradicted. If the missing-service call does
-not end in error `404`, or a service you know is installed shows as absent, **O-404-MISSING** is contradicted: say
-which probe.
+not end in an error whose message is `RPC service 'NoSuchService' not found.`, or a service you know is installed
+shows as absent, or one you know is missing shows as present, **O-404-MISSING** is contradicted: say which probe.
 
 Confirms: **O-INFO-FIELDS**, **O-VERSION-STRING**, **O-PLUGIN-LIST**, **O-404-MISSING**.
 
@@ -278,6 +278,9 @@ Confirms: **O-INFO-FIELDS**, **O-VERSION-STRING**, **O-PLUGIN-LIST**, **O-404-MI
 - `doctor --dump` recorded nine files and the checklist's grep found no address, key, or e-mail address. None was
   staged (see "Replacing the hand-built fixtures").
 - Not compared with the web UI by a person: the dashboard's memory and update figures.
+
+**2026-12-02:** issue #36 (error code 0) fixed in PR #46: "not found" is decided from OMV's message. Hardware re-check
+pending: run this step again (the three by-hand calls, `check`, and `doctor`), on 8.8.1 as well as 8.2.7.
 
 ---
 
@@ -310,8 +313,8 @@ object or as text (note which). `getAttributes` prints rows with `id`, `attrname
 `type`, `mounted`, `mountpoint`, `size`, `used` (a human string such as `49.95 GiB` on 8.2.7, not bytes), `available`,
 and `percentage`, and an external or USB drive
 appears there with its usage once it is mounted. `MdMgmt enumerateDevices` prints a list of arrays (`devicefile`,
-`level`, `size`, `state`, `devices`) when the md plugin is installed and an error when it is not (code 404 in the
-claim; code 0 on OMV 8.2.7).
+`level`, `size`, `state`, `devices`) when the md plugin is installed and an error when it is not (code 0 and
+`RPC service 'MdMgmt' not found.` on OMV 8.2.7).
 
 Then the server's own view:
 
@@ -1150,15 +1153,15 @@ copied over the hand-built one of the same name.
 
 Run 1 recorded the nine files and **staged none of them**: `Plugin.enumeratePlugins` and `Apt.enumerateUpgraded` show the
 installed plugin set, `NFS.getSettings` the export's network and options, and the real `MdMgmt` answer is code 0, which
-would break tests that simulate 404 until issue #36 is fixed. Issue #42 re-records the storage and share fixtures once
+broke tests that simulated 404 until issue #36 was fixed (they now simulate code 0). Issue #42 re-records the storage and share fixtures once
 the code fits the real answers. The one fixture changed is `omv8/System.noop.json` (a JSON string), by hand, from step 1.
 
 1. **Record.** Step 2 runs `mcp-server-omv doctor --dump ./recorded`. It calls the nine reads in `DUMP_CALLS`
    (`System.noop`, `System.getInformation`, `Plugin.enumeratePlugins`, and the optional services' probes:
    `MdMgmt.enumerateDevices`, `SMB.getSettings`, `NFS.getSettings`, `Rsyncd.getSettings`, `Smart.getList` with a page
    of one row, and `Apt.enumerateUpgraded`) and writes `recorded/omv<major>/<Service>.<method>.json`, plus
-   `.error.json` for a call OMV answered with an error (a `404` for a plugin the NAS lacks is exactly the fixture a
-   test needs). Each file gets a `_source` line saying what recorded it, from which OMV version, and when.
+   `.error.json` for a call OMV answered with an error (the "not found" error for a plugin the NAS lacks is exactly
+   the fixture a test needs). Each file gets a `_source` line saying what recorded it, from which OMV version, and when.
 2. **Read every file before it goes anywhere.** The scrubber replaces IP and MAC addresses with documentation
    placeholders (`192.0.2.x`, `00:00:5e:...`), serial numbers and WWNs, SSH keys, tokens and passwords, e-mail
    addresses (`user1@example.com`), and the host name (`nas`). It does not know what is personal in your data:
@@ -1240,11 +1243,11 @@ registry's note says what was seen); `#n` is the issue that changes the code. St
 | `O-INFO-FIELDS` | 2 | medium | contradicted: `dirtyModules` is an object when dirty (#37) | the fields and types of `System.getInformation` |
 | `O-VERSION-STRING` | 2 | medium | verified on 8.2.7 and 8.8.1; OMV 7 not seen | the major is the digits before the first dot of `version` |
 | `O-PLUGIN-LIST` | 2 | medium | partial: only the plugin-absent half; `simulator-only` | `Plugin.enumeratePlugins` shape; `openmediavault-md` provides MdMgmt |
-| `O-404-MISSING` | 2 | medium | contradicted: every error is code 0 (#36) | a missing service is error 404; the probe methods exist when it is present |
+| `O-404-MISSING` | 2 | medium | contradicted: every error is code 0 (#36) | a missing service or method is error code 0 with OMV's "not found" message (claim corrected; code fixed for #36, re-check pending); the probe methods exist when it is present |
 | `O-DISK-FIELDS` | 3 | low | partial: `devicefile` is a by-id path (#42); `simulator-only` | `DiskMgmt.enumerateDevices` fields and the size in bytes |
 | `O-SMART-FIELDS` | 3 | low | partial: virtual disks have no SMART data (#41, #42); `simulator-only` | `Smart` list, information, attribute, and self-test fields; `treshold` spelling |
 | `O-FS-FIELDS` | 3 | medium | partial: `used` is a human string (#42); `simulator-only` | `FileSystemMgmt.enumerateFilesystems` fields, usage in bytes, the unmounted case |
-| `O-MD-PLUGIN` | 3 | medium | partial: no md plugin on this NAS; `simulator-only` | `MdMgmt.enumerateDevices` fields, and the service exists exactly with the plugin. A NAS without the md plugin confirms only the 404 half; the fields need one with it |
+| `O-MD-PLUGIN` | 3 | medium | partial: no md plugin on this NAS; `simulator-only` | `MdMgmt.enumerateDevices` fields, and the service exists exactly with the plugin. A NAS without the md plugin confirms only the "not found" half; the fields need one with it |
 | `O-SHARE-FIELDS` | 4 | medium | partial: unlabelled descriptions differ, rows have no `mode` (#42, #44); `simulator-only` | `ShareMgmt.getList` fields (device, absolute path, in use) and `getCandidates` `{uuid, description}` |
 | `O-SMB-LIST` | 4 | medium | verified; SMB off not seen | `SMB.getShareList` fields and `SMB.getSettings` `enable` |
 | `O-NFS-LIST` | 4 | medium | partial: one export only; `simulator-only` | `NFS.getShareList` fields and `NFS.getSettings` `enable`. Needs the NFS plugin and a share |

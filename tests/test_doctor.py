@@ -58,11 +58,12 @@ def fake_runner_services() -> list[str]:
     return list(SERVICE_NAMES)
 
 
-async def test_doctor_says_a_missing_service_got_404(fake_runner):
-    fake_runner.fail("NFS", "getSettings", 404, "RPC service 'NFS' not found.")
+async def test_doctor_says_a_probe_was_told_the_service_does_not_exist(fake_runner):
+    fake_runner.fail("NFS", "getSettings", 0, "RPC service 'NFS' not found.")
     report = await run(fake_runner)
     assert report.ok  # absent is an answer, not a failure
-    assert "NFS absent (a probe call got 404)" in {c.step: c.detail for c in report.checks}["service NFS"]
+    detail = {c.step: c.detail for c in report.checks}["service NFS"]
+    assert "NFS absent (a probe call was told it does not exist)" in detail
 
 
 async def test_doctor_stops_at_the_first_layer_that_fails(fake_runner):
@@ -350,7 +351,7 @@ async def test_dump_files_load_as_fixtures_and_say_where_they_came_from(fake_run
 
 async def test_dump_records_an_omv_error_as_an_error_fixture(fake_runner, tmp_path):
     fake_runner.fail(
-        "NFS", "getSettings", 404, "RPC service 'NFS' not found.", trace="#0 /usr/share/openmediavault/secret.inc"
+        "NFS", "getSettings", 0, "RPC service 'NFS' not found.", trace="#0 /usr/share/openmediavault/secret.inc"
     )
     report = await run(fake_runner, dump_dir=tmp_path)
     assert report.ok
@@ -358,7 +359,7 @@ async def test_dump_records_an_omv_error_as_an_error_fixture(fake_runner, tmp_pa
     assert not (tmp_path / "omv7" / "NFS.getSettings.json").exists()
     doc = json.loads(path.read_text())
     assert doc["response"] is None and doc["error"] == {
-        "code": 404,
+        "code": 0,
         "message": "RPC service 'NFS' not found.",
         "trace": "",
     }

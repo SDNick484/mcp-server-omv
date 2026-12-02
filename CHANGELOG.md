@@ -36,8 +36,7 @@
 
 ### Known issues
 
-- What run 1 found wrong, each filed as an issue and not yet fixed: every OMV error has code 0, so a missing service is not
-  recognised as 404 ([#36](https://github.com/SDNick484/mcp-server-omv/issues/36)); `dirtyModules` is an object while changes
+- What run 1 found wrong, each filed as an issue and not yet fixed: `dirtyModules` is an object while changes
   are pending ([#37](https://github.com/SDNick484/mcp-server-omv/issues/37)); `omv_create_nfs_share` is refused by OMV 8.2.7
   for its empty `extraoptions` ([#38](https://github.com/SDNick484/mcp-server-omv/issues/38)); SMB is `samba` to
   `omv_list_services` ([#39](https://github.com/SDNick484/mcp-server-omv/issues/39)); the method catalog lists 8 methods the
@@ -49,4 +48,13 @@
 
 ### Fixed
 
+- OMV answers every RPC error with code 0, not 404 (hardware run 1), so "not found" is now decided from OMV's message
+  (`RPC service '<service>' not found.` or `The method '<method>' does not exist for the RPC service '<service>'.`,
+  naming the call's own service and method); code 404 is still accepted, and a validation error or any other refusal
+  never reads as "absent". This decides the optional-service probes (which said "present" for a missing service when the
+  plugin list could not be read) and `omv_list_raid_arrays` when the md plugin goes away. `OmvRpcError` gains
+  `omv_message`, `doctor` says a probe "was told it does not exist", and a failed job's last line no longer shows the
+  status file's name when OMV's error names it. The `MdMgmt` error fixture and the tests use code 0. Assumption
+  `O-404-MISSING` is corrected to what the NAS did and is `hardware-verified` for that; the new code waits for a re-run
+  of HARDWARE_VALIDATION.md step 2 ([#36](https://github.com/SDNick484/mcp-server-omv/issues/36)).
 - The NAS account steps (README, HARDWARE_VALIDATION.md) add the account to the `_ssh` group, which OMV's SSH daemon requires (`AllowGroups`); found on a real NAS, where the login was refused without it. The "refused the SSH login" error and the troubleshooting row now name it.

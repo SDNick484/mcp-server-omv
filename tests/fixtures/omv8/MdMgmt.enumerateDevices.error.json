@@ -1,8 +1,8 @@
 {
-  "_source": "Hand-built from the openmediavault source (master, 8.8.1): the md plugin is not installed on this NAS, so the service does not exist (O-404-MISSING). Replace with a hardware recording (HARDWARE_VALIDATION.md step 2).",
+  "_source": "Hand-built in the shape OMV 8.2.7 answered on a real NAS without the md plugin (hardware run 1, HARDWARE_VALIDATION.md step 2): code 0 and this message, not 404 (O-404-MISSING). The trace is left out. Replace with a hardware recording (HARDWARE_VALIDATION.md step 2).",
   "response": null,
   "error": {
-    "code": 404,
+    "code": 0,
     "message": "RPC service 'MdMgmt' not found.",
     "trace": ""
   }

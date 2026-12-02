@@ -186,7 +186,7 @@ def test_no_allow_list_names_free_text_or_a_secret():
 
 
 async def test_settings_of_a_service_the_nas_lacks_are_not_asked_for(fake_runner):
-    fake_runner.fail("NFS", "getSettings", 404, "RPC service 'NFS' not found.")
+    fake_runner.fail("NFS", "getSettings", 0, "RPC service 'NFS' not found.")
     answer = await ok("omv_list_services", name="nfs")
     (entry,) = answer["services"]
     assert "settings" not in entry and "no NFS service" in answer["notes"][0]
@@ -275,7 +275,7 @@ async def test_updates_that_are_not_a_list_are_an_error(fake_runner):
 
 
 async def test_updates_without_apt_are_refused_in_one_sentence(fake_runner):
-    fake_runner.fail("Apt", "enumerateUpgraded", 404, "RPC service 'Apt' not found.")
+    fake_runner.fail("Apt", "enumerateUpgraded", 0, "RPC service 'Apt' not found.")
     result = await call("omv_list_updates")
     assert result.is_error and "no package service" in result.content[0].text
 

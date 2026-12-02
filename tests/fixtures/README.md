@@ -16,7 +16,6 @@ The first hardware run recorded none (HARDWARE_VALIDATION.md, "Replacing the han
 where these files differ from a real OMV 8 NAS, and the issues below re-record or fix them, each in its own PR:
 
 - `System.getInformation` and `dirtyModules`: an object while changes are pending, `[]` otherwise (#37).
-- `MdMgmt.enumerateDevices.error.json`: a real missing service has `code` 0, not 404 (#36).
 - `Services.getStatus`: SMB is named `samba` (#39). `Apt.enumerateUpgraded`: the installed version is `oldversion` (#43).
 - `DiskMgmt`, `Smart`, and `FileSystemMgmt` rows: `devicefile` is a by-id path, there is no `devicemodel`,
   `temperature` is a string, and `used` is a human string (#42). `ShareMgmt.getList` rows have no `mode` (#44).
@@ -46,7 +45,7 @@ list against the files.
 | `omv8/Smart.getList.json` | hand-built, OMV 8.8.1 source; a capability probe, the four disks of `nas` |
 | `omv8/Apt.enumerateUpgraded.json` | hand-built, OMV 8.8.1 source; a capability probe, no upgradable packages |
 | `omv7/MdMgmt.enumerateDevices.json` | hand-built, OMV 7.7.24 source; the md plugin is installed, no arrays |
-| `omv8/MdMgmt.enumerateDevices.error.json` | hand-built, OMV 8.8.1 source; the md plugin is absent, so error 404 |
+| `omv8/MdMgmt.enumerateDevices.error.json` | hand-built in the shape OMV 8.2.7 answered in hardware run 1; the md plugin is absent, so error code 0, "not found" |
 | `omv7/Services.getStatus.json` | hand-built, OMV 7.7.24 source; seven services of `nas`: ssh, smb, nfs, and ntp running, rsyncd, snmp, and ftp off |
 | `omv8/Services.getStatus.json` | hand-built, OMV 8.8.1 source; seven services of `nas`: ssh, smb, nfs, and ntp running, rsyncd, snmp, and ftp off |
 | `omv7/SSH.get.json` | hand-built, OMV 7.7.24 source; SSH settings of `nas`: key-only login, no root login, no forwarding |
