@@ -9,13 +9,14 @@ on media (two clients) and roms.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from typing import Any
 
 import pytest
 from mcp import Client
 
-from omv_mcp import app, jobs, server
+from omv_mcp import app, jobs, policy, server
 from omv_mcp.policy import Permit
 from omv_mcp.toolsets import shares
 from tests.conftest import FIXTURES, FakeRunner, load_fixture
@@ -264,7 +265,7 @@ def test_the_smb_defaults_are_the_readme_table():
 
 
 @MAJORS
-async def test_create_nfs_share_sends_the_allow_listed_options_and_no_extraoptions(nas, writes_on):
+async def test_create_nfs_share_sends_the_allow_listed_options_and_its_subtree_choice_as_extraoptions(nas, writes_on):
     async with Client(server.mcp) as c:
         result = await call(c, "omv_create_nfs_share", **NFS_ON_SCRATCH, comment="LAN")
         lines = await staged_lines(c)
@@ -277,14 +278,14 @@ async def test_create_nfs_share_sends_the_allow_listed_options_and_no_extraoptio
                 "sharedfolderref": SCRATCH,
                 "mntentref": NEW,
                 "client": "192.0.2.0/24",
-                "options": "subtree_check,ro",
-                "extraoptions": "",
+                "options": "ro",
+                "extraoptions": "subtree_check",  # never empty: OMV refuses that (O-NFS-SET, hardware run 1)
                 "comment": "LAN",
             },
         )
     ]
     assert result["outcome"] == "staged" and result["pending"] == ["nfs"]
-    assert "to 192.0.2.0/24 with options subtree_check,ro" in result["detail"]
+    assert "to 192.0.2.0/24 with options ro,subtree_check" in result["detail"]
     assert lines == [
         'omv_create_nfs_share shared_folder="scratch" client="192.0.2.0/24" read_only=true subtree_check=true '
         'insecure=false comment="LAN"'
@@ -292,17 +293,51 @@ async def test_create_nfs_share_sends_the_allow_listed_options_and_no_extraoptio
 
 
 @pytest.mark.parametrize(
-    ("args", "options"),
+    ("args", "options", "extraoptions"),
     [
-        ({"read_only": False}, "subtree_check,rw"),
-        ({"insecure": True}, "subtree_check,insecure,ro"),
-        ({"subtree_check": False, "read_only": False, "insecure": True}, "insecure,rw"),
+        ({}, "ro", "subtree_check"),
+        ({"read_only": False}, "rw", "subtree_check"),
+        ({"insecure": True}, "ro,insecure", "subtree_check"),
+        ({"subtree_check": False}, "ro", "no_subtree_check"),
+        ({"subtree_check": False, "read_only": False, "insecure": True}, "rw,insecure", "no_subtree_check"),
     ],
 )
-async def test_nfs_options_come_only_from_the_allow_list(nas, writes_on, args, options):
+async def test_nfs_options_come_only_from_the_allow_list(nas, writes_on, args, options, extraoptions):
     async with Client(server.mcp) as c:
         await call(c, "omv_create_nfs_share", **NFS_ON_SCRATCH, **args)
-    assert nas.calls_to("NFS", "setShare")[0]["options"] == options
+    sent = nas.calls_to("NFS", "setShare")[0]
+    assert (sent["options"], sent["extraoptions"]) == (options, extraoptions)
+
+
+# What OMV 8.2.7 and 8.8.1 accept as NFS.setShare's extraoptions (the data model's pattern, quoted in hardware run 1's
+# refusal): a comma-separated list of option words, each with an optional =value, and never empty.
+OMV_EXTRAOPTIONS = re.compile(r"^(([a-zA-Z_]+)(=([\w@:\/]+))?[,])*([a-zA-Z_]+)(=([\w@:\/]+))?$")
+
+
+@pytest.mark.parametrize("subtree_check", [True, False])
+@pytest.mark.parametrize("insecure", [True, False])
+@pytest.mark.parametrize("read_only", [True, False])
+async def test_every_nfs_create_sends_an_extraoptions_omv_accepts(nas, writes_on, subtree_check, insecure, read_only):
+    args = {"subtree_check": subtree_check, "insecure": insecure, "read_only": read_only}
+    async with Client(server.mcp) as c:
+        await call(c, "omv_create_nfs_share", **NFS_ON_SCRATCH, **args)
+    sent = nas.calls_to("NFS", "setShare")[0]
+    assert OMV_EXTRAOPTIONS.fullmatch(sent["extraoptions"])
+    # Never insecure there: OMV's exports template would then also loosen its NFSv4 pseudo-root for this client.
+    assert "insecure" not in sent["extraoptions"]
+    # The only words ever exported are the ones the arguments chose (no_subtree_check is the exports(5) default).
+    words = set(sent["options"].split(",")) | set(sent["extraoptions"].split(","))
+    assert words == {
+        "ro" if read_only else "rw",
+        "subtree_check" if subtree_check else "no_subtree_check",
+        *(["insecure"] if insecure else []),
+    }
+
+
+def test_the_nfs_extraoptions_pinned_by_the_tool_are_the_ones_the_policy_allows():
+    assert shares.NFS_SUBTREE == {True: "subtree_check", False: "no_subtree_check"}
+    (entry,) = [e for e in policy.EXTRAOPTIONS if (e.service, e.method) == ("NFS", "setShare")]
+    assert entry.origin is policy.Origin.TOOL and entry.values == frozenset(shares.NFS_SUBTREE.values())
 
 
 @pytest.mark.parametrize(

@@ -10,14 +10,15 @@ only thing it can run there is `omv-rpc`.
 > **Status: v1 feature-complete, run once on a real NAS.** Every tool below exists. The first hardware run
 > (2026-12-01 and 2026-12-02: one OpenMediaVault NAS in a virtual machine, OMV 8.2.7 and then 8.8.1) checked the 31
 > OMV details the code depends on (see [Verification status](#verification-status)): 11 of the 31 held (6 of them
-> after the claim was corrected), 1 did not, and 19 are not confirmed yet, mostly because that NAS had no md
-> plugin, no SMART data, one NFS export, and no external drive. What did not hold is filed as issues
-> [#36](https://github.com/SDNick484/mcp-server-omv/issues/36) to
-> [#44](https://github.com/SDNick484/mcp-server-omv/issues/44). #36 (OMV's error code), #37 (the pending module
-> names), #39 (SMB is `samba`), and #40 (the method catalog) are fixed in the code and wait for a hardware re-check; the rest are not fixed
-> yet, so today: `omv_create_nfs_share` is refused by OMV 8.2.7, `omv_get_disk_health` reports a disk without SMART
-> data as failing, `omv_list_updates` does not show the installed version, and `omv_create_shared_folder` never
-> answers `unchanged`. Each detail of how OMV answers is a named assumption, and
+> after the claim was corrected), 0 did not, and 20 are not confirmed yet, mostly because that NAS had no md
+> plugin, no SMART data, one NFS export, and no external drive. Five did not hold at first; they are filed as
+> issues [#36](https://github.com/SDNick484/mcp-server-omv/issues/36) to
+> [#40](https://github.com/SDNick484/mcp-server-omv/issues/40), are fixed in the code, and wait for a hardware
+> re-check, and two of them (`O-NFS-SET` and `O-CATALOG`) are back to not confirmed. The run's other findings,
+> [#41](https://github.com/SDNick484/mcp-server-omv/issues/41) to
+> [#44](https://github.com/SDNick484/mcp-server-omv/issues/44), are not fixed yet, so today: `omv_get_disk_health`
+> reports a disk without SMART data as failing, `omv_list_updates` does not show the installed version, and
+> `omv_create_shared_folder` never answers `unchanged`. Each detail of how OMV answers is a named assumption, and
 > [HARDWARE_VALIDATION.md](https://github.com/SDNick484/mcp-server-omv/blob/main/HARDWARE_VALIDATION.md) is the
 > checklist and the record of that run. If you have a NAS, a
 > [hardware report](https://github.com/SDNick484/mcp-server-omv/issues/new?template=hardware_report.yml) of what
@@ -46,7 +47,7 @@ Three layers, and one limit you should know before you create the NAS account.
    there before the runner sees it. Reads are allowed. Anything else, including a method the policy does not
    know, is a write and needs `OMV_ALLOW_WRITES=1`. A deny list refuses, in every mode, what v1 does not offer
    (commands, packages, accounts and keys, destroying data, taking the NAS offline, `extraoptions`) and the reads
-   that return secrets.
+   that return secrets. The one exception is NFS's subtree choice (see [NFS share options](#nfs-share-options)).
 3. **Authorization tiers** for remote callers: `read`, `everyday`, and `costly`, from the shared `remote.py`
    (see [Who may call what](#who-may-call-what)).
 
@@ -337,7 +338,7 @@ in `config.json` is the variable's name without `OMV_`, in lower case (`ssh_user
 | `omv_list_services` | The NAS's services (SMB, NFS, SSH, the rsync server, and the rest) with enabled and running; name one (ssh, samba, nfs, rsyncd; OMV names SMB `samba`, and `smb` finds it too) for its key settings, from a fixed allow-list that never includes free-text options or secrets |
 | `omv_list_updates` | The upgradable packages with their installed and candidate versions, and the count, as of the NAS's last package index refresh. Read only: it neither refreshes the index nor installs anything |
 | `omv_list_shared_folders` | The shared folders: name, filesystem, relative and absolute path, comment, and the SMB and NFS shares that reference each one |
-| `omv_list_shares` | The SMB and NFS shares with the settings that decide who can reach them (enabled, guest access, read-only, browseable, NFS client and options), and whether each service is installed and enabled; an absent or disabled service is stated, not an error |
+| `omv_list_shares` | The SMB and NFS shares with the settings that decide who can reach them (enabled, guest access, read-only, browseable, NFS client and OMV's `options` field; extra options are never shown), and whether each service is installed and enabled; an absent or disabled service is stated, not an error |
 | `omv_list_disks` | The physical disks: model, size, serial (masked unless asked), temperature, and SMART's overall verdict |
 | `omv_get_disk_health` | One disk's SMART information, attributes, and self-test log, with the concerns in plain sentences; refuses a device the disk list does not have |
 | `omv_list_filesystems` | Filesystems with label, type, mount point, size, used, available, percent, and mounted; an external drive shows up here with its usage |
@@ -348,7 +349,7 @@ in `config.json` is the variable's name without `OMV_`, in lower case (`ssh_user
 | `omv_get_pending_changes` | What is staged and not applied: whether the configuration is dirty, the dirty modules, and one line per change this server staged since the last apply or revert |
 | `omv_create_shared_folder` | Create a shared folder on a mounted filesystem chosen by label or device file, with an optional relative path, comment, and mode; OMV creates the directory at once, the configuration change is staged |
 | `omv_create_smb_share` | Share a shared folder over SMB with guest access, read-only, browseable, and a comment; every other setting is a fixed default (see below), never extra options. Staged |
-| `omv_create_nfs_share` | Export a shared folder over NFS to one host, address, or CIDR network, read-only by default, with options from a fixed list. Staged. OMV 8.2.7 refuses it today (issue #38) |
+| `omv_create_nfs_share` | Export a shared folder over NFS to one host, address, or CIDR network, read-only by default, with options from a fixed list (see NFS share options below). Staged |
 | `omv_apply_changes` | Apply every pending change (OMV's Apply) as a job and follow it to its end, or return the job id while it runs; refuses when nothing is pending |
 | `omv_revert_changes` | Drop every pending change (OMV's Revert) and say what was dropped; directories already created on disk stay |
 | `omv_rpc` | The escape hatch: calls one OMV RPC method through the call policy, narrower than the tools. Reads only on core services (`RPC_READS`; plugin services are refused); writes only on SMB, NFS, ShareMgmt, Smart, and Rsyncd (`RPC_WRITES`), only with `OMV_ALLOW_WRITES=1`, staged and never applied; the deny list, sensitive reads, `Exec`, and `Config` apply and revert refused in every mode. OMV's answer comes back under `result`, with secret-looking values redacted; a read over 64 KB is refused with a hint to page it |
@@ -360,7 +361,8 @@ The three create tools and `omv_revert_changes` need `OMV_ALLOW_WRITES=1`, and w
 they would send and send nothing. A create tool stages one change and returns `pending`, the modules OMV now
 reports as dirty; nothing reaches Samba or NFS until `omv_apply_changes`. Arguments are checked before anything
 is sent: names, relative paths, and NFS clients against strict patterns, comments as one printable line of at most
-200 characters, and `extraoptions` is always empty (no argument can set it). A name or share that already exists is
+200 characters, and no argument can set `extraoptions`: it is empty for SMB, and for NFS one of two fixed words (see
+[NFS share options](#nfs-share-options)). A name or share that already exists is
 refused, except that the same arguments as the existing object return `unchanged`. Creating a share never enables
 a disabled SMB or NFS service; the answer says so.
 
@@ -425,13 +427,30 @@ they check their arguments, and `omv_rpc` is deliberately narrower in what it wi
   staged and never applied: the answer has `outcome`, `detail`, and `pending`, and the model should show
   `omv_get_pending_changes` next.
 - **Refused in every mode:** the deny list (commands, packages, accounts and keys, destroying data, taking the NAS
-  offline, a non-empty `extraoptions`), the reads that return secrets, `Exec`, and `Config` apply and revert.
+  offline, a non-empty `extraoptions`, with no exception for `omv_rpc`), the reads that return secrets, `Exec`, and
+  `Config` apply and revert.
 - OMV's answer comes back under `result`, with secret-looking values shown as `"[redacted]"`.
 
 `omv_list_methods` shows the catalog of methods for the NAS's OMV major, without the optional services it lacks,
 with what `omv_rpc` would do with each (read, write needing `OMV_ALLOW_WRITES=1`, or refused), asked of the call
 policy itself. It is a catalog compiled from the OMV source and not a live listing: OMV has no call that lists its
 own methods.
+
+### NFS share options
+
+`omv_create_nfs_share` sends two option fields, and OMV writes the share into `/etc/exports` as
+`<client>(fsid=<uuid>,<options>,<extraoptions>)` (assumption `O-NFS-SET`, read in the OMV source):
+
+| Field | Value | Why |
+| ----- | ----- | --- |
+| `options` | `ro` (the default) or `rw`, then `insecure` only with `insecure=true` | `ro` and `rw` are what OMV's own form puts here. `insecure` stays here and not in `extraoptions`, because OMV also turns its NFSv4 pseudo-root (`/export`) `insecure` for a client whose share has `insecure` in `extraoptions`, which is more than the tool's arguments ask for |
+| `extraoptions` | `subtree_check` (the default), or `no_subtree_check` with `subtree_check=false` | OMV refuses an empty value (hardware run 1, issue #38). `no_subtree_check` is what NFS does when neither is named (exports(5), since nfs-utils 1.1.0), so naming it changes nothing |
+
+**The one exception to "never extra options".** The call policy refuses a non-empty `extraoptions` everywhere,
+except that the curated NFS tool may send exactly `subtree_check` or `no_subtree_check` to `NFS.setShare`
+(`policy.EXTRAOPTIONS`). No argument can set it, `omv_rpc` gets no such exception, and SMB's stays empty. OMV's web
+form fills it with `subtree_check,insecure` by default; this tool does not. `omv_list_shares` shows only OMV's
+`options` field, so the subtree choice does not show there. No NAS has run this yet (HARDWARE_VALIDATION.md step 7).
 
 ### SMB share defaults
 
@@ -534,7 +553,7 @@ What the tests cover:
 | `test_shares.py` | `omv_list_shared_folders` and `omv_list_shares` for OMV 7 and 8, absent and disabled services, NAS text kept as data, and the folder and filesystem lookups the write side reuses |
 | `test_jobs.py` | Background jobs from start to succeeded, failed, stopped, or lost through scripted `Exec.getOutput` answers (never `Exec.isRunning`), the status filename pattern, `smart_test` and `refresh_updates` refusals, the limits, `run_job` for other modules, and a bounded shutdown |
 | `test_redaction.py` | The redactor every result passes through: secret-looking keys at any depth and in any case, empty values kept, settings such as `passwordauthentication` left alone, shapes unchanged, and every origin's results redacted |
-| `test_shares_write.py` | The three create tools: writes off and dry run send nothing, the exact params of each create (`extraoptions` empty), every refusal (existing name, path escape, bad mode, bad NFS client, duplicate share), `unchanged` for identical arguments, a disabled service, and the first use case end to end (folder, SMB share, pending, apply) |
+| `test_shares_write.py` | The three create tools: writes off and dry run send nothing, the exact params of each create (`extraoptions` empty for SMB, the subtree choice for NFS, and never anything OMV's pattern refuses), every refusal (existing name, path escape, bad mode, bad NFS client, duplicate share), `unchanged` for identical arguments, a disabled service, and the first use case end to end (folder, SMB share, pending, apply) |
 | `test_changes.py` | `omv_get_pending_changes`, `omv_apply_changes` (nothing pending refuses, the job followed to its end, a failure reported with pending left as OMV says, a run that outlasts the wait, confirmation over MCP), and `omv_revert_changes` with its on-disk caveat |
 | `test_rpc.py` | `omv_rpc` against the call policy: reads with writes off, writes refused before anything is sent, every deny group, sensitive read, plugin-service read, off-list write, `Exec`, and `Config` apply and revert refused with writes on, redacted results, the staged shape, hostile names, the size cap, the tier by arguments, and `omv_list_methods` labelling each method by the policy |
 | `test_instructions.py` | The server instructions say the four things (status first, the NAS layer and not the hypervisor, show pending before apply, prefer curated tools), name only real tools, stay generic and short; the README tool table equals `TOOL_NAMES`, its tier table equals the tools' tiers, and it has no dash characters and no address outside the documentation ranges |
@@ -578,7 +597,7 @@ issue that changes the code; the rest are read in the OMV source only, and a not
 | `O-SECRET-KEYS` | low | simulator-only |
 | `O-SHARE-SET` | medium | simulator-only |
 | `O-SMB-SET-DEFAULTS` | medium | simulator-only |
-| `O-NFS-SET` | low | hardware-contradicted |
+| `O-NFS-SET` | low | simulator-only |
 | `O-DIRTY-MODULES` | medium | simulator-only |
 | `O-APPLY` | medium | simulator-only |
 | `O-REVERT` | medium | hardware-verified |
@@ -589,7 +608,8 @@ issue that changes the code; the rest are read in the OMV source only, and a not
 
 ## Roadmap
 
-Next: fix what the first hardware run found (issues #36 to #44), finish the checks it could not
+Next: re-run on a NAS the checks that the fixes for issues #36 to #40 wait for, fix the rest of what the first
+hardware run found (#41 to #44), finish the checks it could not
 ([HARDWARE_VALIDATION.md](https://github.com/SDNick484/mcp-server-omv/blob/main/HARDWARE_VALIDATION.md)), then release 0.1.0. After that, the `later` issues, all refused by the deny list until then:
 
 - [#14](https://github.com/SDNick484/mcp-server-omv/issues/14) Users and groups

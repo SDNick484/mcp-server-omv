@@ -549,6 +549,73 @@ def test_an_empty_extraoptions_is_fine(value):
     assert allowed("SMB", "getShareList", {"nested": {"extraoptions": value}}, writes=False)
 
 
+# --- rule 4's one exception: EXTRAOPTIONS -----------------------------------------------------------
+NFS_SHARE = {"uuid": "x", "sharedfolderref": "y", "mntentref": "x", "client": "192.0.2.0/24", "options": "ro"}
+
+
+@pytest.mark.parametrize("value", ["subtree_check", "no_subtree_check"])
+def test_omv_create_nfs_share_may_send_its_subtree_choice_as_extraoptions(value):
+    # OMV refuses an empty NFS.setShare extraoptions (O-NFS-SET, hardware run 1), so the tool sends one of two words.
+    params = {**NFS_SHARE, "extraoptions": value}
+    decision = check("NFS", "setShare", params, True, origin=Origin.TOOL)
+    assert decision.allowed and decision.kind == "write"
+    off = check("NFS", "setShare", params, False, origin=Origin.TOOL)  # still a write: the switch still decides
+    assert not off.allowed and "OMV_ALLOW_WRITES=1" in off.reason
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "subtree_check,insecure",  # the web form's default, but insecure there loosens OMV's NFSv4 pseudo-root
+        "no_root_squash",
+        "insecure",
+        "Subtree_check",  # exact values only
+        " subtree_check",
+        "subtree_check ",
+        "rw",
+        "anonuid=0",
+        ["subtree_check"],
+        {"subtree_check": True},
+    ],
+)
+def test_no_other_nfs_extraoptions_is_allowed(value):
+    assert not allowed("NFS", "setShare", {**NFS_SHARE, "extraoptions": value}, writes=True)
+
+
+@pytest.mark.parametrize("origin", [o for o in ALL_ORIGINS if o is not Origin.TOOL])
+def test_the_nfs_exception_belongs_to_the_curated_tools_only(origin):
+    decision = check("NFS", "setShare", {**NFS_SHARE, "extraoptions": "subtree_check"}, True, origin=origin)
+    assert not decision.allowed and decision.group == "extraoptions"
+
+
+@pytest.mark.parametrize(("service", "method"), [("SMB", "setShare"), ("NFS", "setSettings"), ("nfs", "setShare")])
+def test_the_nfs_exception_is_for_nfs_setshare_only(service, method):
+    decision = check(service, method, {**NFS_SHARE, "extraoptions": "subtree_check"}, True, origin=Origin.TOOL)
+    assert not decision.allowed and decision.group == "extraoptions"
+
+
+@pytest.mark.parametrize(
+    "more",
+    [
+        {"ExtraOptions": "no_root_squash"},
+        {"EXTRAOPTIONS": "subtree_check"},
+        {"nested": {"extraoptions": "no_root_squash"}},
+        {"list": [{"extraoptions": "subtree_check"}]},
+    ],
+)
+def test_the_nfs_exception_covers_the_top_level_key_and_nothing_else(more):
+    params = {**NFS_SHARE, "extraoptions": "subtree_check", **more}
+    decision = check("NFS", "setShare", params, True, origin=Origin.TOOL)
+    assert not decision.allowed and decision.group == "extraoptions"
+
+
+def test_every_extraoptions_exception_is_for_a_curated_origin_and_exact_names():
+    assert policy.EXTRAOPTIONS
+    for entry in policy.EXTRAOPTIONS:
+        assert entry.origin is not Origin.RPC and entry.values
+        assert all(re.fullmatch(r"[a-z_]+", value) for value in entry.values), entry  # bare option words
+
+
 def test_extraoptions_cannot_ride_on_a_grant():
     params = {"modules": [], "force": False, "extraoptions": "x"}
     assert not allowed("Config", "applyChangesBg", params, writes=True, origin=Origin.CHANGES)

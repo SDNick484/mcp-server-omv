@@ -1,5 +1,5 @@
 {
-  "_source": "Hand-built from the openmediavault source (7.x, 7.7.24): NFS.getShareList, three NFS shares (two clients on one folder). A made-up NAS named nas. Replace with a hardware recording (HARDWARE_VALIDATION.md step 4).",
+  "_source": "Hand-built from the openmediavault source (7.x, 7.7.24): NFS.getShareList, three NFS shares (two clients on one folder), in the shape OMV's web form saves: options is ro or rw, and extraoptions holds the rest (its default, subtree_check,insecure). A made-up NAS named nas. Replace with a hardware recording (HARDWARE_VALIDATION.md step 4).",
   "total": 3,
   "data": [
     {
@@ -8,8 +8,8 @@
       "sharedfoldername": "media",
       "mntentref": "5c0e2b0a-3b5e-4a7a-9d0e-6a1f1c2d3e01",
       "client": "192.0.2.0/24",
-      "options": "subtree_check,insecure,ro",
-      "extraoptions": "",
+      "options": "ro",
+      "extraoptions": "subtree_check,insecure",
       "comment": "Read-only for the LAN"
     },
     {
@@ -18,8 +18,8 @@
       "sharedfoldername": "media",
       "mntentref": "5c0e2b0a-3b5e-4a7a-9d0e-6a1f1c2d3e01",
       "client": "198.51.100.7",
-      "options": "subtree_check,insecure,rw",
-      "extraoptions": "",
+      "options": "rw",
+      "extraoptions": "subtree_check,insecure",
       "comment": ""
     },
     {
@@ -28,8 +28,8 @@
       "sharedfoldername": "roms",
       "mntentref": "5c0e2b0a-3b5e-4a7a-9d0e-6a1f1c2d3e03",
       "client": "192.0.2.50",
-      "options": "subtree_check,insecure,ro",
-      "extraoptions": "",
+      "options": "ro",
+      "extraoptions": "subtree_check,insecure",
       "comment": ""
     }
   ]

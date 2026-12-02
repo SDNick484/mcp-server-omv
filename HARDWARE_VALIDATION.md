@@ -730,7 +730,11 @@ network, and the share's settings in the web interface (SMB/CIFS, Shares, edit `
 share defaults" table, with nothing in its extra options. The rest of the script: the same SMB share comes back
 `unchanged`, the read-only SMB share is refused as a duplicate, and client `*` is refused because `allow_any_client` is
 not set. The same folder is meant to come back `unchanged` too, but on OMV 8.2.7 it is refused as "already exists"
-(issue #44). On 8.2.7 the NFS line is also refused, by OMV, for its empty `extraoptions` (issue #38). Also run `mcp-server-omv call omv_list_shared_folders` and
+(issue #44). In run 1, on 8.2.7, the NFS line was refused by OMV for its empty `extraoptions` (issue #38, fixed since:
+the tool now sends `options` `ro` and `extraoptions` `subtree_check`). With your own login on the NAS, after the
+apply, `grep mcp-test /etc/exports` shows one line for the export, `<your network>(fsid=<uuid>,ro,subtree_check)`, and
+OMV's NFSv4 pseudo-root line for that network, there when NFSv4 is on (`/export <your
+network>(ro,fsid=0,root_squash,subtree_check,secure)` by default), still says `secure`. Also run `mcp-server-omv call omv_list_shared_folders` and
 `mcp-server-omv call omv_list_shares`: `mcp-test` shows its SMB share (and NFS share) with the README's defaults.
 
 **7.6 Remove the scratch folders by hand.** v1 deliberately has no delete. In the OMV web interface (menu names
@@ -759,8 +763,9 @@ lists it.
 If `ShareMgmt.set` refuses the params, does not create the directory at call time, or rejects one of the modes
 listed in `MODES`, **O-SHARE-SET** is contradicted. If `SMB.setShare` refuses for a missing field (OMV names it), or
 a default does not mean what the README says, **O-SMB-SET-DEFAULTS** is contradicted: keep the error. If
-`NFS.setShare` refuses the new-object `mntentref`, or the export's options are not exactly what the tool built,
-**O-NFS-SET** is contradicted. If `configDirty` or `dirtyModules` does not follow the changes, **O-DIRTY-MODULES**
+`NFS.setShare` refuses the new-object `mntentref` or the `extraoptions` value, or the export's line in `/etc/exports`
+is not exactly the tool's `options` then `extraoptions`, or the pseudo-root line turned `insecure`, **O-NFS-SET** is
+contradicted. If `configDirty` or `dirtyModules` does not follow the changes, **O-DIRTY-MODULES**
 is contradicted. If the apply does not end as described, or leaves modules dirty after a success, **O-APPLY** is
 contradicted (if you ever see an apply fail, record its `lines` and what `pending` showed after it). If the revert
 fails without a filename, leaves modules dirty, or removes the directory, **O-REVERT** is contradicted. If any create
@@ -800,6 +805,10 @@ taken; the folders went on a data filesystem addressed by its device file, becau
 
 **2026-12-02:** issue #37 (`dirtyModules` is an object while dirty) fixed in PR #47. Hardware re-check pending: 7.4 and
 7.5 again, where `pending`, `modules`, and `dropped_modules` should now name the modules (**O-DIRTY-MODULES**).
+
+**2026-12-02:** issue #38 (an empty NFS `extraoptions` is refused) fixed in PR #50: `omv_create_nfs_share` sends
+`subtree_check` or `no_subtree_check` there. Hardware re-check pending, by the owner, on 8.8.1 and on 8.2.7: the NFS
+lines of 7.5 (a scratch export, the `/etc/exports` check above, then removed by hand as in 7.6), **O-NFS-SET**.
 
 ---
 
@@ -1276,7 +1285,7 @@ registry's note says what was seen); `#n` is the issue that changes the code. St
 | `O-CATALOG` | 6 | low | contradicted: 8 methods of services the NAS has are not registered (#40) | every catalog line names a method the NAS registers (five lines removed and the script fixed for #40, re-check pending) |
 | `O-SHARE-SET` | 7 | medium | partial: mode 775 only; `simulator-only` | `ShareMgmt.set` fields, the new-object uuid, the modes, and the directory created at call time |
 | `O-SMB-SET-DEFAULTS` | 7 | medium | partial: defaults accepted and read back; meanings unchecked; `simulator-only` | `SMB.setShare`'s required fields and what this server's fixed defaults mean |
-| `O-NFS-SET` | 7 | low | contradicted: an empty `extraoptions` is refused (#38) | `NFS.setShare` fields, the new-object `mntentref`, and `options` written as given. Needs the NFS plugin |
+| `O-NFS-SET` | 7 | low | contradicted: an empty `extraoptions` is refused (#38) | `NFS.setShare` fields, the new-object `mntentref`, and `options` and `extraoptions` written as given. Needs the NFS plugin. Code fixed for #38; the NFS lines of 7.5 need a re-run |
 | `O-DIRTY-MODULES` | 7 | medium | partial: shape is an object (#37); `simulator-only` | `configDirty` and `dirtyModules` follow staged changes and clear on apply or revert. Code fixed for #37; a re-run of step 7 with it can verify this |
 | `O-APPLY` | 7 | medium | partial: success path only; `simulator-only` | `Config.applyChangesBg {modules: [], force: false}` as a job, its success and failure |
 | `O-REVERT` | 7 | medium | verified | `Config.revertChanges {}` drops pending changes and leaves directories on disk |
