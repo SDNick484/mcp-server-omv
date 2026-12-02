@@ -46,12 +46,19 @@ One bullet per file or area, so a task adds its own line and touches no other.
   mcp-server-shared, then run `python scripts/sync_shared.py --update` here and commit the files together with
   `shared.lock`. `--check` (CI's `shared-drift` job) fails on any difference from the locked commit, and a weekly
   scheduled run also fails once mcp-server-shared `main` has moved past it
+- `deploy/alpine/`: the OpenRC service (`install.sh`, `mcp-server-omv.initd`, `run.sh`, `env.example`, and
+  `smoke-test.sh`, which CI's `alpine` job runs in `python:3.12-alpine`). User `mcp-omv`, port 8719, settings in
+  `/etc/mcp-server-omv/env`, the SSH key and `known_hosts` in `/var/lib/mcp-server-omv`; an upgrade never
+  overwrites any of them. `commit.sh` there is synced (see below)
+- `.github/workflows/release.yml`: PyPI trusted publishing on a `v*` tag, after the tag, `__version__`, and
+  CHANGELOG agree. See Releases
 - `scripts/smoke_stdio.py`: launches an installed server over stdio and checks the first exchange (CI's
   `wheel-smoke` job runs it against the built wheel)
 - `tests/`: `conftest.py` (an autouse fixture that clears `OMV_*` and gives each test its own config directory;
   `FakeRunner` is a placeholder until the runner task), `test_tools.py` (`TOOL_NAMES`), `test_config.py` (also
-  checks the README settings table against `config.py`), `test_cli.py`, `test_stdio.py`, `test_assumptions.py`.
-  Async tests use anyio's plugin, not pytest-asyncio
+  checks the README settings table against `config.py`), `test_cli.py`, `test_stdio.py`, `test_assumptions.py`,
+  `test_deploy.py` (the service files are OpenRC, the env template holds placeholders only, `release.yml`
+  triggers only on a `v*` tag). Async tests use anyio's plugin, not pytest-asyncio
 
 ## What changes together with a tool
 
@@ -111,7 +118,8 @@ HARDWARE_VALIDATION.md is the checklist (the steps are written by the last v1 ta
 ## Releases
 
 The version lives only in `src/omv_mcp/__init__.py`. Bump it and add a CHANGELOG.md section for every release.
-The release workflow arrives with the Alpine service task; CONTRIBUTING.md gets its steps then.
+`.github/workflows/release.yml` runs on a `v*` tag and refuses one that does not match `__version__` or has no
+`## [<version>]` CHANGELOG section. The steps, including the one-time PyPI setup, are in CONTRIBUTING.md.
 
 ## Commands
 

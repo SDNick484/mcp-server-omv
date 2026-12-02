@@ -72,6 +72,10 @@ CF_ACCESS_TEAM_DOMAIN=<team>.cloudflareaccess.com CF_ACCESS_AUD=<aud tag> \
 valid Access JWT (`Cf-Access-Jwt-Assertion`); the checks and the flags are documented in
 `src/omv_mcp/remote.py`.
 
+On Alpine (a Proxmox LXC, say), `deploy/alpine/install.sh` installs it as an OpenRC service on port 8719, with
+its settings in `/etc/mcp-server-omv/env` and its SSH key and `known_hosts` in `/var/lib/mcp-server-omv`.
+Re-running it upgrades the code and keeps all of those. The file's header has the layout.
+
 ## Configuration
 
 Environment variables beat `config.json` in `OMV_CONFIG_DIR` (default `$XDG_CONFIG_HOME/mcp-server-omv`). A key
@@ -84,6 +88,7 @@ in `config.json` is the variable's name without `OMV_`, in lower case (`ssh_user
 | `OMV_SSH_USER` | `omv-mcp` | SSH login user on the NAS |
 | `OMV_SSH_PORT` | `22` | SSH port |
 | `OMV_SSH_KEY` | none | Private key file; without it `ssh` uses its own defaults |
+| `OMV_SSH_KNOWN_HOSTS` | none | `known_hosts` file the SSH client reads and writes (passed as `-o UserKnownHostsFile=`); without it `ssh` uses `~/.ssh/known_hosts`. The Alpine service sets it to a file in its state directory |
 | `OMV_SUDO` | `1` | Run `omv-rpc` through `sudo -n`; `0` is for a user in the `openmediavault-engined` group |
 | `OMV_TIMEOUT` | `60` | Seconds per RPC call, 1 to 170 (OMV's own socket timeout is 180 s) |
 | `OMV_ALLOW_WRITES` | `0` | `1` enables the write tier. Off by default |
@@ -139,6 +144,7 @@ What the tests cover:
 | `test_cli.py` | `--version`, `call`, and the `serve --http` defaults |
 | `test_stdio.py` | The console script over stdio with no NAS configured |
 | `test_assumptions.py` | Every assumption appears in the README table and in HARDWARE_VALIDATION.md |
+| `test_deploy.py` | The Alpine service files are OpenRC, the settings template holds placeholders only, and `release.yml` triggers only on a `v*` tag |
 
 The shared modules and their tests (`remote.py`, `logsafe.py`, `tasks.py`, `ratelimit.py`, `registry.py`,
 `lookup.py`, `tools.py`, `feedback.py`) come from
@@ -159,7 +165,6 @@ means a real NAS did something else; the rest are read in the OMV source only. N
 
 - The SSH runner, the call policy, and version detection
 - Storage health, shares, two-phase changes, services and updates, and background jobs
-- An Alpine service and a release workflow
 - Validate on hardware ([HARDWARE_VALIDATION.md](https://github.com/SDNick484/mcp-server-omv/blob/main/HARDWARE_VALIDATION.md))
 
 ## License

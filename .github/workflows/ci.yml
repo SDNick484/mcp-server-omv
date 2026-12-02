@@ -76,6 +76,16 @@ jobs:
           version=$(python -c 'import re, pathlib; print(re.search(r"__version__ = \"(.+)\"", pathlib.Path("src/omv_mcp/__init__.py").read_text())[1])')
           python scripts/smoke_stdio.py --expect-version "$version" --call omv_get_status -- "$BIN/mcp-server-omv"
 
+  # The Alpine service: install.sh, an upgrade that keeps settings, the SSH key, known_hosts, and state, OpenRC
+  # start and stop, /healthz, and one MCP call over HTTP, in a stock python:3.12-alpine container. No NAS is
+  # needed: the server answers with nothing configured. Also runs the whole test suite on musl.
+  alpine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker run --rm -v "$PWD:/src" -w /src python:3.12-alpine sh deploy/alpine/smoke-test.sh
+
   # The files shared with the sibling servers (shared.lock, scripts/sync_shared.py) must
   # match mcp-server-shared, the source of truth. On pushes and PRs: at the locked commit,
   # so a copy edited here fails, and a PR is never judged on changes made elsewhere. On the
