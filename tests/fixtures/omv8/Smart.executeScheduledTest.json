@@ -1,0 +1,4 @@
+{
+  "_source": "Hand-built from the openmediavault source (master, 8.8.1): Smart.executeScheduledTest {uuid} starts the scheduled self-test in the background and answers with the bare path of its status file (O-SMART-EXECUTE, O-BG-FILENAME). Replace with a hardware recording (HARDWARE_VALIDATION.md step 6).",
+  "_result": "/tmp/bgstatusSm4rt1"
+}

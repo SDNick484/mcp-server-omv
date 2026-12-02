@@ -1,0 +1,7 @@
+{
+  "_source": "Hand-built from the openmediavault source (7.x, 7.7.24): Exec.getOutput {filename, pos} for a job that has ended well; OMV deletes the status file with this read (O-EXEC-OUTPUT, O-EXEC-DELETES). Replace with a hardware recording (HARDWARE_VALIDATION.md step 6).",
+  "filename": "/tmp/bgstatusAptUpd1",
+  "pos": 75,
+  "output": "Hit:1 http://deb.example.com/debian stable InRelease\nReading package lists...\n",
+  "running": false
+}

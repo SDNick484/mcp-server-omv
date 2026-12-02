@@ -89,6 +89,13 @@ One bullet per file or area, so a task adds its own line and touches no other.
 - `src/omv_mcp/toolsets/shares.py`: `omv_list_shared_folders` and `omv_list_shares` (SMB and NFS; an absent or disabled
   service is stated, never an error), and the reusable lookups `find_shared_folder` / `require_shared_folder` (by name)
   and `find_filesystem` (by label or device file, from `ShareMgmt.getCandidates`). NAS text stays in data fields
+- `src/omv_mcp/jobs.py`: background jobs: the job table (`get_table()`, one per client, so a restart starts empty)
+  and one follower task per job (`spawn_task`) polling `Exec.getOutput` only, never `Exec.isRunning`. Other tools use
+  `run_job(kind_label, service, method, params, origin=..., target=...)` (the starting call uses `origin`, the
+  follower always `Origin.JOBS`) and `await job.wait(timeout)`. Job output goes only in `lines`, never `detail`.
+  `app.py`'s lifespan stops the followers with `stop_background_tasks` on shutdown
+- `src/omv_mcp/toolsets/jobs.py`: `omv_start_job` (`refresh_updates`, or `smart_test` from an existing SMART schedule;
+  dry run covers both), `omv_get_job`, `omv_stop_job`; `tests/test_jobs.py` tests both modules
 
 ## What changes together with a tool
 

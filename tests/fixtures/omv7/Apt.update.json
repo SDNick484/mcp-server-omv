@@ -1,0 +1,4 @@
+{
+  "_source": "Hand-built from the openmediavault source (7.x, 7.7.24): Apt.update starts apt-get update in the background and answers with the bare path of its status file (O-APT-UPDATE, O-BG-FILENAME). Replace with a hardware recording (HARDWARE_VALIDATION.md step 6).",
+  "_result": "/tmp/bgstatusAptUpd1"
+}

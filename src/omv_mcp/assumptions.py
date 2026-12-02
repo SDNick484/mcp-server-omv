@@ -199,6 +199,56 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "not installed.",
         "openmediavault-md source, rpc/mdmgmt.inc (7.x and master), as read for docs/plans/v1.md section 3; the "
         "field names, and whether `devices` holds names or objects, are not checked",
+        "O-BG-FILENAME",
+        "A background RPC (Apt.update, Smart.executeScheduledTest, Config.applyChangesBg) answers at once with a bare "
+        "JSON string, the path of the job's status file, and that path matches `/tmp/bgstatus` followed by letters "
+        "and digits. Any other answer is refused and never followed or shown.",
+        "openmediavault source, the background process helper in the RPC service base class (7.x and master), as "
+        "read for docs/plans/v1.md section 3; the exact suffix alphabet comes from PHP's tempnam and is not checked",
+        "medium",
+    ),
+    Assumption(
+        "O-EXEC-OUTPUT",
+        "`Exec.getOutput {filename, pos}` returns `{filename, pos, output, running}`: `output` is what the job printed "
+        "from byte `pos` on, `pos` is the new position, and `running` is false once the job has ended. A job that "
+        "ended with an error makes `getOutput` fail with an RPC error whose message carries the job's error, instead "
+        "of returning `running: false`.",
+        "openmediavault source, rpc/exec.inc getOutput (7.x and master), as read for docs/plans/v1.md section 3",
+        "medium",
+    ),
+    Assumption(
+        "O-EXEC-DELETES",
+        "`Exec.getOutput` (and `Exec.isRunning`) delete the status file in the same call that first reports the job "
+        "has ended, so one reader must take everything: this server polls only `getOutput`, never `isRunning`, and "
+        "keeps the output it has read.",
+        "openmediavault source, rpc/exec.inc (7.x and master), as read for docs/plans/v1.md section 3",
+        "medium",
+    ),
+    Assumption(
+        "O-EXEC-STOP",
+        "`Exec.stop {filename}` sends the running job SIGTERM and returns nothing, and a stopped job's status file can "
+        "still be read once with `Exec.getOutput` for the rest of its output (that read may fail; it is best effort).",
+        "openmediavault source, rpc/exec.inc stop (7.x and master), as read for docs/plans/v1.md section 3; what a "
+        "read after stop returns is our guess",
+        "low",
+    ),
+    Assumption(
+        "O-APT-UPDATE",
+        "`Apt.update` (no params) refreshes the package index (`apt-get update`) as a background job and changes no "
+        "configuration, so it is safe with writes off. It refuses with an RPC error while the `apt` module has "
+        "unapplied changes.",
+        "openmediavault source, rpc/apt.inc update (7.x and master), as read for docs/plans/v1.md section 3",
+        "medium",
+    ),
+    Assumption(
+        "O-SMART-EXECUTE",
+        "`Smart.getScheduleList {start, limit}` returns `{total, data}` with one row per scheduled self-test, each "
+        "with a `uuid`, the disk's `devicefile` (a `/dev/...` path whose last part names the disk), and `type` `S`, "
+        "`L`, `C`, or `O` (short, long, conveyance, offline). `Smart.executeScheduledTest {uuid}` runs that test now "
+        "as a background job, whether or not its schedule is enabled. There is no call that runs a test without a "
+        "schedule.",
+        "openmediavault source, rpc/smart.inc getScheduleList and executeScheduledTest (7.x and master), as read for "
+        "docs/plans/v1.md section 3; the field names and the type letters are not checked",
         "medium",
     ),
 )
