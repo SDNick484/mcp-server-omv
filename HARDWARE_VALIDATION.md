@@ -431,8 +431,9 @@ mcp-server-omv call omv_list_methods service=MdMgmt
 ```
 
 Expected: `live` is `false`, `source` says it is a catalog and not a live listing, and `omv_major` is your NAS's
-major. Without the md plugin, `MdMgmt` is in `left_out` and the second call lists no service. `Config`, `Exec`, and
-`CertificateMgmt` methods are all under `denied`.
+major. Without the md plugin, `MdMgmt` is in `left_out` and the second call lists no service; with it, every `MdMgmt`
+method is under `refused` (`omv_rpc` reads only core services). `Config`, `Exec`, `CertificateMgmt`, and `LogFile`
+methods are all under `refused`.
 
 Then compare the catalog with the methods your NAS really registers. OMV has no RPC that lists them, but each RPC
 service on the NAS is a file under `/usr/share/openmediavault/engined/rpc/` that names itself in `getName()` and

@@ -74,16 +74,30 @@ async def test_a_null_result_is_returned_as_null(fake_runner):
 
 
 async def test_nas_data_stays_under_result(fake_runner):
-    fake_runner.answer("Foo", "getThing", {"comment": INJECTION})
-    error, answer = await rpc_call("Foo", "getThing")
+    fake_runner.answer("ShareMgmt", "get", {"comment": INJECTION})
+    error, answer = await rpc_call("ShareMgmt", "get", {"uuid": "u"})
     assert not error
     assert answer["result"] == {"comment": INJECTION}
     assert INJECTION not in json.dumps({k: v for k, v in answer.items() if k != "result"})
 
 
+async def test_secret_looking_values_in_a_result_come_back_redacted(fake_runner):
+    fake_runner.answer(
+        "SMB",
+        "getShareList",
+        {"total": 1, "data": [{"name": "roms", "password": "hunter2", "extra": {"bindpw": "s3cret", "psk": ""}}]},
+    )
+    error, answer = await rpc_call("SMB", "getShareList", {"start": 0, "limit": 5})
+    assert not error, answer
+    row = answer["result"]["data"][0]
+    assert row["name"] == "roms" and row["password"] == "[redacted]" and row["extra"]["bindpw"] == "[redacted]"
+    assert row["extra"]["psk"] == ""  # an empty value stays visible as empty
+    assert "hunter2" not in json.dumps(answer) and "s3cret" not in json.dumps(answer)
+
+
 async def test_an_omv_error_is_reported(fake_runner):
-    fake_runner.fail("NoSuchService", "getAnything", 404, "RPC service 'NoSuchService' not found.", trace="#0 secret")
-    error, text = await rpc_call("NoSuchService", "getAnything")
+    fake_runner.fail("System", "getNothing", 404, "RPC method 'getNothing' not found.", trace="#0 secret")
+    error, text = await rpc_call("System", "getNothing")
     assert error and "not found" in text and "#0 secret" not in text
 
 
@@ -113,11 +127,11 @@ def test_the_cap_is_64_kb_of_json():
 
 
 async def test_a_write_over_the_cap_still_reports_the_write(fake_runner, writes_on):
-    fake_runner.answer("Foo", "setThing", rows(200_000))
-    fake_runner.answer("System", "getInformation", info_with(["foo"]))
-    error, answer = await rpc_call("Foo", "setThing", {"x": 1})
+    fake_runner.answer("ShareMgmt", "setPrivileges", rows(200_000))
+    fake_runner.answer("System", "getInformation", info_with(["sharedfolders"]))
+    error, answer = await rpc_call("ShareMgmt", "setPrivileges", {"uuid": "u", "privileges": []})
     assert not error and answer["outcome"] == "staged" and "result" not in answer
-    assert "64 KB" in answer["detail"] and answer["pending"] == ["foo"]
+    assert "64 KB" in answer["detail"] and answer["pending"] == ["sharedfolders"]
 
 
 # --- writes -------------------------------------------------------------------------------------
@@ -126,15 +140,50 @@ async def test_a_write_over_the_cap_still_reports_the_write(fake_runner, writes_
     [
         ("ShareMgmt", "set"),
         ("SMB", "setShare"),
-        ("Foo", "frobnicate"),
-        ("System", "getInformationBg"),
-        ("Apt", "update"),
+        ("NFS", "setShare"),
+        ("Smart", "setSettings"),
+        ("Rsyncd", "setSettings"),
     ],
 )
 async def test_a_write_with_writes_off_is_refused_and_sends_nothing(fake_runner, service, method):
     error, text = await rpc_call(service, method, {"name": "roms"})
     assert error and "OMV_ALLOW_WRITES=1" in text
     assert fake_runner.calls == []
+
+
+@pytest.mark.parametrize(
+    "service, method",
+    [
+        ("Foo", "frobnicate"),  # a service the policy has never heard of
+        ("System", "getInformationBg"),  # ends in Bg: a write, and System is not one omv_rpc may change
+        ("Apt", "update"),  # only the job tools may refresh the package index
+        ("PowerMgmt", "set"),
+        ("DiskMgmt", "setHdParm"),
+        ("Compose", "doCommand"),  # a plugin write
+    ],
+)
+@pytest.mark.parametrize("writes", ["0", "1"])
+async def test_a_write_outside_the_rpc_write_list_is_not_in_v1_in_every_mode(
+    fake_runner, monkeypatch, service, method, writes
+):
+    monkeypatch.setenv("OMV_ALLOW_WRITES", writes)
+    error, text = await rpc_call(service, method, {"name": "roms"})
+    assert error and "not in v1" in text and "OMV_ALLOW_WRITES" not in text
+    assert fake_runner.calls == []
+    assert policy.check(service, method, {}, writes == "1", origin=Origin.RPC).group == policy.RPC_WRITE_REFUSED
+
+
+@pytest.mark.parametrize(
+    "service, method",
+    [("MdMgmt", "getList"), ("MdMgmt", "enumerateDevices"), ("RemoteMount", "get"), ("Compose", "getList")],
+)
+@pytest.mark.parametrize("writes", ["0", "1"])
+async def test_a_plugin_service_read_is_refused(fake_runner, monkeypatch, service, method, writes):
+    monkeypatch.setenv("OMV_ALLOW_WRITES", writes)
+    error, text = await rpc_call(service, method, {"start": 0, "limit": 5})
+    assert error and "core" in text
+    assert fake_runner.calls == []
+    assert policy.check(service, method, {}, writes == "1", origin=Origin.RPC).group == policy.RPC_READ_REFUSED
 
 
 async def test_a_write_with_writes_on_is_staged_and_never_applied(fake_runner, writes_on):
@@ -161,9 +210,9 @@ async def test_a_write_with_nothing_pending_says_so(fake_runner, writes_on):
 
 
 async def test_a_write_still_answers_when_pending_cannot_be_read(fake_runner, writes_on):
-    fake_runner.answer("Foo", "setThing", None)
+    fake_runner.answer("SMB", "setSettings", None)
     fake_runner.fail("System", "getInformation", 500, "boom")
-    error, answer = await rpc_call("Foo", "setThing")
+    error, answer = await rpc_call("SMB", "setSettings")
     assert not error and answer["outcome"] == "staged" and answer["pending"] == []
     assert "could not be read" in answer["detail"]
 
@@ -198,9 +247,11 @@ async def test_with_no_nas_configured_a_read_says_what_to_set():
 # --- what the policy refuses, writes on ---------------------------------------------------------
 def example_for(entry: policy.Deny) -> tuple[str, str]:
     """A call this deny entry covers."""
-    if entry.method != "*":
-        return entry.service, entry.method
-    return entry.service, ("setThing" if entry.writes_only else "getList")
+    if entry.method == "*":
+        return entry.service, ("setThing" if entry.writes_only else "getList")
+    if entry.method.endswith("*"):  # a prefix, such as Apt's "set*"
+        return entry.service, entry.method[:-1] + "Thing"
+    return entry.service, entry.method
 
 
 async def test_every_deny_group_is_refused_with_writes_on(fake_runner, writes_on):
@@ -210,11 +261,13 @@ async def test_every_deny_group_is_refused_with_writes_on(fake_runner, writes_on
             service, method = example_for(entry)
             result = await c.call_tool("omv_rpc", {"service": service, "method": method, "params": {}})
             assert result.is_error, f"{service}.{method} went through"
+            # Refused by the deny list itself, not by a malformed name or by omv_rpc's own lists.
+            assert policy.check(service, method, {}, True, origin=Origin.RPC).group in GROUPS, (service, method)
             refused_groups.add(entry.group)
-        result = await c.call_tool(
-            "omv_rpc", {"service": "Foo", "method": "setThing", "params": {"a": [{"extraoptions": "x"}]}}
-        )
+        params = {"a": [{"extraoptions": "x"}]}
+        result = await c.call_tool("omv_rpc", {"service": "SMB", "method": "setShare", "params": params})
         assert result.is_error
+        assert policy.check("SMB", "setShare", params, True, origin=Origin.RPC).group == "extraoptions"
         refused_groups.add("extraoptions")
     assert refused_groups == set(GROUPS)
     assert fake_runner.calls == []
@@ -319,9 +372,9 @@ async def test_every_call_is_checked_as_origin_rpc(fake_runner, writes_on, monke
         return real(service, method, params, writes_enabled, origin=origin)
 
     monkeypatch.setattr(policy, "check", spy)
-    fake_runner.answer("Foo", "setThing", None)
+    fake_runner.answer("SMB", "setSettings", None)
     fake_runner.answer("System", "getInformation", info_with([]))
-    for service, method in (("System", "getInformation"), ("Foo", "setThing"), ("Exec", "getOutput")):
+    for service, method in (("System", "getInformation"), ("SMB", "setSettings"), ("Exec", "getOutput")):
         await rpc_call(service, method, {"filename": BG, "pos": 0})
     model_chosen = [origin for service, method, origin in seen if (service, method) != ("System", "getInformation")]
     assert model_chosen and all(origin is Origin.RPC for origin in model_chosen)
@@ -391,12 +444,14 @@ def by_service(answer: dict[str, Any]) -> dict[str, dict[str, list[str]]]:
     return {s["service"]: s for s in answer["services"]}
 
 
-async def test_the_catalog_on_omv7_lists_mdmgmt(fake_runner):
+async def test_the_catalog_on_omv7_lists_mdmgmt_as_refused(fake_runner):
+    # The md plugin is installed, so MdMgmt is listed; omv_rpc reads only core services, so all of it is refused.
     error, answer = await call("omv_list_methods", {})
     assert not error, answer
     services = by_service(answer)
     assert answer["omv_major"] == 7 and answer["left_out"] == []
-    assert "getList" in services["MdMgmt"]["read"]
+    assert services["MdMgmt"]["read"] == [] and services["MdMgmt"]["write"] == []
+    assert "getList" in services["MdMgmt"]["refused"]
     assert "setSyncAction" not in json.dumps(services["MdMgmt"])  # OMV 8 only
     assert "getCpuGovernors" not in services["System"]["read"]
 
@@ -417,16 +472,37 @@ async def test_each_method_is_split_as_omv_rpc_would_treat_it(fake_runner):
     assert not error
     services = by_service(answer)
     assert "getInformation" in services["System"]["read"]
-    assert "reboot" in services["System"]["denied"]
-    assert "set" in services["ShareMgmt"]["write"]
+    assert "reboot" in services["System"]["refused"]
+    assert "setTimeSettings" in services["System"]["refused"]  # a write outside omv_rpc's write list
+    assert "set" in services["ShareMgmt"]["write"] and "delete" in services["ShareMgmt"]["refused"]
     assert services["Config"]["read"] == [] and services["Config"]["write"] == []
     assert services["Exec"]["read"] == [] and services["Exec"]["write"] == []
-    assert "getContent" in services["LogFile"]["denied"]
+    assert services["LogFile"]["read"] == [] and "getList" in services["LogFile"]["refused"]
+    assert "getList" in services["Rsync"]["refused"] and "getModuleList" in services["Rsyncd"]["refused"]
+    assert "umount" in services["FileSystemMgmt"]["refused"] and "setSettings" in services["Apt"]["refused"]
+    for name in services:
+        writes = set(services[name]["write"])
+        assert not writes or name in policy.RPC_WRITES, name
+        assert not services[name]["read"] or name in policy.RPC_READS, name
     for entry in answer["services"]:
-        for kind in ("read", "write", "denied"):
+        for kind in ("read", "write", "refused"):
             for method in entry[kind]:
                 decision = policy.check(entry["service"], method, {}, True, origin=Origin.RPC)
-                assert {"read": "read", "write": "write"}.get(decision.kind, "denied") == kind
+                assert {"read": "read", "write": "write"}.get(decision.kind, "refused") == kind
+
+
+@pytest.mark.parametrize("fake_runner", [7, 8], indirect=True)
+async def test_every_catalog_method_is_labelled_by_the_policy(fake_runner, monkeypatch):
+    # The labels are policy.check's answers, not a second list: tighten the policy and the listing follows.
+    error, answer = await call("omv_list_methods", {})
+    assert not error
+    before = by_service(answer)
+    assert "getList" in before["ShareMgmt"]["read"]
+    monkeypatch.setattr(policy, "RPC_READS", tuple(s for s in policy.RPC_READS if s != "ShareMgmt"))
+    error, answer = await call("omv_list_methods", {})
+    assert not error
+    after = by_service(answer)
+    assert after["ShareMgmt"]["read"] == [] and "getList" in after["ShareMgmt"]["refused"]
 
 
 async def test_the_service_filter_ignores_case(fake_runner):
