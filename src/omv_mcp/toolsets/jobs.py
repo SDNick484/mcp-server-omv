@@ -14,10 +14,9 @@ Dry run (``OMV_DRY_RUN=1``) applies to both: the tool says what it would start a
 from __future__ import annotations
 
 import re
-from typing import Annotated, Any, Literal, NotRequired, cast
+from typing import Annotated, Any, Literal, NotRequired, TypedDict, cast
 
 from pydantic import Field
-from typing_extensions import TypedDict
 
 from .. import jobs
 from ..app import get_client, get_settings, mcp

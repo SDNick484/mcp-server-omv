@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -47,9 +47,12 @@ jobs:
   # three systems people run Claude Desktop on. The test job runs from a source checkout on Linux only, so
   # this is the one place a packaging slip or a macOS/Windows difference would show before a release.
   # No NAS is needed: with an empty config the status tool still answers (with a hint).
+  # The job timeout also counts the wait for a runner, and macOS runners are often short (twice in one day a
+  # job sat queued for its whole 15 minutes and was cancelled without running). So the job may wait up to an
+  # hour, and each step that does work has its own short limit: a real run takes well under a minute.
   wheel-smoke:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -62,14 +65,18 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - run: pip install build && python -m build --wheel
+      - name: Build the wheel
+        timeout-minutes: 5
+        run: pip install build && python -m build --wheel
       - name: Install the wheel in a clean venv
+        timeout-minutes: 5
         run: |
           python -m venv "$RUNNER_TEMP/v"
           if [ -d "$RUNNER_TEMP/v/Scripts" ]; then bin="$RUNNER_TEMP/v/Scripts"; else bin="$RUNNER_TEMP/v/bin"; fi
           "$bin/python" -m pip install dist/*.whl
           echo "BIN=$bin" >>"$GITHUB_ENV"
       - name: First exchange over stdio, no NAS configured
+        timeout-minutes: 5
         env:
           OMV_CONFIG_DIR: ${{ runner.temp }}/empty-config
         run: |

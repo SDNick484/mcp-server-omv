@@ -33,6 +33,11 @@
   CLAUDE.md, and the registry say so. The one fixture corrected is `omv8/System.noop.json` (a JSON string, not null). No
   recorded fixture was added, and no product code changed. "Confirmed by HARDWARE_VALIDATION.md step N" in the entries above
   names the step that confirms an assumption, not that it did.
+- Python 3.12 or later is now required: 3.11 is dropped from `requires-python`, the classifiers, and CI's `test` matrix
+  (now 3.12 to 3.14). Result types use `typing.TypedDict`, so `typing_extensions` is no longer a dependency. Ruff skips
+  one rule (UP047, PEP 695 type parameters) for the synced `tasks.py`, which still serves siblings on 3.11.
+- CI's `wheel-smoke` job may now wait up to an hour for a runner, since its timeout also counts time in the queue and
+  two macOS jobs were cancelled without ever starting; each of its steps is limited to 5 minutes.
 
 ### Known issues
 
