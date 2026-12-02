@@ -1,0 +1,48 @@
+{
+  "_source": "Hand-built from the openmediavault source (master, 8.8.1): Services.getStatus; the element fields (name, title, enabled, running) are unverified (O-SERVICES-STATUS, Task 7). A made-up NAS named nas. Replace with a hardware recording (HARDWARE_VALIDATION.md step 5).",
+  "total": 7,
+  "data": [
+    {
+      "name": "ssh",
+      "title": "SSH",
+      "enabled": true,
+      "running": true
+    },
+    {
+      "name": "smb",
+      "title": "SMB/CIFS",
+      "enabled": true,
+      "running": true
+    },
+    {
+      "name": "nfs",
+      "title": "NFS",
+      "enabled": true,
+      "running": true
+    },
+    {
+      "name": "rsyncd",
+      "title": "Rsync",
+      "enabled": false,
+      "running": false
+    },
+    {
+      "name": "ntp",
+      "title": "NTP",
+      "enabled": true,
+      "running": true
+    },
+    {
+      "name": "snmp",
+      "title": "SNMP",
+      "enabled": false,
+      "running": false
+    },
+    {
+      "name": "ftp",
+      "title": "FTP",
+      "enabled": false,
+      "running": false
+    }
+  ]
+}

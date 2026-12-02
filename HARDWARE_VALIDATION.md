@@ -155,6 +155,56 @@ Confirms: **O-INFO-FIELDS**, **O-VERSION-STRING**, **O-PLUGIN-LIST**, **O-404-MI
 
 ---
 
+## 5. Services and updates
+
+Needs step 2 to have passed. First by hand, over the same ssh command as step 1; keep the output.
+
+```sh
+ssh -o BatchMode=yes -i ~/.ssh/omv-mcp omv-mcp@nas.example.com -- \
+  "sudo -n /usr/sbin/omv-rpc -u admin Services getStatus '{\"start\":0,\"limit\":null}'" | python -m json.tool
+ssh -o BatchMode=yes -i ~/.ssh/omv-mcp omv-mcp@nas.example.com -- \
+  "sudo -n /usr/sbin/omv-rpc -u admin SSH get '{}'" | python -m json.tool
+ssh -o BatchMode=yes -i ~/.ssh/omv-mcp omv-mcp@nas.example.com -- \
+  "sudo -n /usr/sbin/omv-rpc -u admin Apt enumerateUpgraded '{}'" | python -m json.tool | head -40
+```
+
+Expected: `Services.getStatus` accepts the parameters and prints `total` and `data`, one entry per service, each with
+`name`, `title`, `enabled`, and `running` (compare with the Services pages of the web interface). `SSH.get` prints an
+object with `enable`, `port`, `permitrootlogin`, `tcpforwarding`, `compression`, `passwordauthentication`, and
+`pubkeyauthentication` (and `extraoptions`). `Apt.enumerateUpgraded` prints a list whose entries have a `name` and a
+`version`, and perhaps `installedversion`; it is empty when nothing is upgradable.
+
+Then the server's view:
+
+```sh
+export OMV_HOST=nas.example.com OMV_SSH_KEY=~/.ssh/omv-mcp
+mcp-server-omv call omv_list_services
+mcp-server-omv call omv_list_services name=smb
+mcp-server-omv call omv_list_services name=ssh
+mcp-server-omv call omv_list_services name=nfs
+mcp-server-omv call omv_list_services name=rsyncd
+mcp-server-omv call omv_list_updates
+mcp-server-omv call omv_list_updates limit=2
+```
+
+Expected: the first lists every service the web interface shows, with `enabled` and `running` matching it. Each named
+call adds `settings` with only short values (booleans, numbers, `workgroup`, `loglevel`) matching the web interface,
+and `extra_options_set` true exactly when the service has extra options; none of them shows `extraoptions`,
+`serverstring`, or a host name. If a name is not the one the NAS uses (the rsync server may be `rsync`), the error
+lists the names it does report: note them. `omv_list_updates` prints `count` equal to the web interface's update count
+and `omv_get_status`'s `updates_available`, packages with `candidate_version` (and `installed_version` if OMV sends
+it), `truncated` false, and a hint naming `omv_start_job`. With `limit=2`, `packages` holds two and `truncated` is
+true when there are more. Nothing in this step changes the NAS.
+
+If `Services.getStatus` fails for those parameters, or its entries lack `name`, `enabled`, or `running`, or a
+settings object lacks the keys above, **O-SERVICES-STATUS is contradicted**: keep the output. If the update entries
+have no `name` or `version`, or a different field names the installed version, **O-APT-LIST is contradicted**: say
+which fields you saw.
+
+Confirms: **O-SERVICES-STATUS**, **O-APT-LIST**.
+
+---
+
 ## Which step confirms what
 
 | Assumption | Step | Confidence before | Notes |
@@ -166,3 +216,5 @@ Confirms: **O-INFO-FIELDS**, **O-VERSION-STRING**, **O-PLUGIN-LIST**, **O-404-MI
 | `O-VERSION-STRING` | 2 | medium | the major is the digits before the first dot of `version` |
 | `O-PLUGIN-LIST` | 2 | medium | `Plugin.enumeratePlugins` shape; `openmediavault-md` provides MdMgmt |
 | `O-404-MISSING` | 2 | medium | a missing service is error 404; the probe methods exist when it is present |
+| `O-SERVICES-STATUS` | 5 | medium | `Services.getStatus` rows and the settings keys the allow-lists read |
+| `O-APT-LIST` | 5 | low | `Apt.enumerateUpgraded` entries: `name`, `version`, maybe `installedversion` |

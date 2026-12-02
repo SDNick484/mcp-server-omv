@@ -102,6 +102,28 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "(7.x and master); docs/plans/v1.md section 3 notes it is unverified that the exact text reaches stderr",
         "medium",
     ),
+    Assumption(
+        "O-SERVICES-STATUS",
+        "`Services.getStatus` answers a list of services (an object with `total` and `data`, or a bare list), each "
+        "with a `name` (lower case, such as `smb`), a `title`, and boolean `enabled` and `running`; it accepts "
+        "`{start: 0, limit: null}`. The settings calls `SSH.get`, `SMB.getSettings`, `NFS.getSettings`, and "
+        "`Rsyncd.getSettings` return objects whose keys include the ones omv_list_services shows (`enable`, `port`, "
+        "`permitrootlogin`, `passwordauthentication`, and the rest of its per-service allow-list); a key that is "
+        "missing is left out, and no other key is ever returned.",
+        "openmediavault source, rpc/services.inc and the services' RPC classes (7.x at 7.7.24 and master at 8.8.1), "
+        "as read for docs/plans/v1.md section 3, which marks the element fields unverified",
+        "medium",
+    ),
+    Assumption(
+        "O-APT-LIST",
+        "`Apt.enumerateUpgraded` (no params) answers the upgradable packages as a list (or an object with the list "
+        "under `data`), each with a `name` and a `version` (the version an upgrade installs), and perhaps an "
+        "`installedversion`. The list is as of the last package index refresh, and omv_list_updates leaves out a "
+        "version that is missing.",
+        "openmediavault source, rpc/apt.inc (7.x at 7.7.24 and master at 8.8.1), as read for docs/plans/v1.md "
+        "section 3, which marks the element fields unverified",
+        "low",
+    ),
 )
 
 # by_id, not a dict comprehension: a repeated id fails at import instead of silently dropping an entry.
