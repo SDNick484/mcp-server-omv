@@ -123,6 +123,7 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "openmediavault source, rpc/apt.inc (7.x at 7.7.24 and master at 8.8.1), as read for docs/plans/v1.md "
         "section 3, which marks the element fields unverified",
         "low",
+        note=("The checklist step needs one upgradable package to see the entry fields; with none, it is unconfirmed."),
     ),
     Assumption(
         "O-SHARE-FIELDS",
@@ -155,6 +156,7 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "openmediavault source, rpc/nfs.inc and the NFS share model (7.x and master); field names as in "
         "`NFS.setShare` (docs/plans/v1.md section 3), `sharedfoldername` from the list columns, not checked",
         "medium",
+        note=("The checklist step needs the NFS plugin and one export; without them it confirms only the absent case."),
     ),
     Assumption(
         "O-DISK-FIELDS",
@@ -200,6 +202,10 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "openmediavault-md source, rpc/mdmgmt.inc (7.x and master), as read for docs/plans/v1.md section 3; the "
         "field names, and whether `devices` holds names or objects, are not checked",
         "medium",
+        note=(
+            "The checklist step confirms the array fields only with the md plugin and an array; without it, "
+            "only the 404 and the absent case."
+        ),
     ),
     Assumption(
         "O-BG-FILENAME",
@@ -234,6 +240,10 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "openmediavault source, rpc/exec.inc stop (7.x and master), as read for docs/plans/v1.md section 3; what a "
         "read after stop returns is our guess",
         "low",
+        note=(
+            "The checklist step stops a job by hand and through omv_stop_job; record what the read after the stop "
+            "returned either way, since that part is our guess."
+        ),
     ),
     Assumption(
         "O-APT-UPDATE",
@@ -253,6 +263,7 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "openmediavault source, rpc/smart.inc getScheduleList and executeScheduledTest (7.x and master), as read for "
         "docs/plans/v1.md section 3; the field names and the type letters are not checked",
         "medium",
+        note=("The checklist step needs a scheduled SMART self-test on the NAS; without one it cannot confirm this."),
     ),
     Assumption(
         "O-SECRET-KEYS",
@@ -264,6 +275,10 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "memory of the OMV source and its plugins (issue #27), not re-read; denying those reads is safe whether or "
         "not they return secrets, but a secret under another key name would pass the redactor",
         "low",
+        note=(
+            "The checklist step reads the key names by hand and needs an rsync job, an rsync server module with a "
+            "user, or a wireless interface on the NAS; with none of them this stays unconfirmed."
+        ),
     ),
     Assumption(
         "O-SHARE-SET",
@@ -297,6 +312,10 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "openmediavault source, rpc/nfs.inc setShare (7.x and master), as read for docs/plans/v1.md section 3; that "
         "a new share's mntentref is the new-object uuid is read from the web interface's form, not checked",
         "low",
+        note=(
+            "The checklist step needs the NFS plugin; without it the NFS line of its script is refused and this stays "
+            "unconfirmed."
+        ),
     ),
     Assumption(
         "O-DIRTY-MODULES",

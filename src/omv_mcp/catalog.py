@@ -3,7 +3,7 @@
 OMV has no RPC that lists its services or methods (section 3), so this is a catalog and not a live listing.
 ASSUMPTION O-CATALOG: it is hand-compiled from the OMV source listing in docs/plans/v1.md (sections 3 and 4, read
 in openmediavault 7.x at 7.7.24 and master at 8.8.1), plus methods of the same services added from memory of that
-source. It was not generated from a NAS, and HARDWARE_VALIDATION.md step 7 compares it with one.
+source. It was not generated from a NAS, and HARDWARE_VALIDATION.md step 6 compares it with one.
 
 ``omv_list_methods`` serves it, filtered by the services the NAS has, and says what it is. Nothing here decides
 whether a call is allowed: that is ``policy.check`` alone, and a method missing from the catalog is not refused
