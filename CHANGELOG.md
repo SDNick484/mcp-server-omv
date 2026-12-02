@@ -37,8 +37,7 @@
 ### Known issues
 
 - What run 1 found wrong, each filed as an issue and not yet fixed: `omv_create_nfs_share` is refused by OMV 8.2.7
-  for its empty `extraoptions` ([#38](https://github.com/SDNick484/mcp-server-omv/issues/38)); the method catalog lists 8 methods the
-  NAS lacks ([#40](https://github.com/SDNick484/mcp-server-omv/issues/40)); `omv_get_disk_health` reports a disk without SMART
+  for its empty `extraoptions` ([#38](https://github.com/SDNick484/mcp-server-omv/issues/38)); `omv_get_disk_health` reports a disk without SMART
   data as failing ([#41](https://github.com/SDNick484/mcp-server-omv/issues/41)); the storage and share fixtures differ from a
   real NAS ([#42](https://github.com/SDNick484/mcp-server-omv/issues/42)); `omv_list_updates` never shows the installed version
   ([#43](https://github.com/SDNick484/mcp-server-omv/issues/43)); and `omv_create_shared_folder` never answers `unchanged`
@@ -46,6 +45,14 @@
 
 ### Fixed
 
+- The method catalog. Hardware run 1 found 8 catalog methods that its NAS did not register. Read again in the OMV source
+  (7.x at 7.7.24-7, and master as of the 8.8.1 release): `Apt.getSettings`, `Apt.setSettings`, `FileSystemMgmt.mount`,
+  `FileSystemMgmt.umount`, and `FsTab.getList` do not exist on either major and are removed. `EmailNotification.get`,
+  `set`, and `sendTestEmail` do exist; they looked missing because HARDWARE_VALIDATION.md step 6's listing script read
+  one service name per file and failed on `notification.inc`, which has two. The script now reads every class. The
+  four `EnvVars` lines stay (OMV 8.2.8 added them, after the NAS's 8.2.7; `omv_rpc` refuses them all). Assumption
+  `O-CATALOG` is `simulator-only` again, with a note on what was seen; the corrected catalog waits for a re-run of step 6
+  ([#40](https://github.com/SDNick484/mcp-server-omv/issues/40)).
 - `omv_list_services` uses the service names the NAS reports. OMV 8.2.7 names SMB `samba` (hardware run 1), so SMB's
   settings were unreachable and `name=smb` was refused. The settings allow-list is now keyed on `samba`, `smb` (and
   `rsync`) are accepted as other names for the same service, names still match ignoring case, and the tool's

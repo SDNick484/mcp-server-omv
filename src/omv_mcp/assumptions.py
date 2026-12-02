@@ -628,24 +628,34 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
     Assumption(
         "O-CATALOG",
         "The method catalog in catalog.py (served by omv_list_methods) names methods that exist under those exact "
-        "names on OMV 7 and 8, with EnvVars, System.getCpuGovernors, and MdMgmt.setSyncAction on 8 only. It is "
+        "names on OMV 7 and 8, with EnvVars, System.getCpuGovernors, and MdMgmt.setSyncAction on 8 only (EnvVars "
+        "from 8.2.8 on: the catalog has no minor versions). It is "
         "hand-compiled from the OMV source listing in docs/plans/v1.md; it is not a live listing. Lines marked "
         "`memory` were added from memory of the same source and are the least certain. The catalog never decides "
         "what omv_rpc may call; the call policy does.",
         "hand-compiled from the OMV source listing in docs/plans/v1.md sections 3 and 4 (openmediavault 7.x at "
         "7.7.24 and master at 8.8.1), plus methods of the same services from memory of that source; not a live "
-        "listing and not generated from a NAS",
+        "listing and not generated from a NAS; the lines hardware run 1 found missing were checked again in the "
+        "source for issue #40 (the 7.x branch at 7.7.24-7, and master as of the 8.8.1 release)",
         "low",
-        status="hardware-contradicted",
+        status="simulator-only",
         note=(
-            "Hardware run 1, step 6. Compared on 8.2.7 (323 methods registered; 22 catalog methods not among "
-            "them) and again on 8.8.1 (343 registered; 18 not): MdMgmt (10 methods; the plugin is not "
+            "Partial. Hardware run 1, step 6. Compared on 8.2.7 (323 methods registered; 22 catalog methods not "
+            "among them) and again on 8.8.1 (343 registered; 18 not): MdMgmt (10 methods; the plugin is not "
             "installed, so expected) and 8 methods of services the NAS has: Apt.getSettings, Apt.setSettings, "
             "EmailNotification.get, EmailNotification.set, EmailNotification.sendTestEmail, "
             "FileSystemMgmt.mount, FileSystemMgmt.umount, and FsTab.getList. EnvVars (4 methods) was absent "
-            "on 8.2.7 and present on 8.8.1. The catalog never decides what omv_rpc may call, so the effect is "
-            "omv_list_methods listing methods this NAS lacks. Issue #40. catalog.py is unchanged in the run's "
-            "PR."
+            "on 8.2.7 and present on 8.8.1. Issue #40 then read those 8 in the source: Apt.getSettings, "
+            "Apt.setSettings, FileSystemMgmt.mount, FileSystemMgmt.umount, and FsTab.getList are registered "
+            "neither on 7.x nor at 8.8.1 (Apt has get/setSoftwareSettings and get/setUpdatesSettings, "
+            "FileSystemMgmt umountByFsName and umountByDir) and were removed. EmailNotification.get, set, and "
+            "sendTestEmail are registered under those names, by a second class in notification.inc; the step's "
+            "listing script took one service name per file, failed on that file (sed: unterminated s "
+            "command), and so left out Notification and EmailNotification, which is why they looked missing. "
+            "The script now reads every class, and those three lines stay. EnvVars came in 8.2.8 "
+            "(openmediavault's changelog), which is why 8.2.7 lacked it. Every other catalog line of a service "
+            "the NAS has was registered on 8.8.1. Not seen: the EmailNotification lines and the MdMgmt lines on "
+            "a NAS, the corrected catalog compared again (HARDWARE_VALIDATION.md step 6), and OMV 7."
         ),
     ),
 )

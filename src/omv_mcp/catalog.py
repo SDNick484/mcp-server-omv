@@ -3,7 +3,11 @@
 OMV has no RPC that lists its services or methods (section 3), so this is a catalog and not a live listing.
 ASSUMPTION O-CATALOG: it is hand-compiled from the OMV source listing in docs/plans/v1.md (sections 3 and 4, read
 in openmediavault 7.x at 7.7.24 and master at 8.8.1), plus methods of the same services added from memory of that
-source. It was not generated from a NAS, and HARDWARE_VALIDATION.md step 6 compares it with one.
+source. It was not generated from a NAS, and HARDWARE_VALIDATION.md step 6 compares it with one. Hardware run 1 did,
+on OMV 8.2.7 and 8.8.1: five lines it found missing were not in the source either (``Apt.getSettings``,
+``Apt.setSettings``, ``FileSystemMgmt.mount``, ``FileSystemMgmt.umount``, ``FsTab.getList``) and were removed (issue
+#40). ``EnvVars`` came in OMV 8.2.8, so on 8.0 to 8.2.7 its four lines name methods the NAS lacks; the catalog has no
+minor versions, and ``omv_rpc`` refuses every ``EnvVars`` call anyway.
 
 ``omv_list_methods`` serves it, filtered by the services the NAS has, and says what it is. Nothing here decides
 whether a call is allowed: that is ``policy.check`` alone, and a method missing from the catalog is not refused
@@ -40,11 +44,9 @@ SOURCE: dict[int, str] = {
 _DATA = """
 Apt.enumerateUpgraded
 Apt.getChangeLog
-Apt.getSettings  memory
 Apt.getSoftwareSettings  memory
 Apt.getUpgradedList  memory
 Apt.install
-Apt.setSettings  memory
 Apt.setSoftwareSettings
 Apt.update
 Apt.upgrade
@@ -95,15 +97,12 @@ FileSystemMgmt.enumerateMountedFilesystems
 FileSystemMgmt.getCandidates  memory
 FileSystemMgmt.getList  memory
 FileSystemMgmt.grow
-FileSystemMgmt.mount  memory
-FileSystemMgmt.umount  memory
 FileSystemMgmt.umountByDir
 FileSystemMgmt.umountByFsName
 FolderBrowser.get  memory
 FsTab.delete
 FsTab.enumerateEntries  memory
 FsTab.get  memory
-FsTab.getList  memory
 FsTab.set
 Iptables.getRules  memory
 Iptables.getRules6  memory

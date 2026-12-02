@@ -537,24 +537,27 @@ method is under `refused` (`omv_rpc` reads only core services). `Config`, `Exec`
 methods are all under `refused`.
 
 Then compare the catalog with the methods your NAS really registers. OMV has no RPC that lists them, but each RPC
-service on the NAS is a file under `/usr/share/openmediavault/engined/rpc/` that names itself in `getName()` and
-registers each method with `registerMethod("...")`. Run this with your own login on the NAS (any account that can
+service on the NAS is a class in a file under `/usr/share/openmediavault/engined/rpc/` that names itself in
+`getName()` and registers each method with `registerMethod("...")`; a file can hold more than one service
+(`notification.inc` holds `Notification` and `EmailNotification`), so the script reads every class. Run this with your own login on the NAS (any account that can
 read that directory; the `omv-mcp` account is not needed), and the second command on the machine with this
 checkout:
 
 ```sh
-ssh you@nas.example.com 'for f in /usr/share/openmediavault/engined/rpc/*.inc; do
-  s=$(grep -A2 "function getName" "$f" | grep -o "return \"[A-Za-z0-9]*\"" | grep -o "\"[A-Za-z0-9]*\"" | tr -d "\"")
-  grep -o "registerMethod(\"[A-Za-z0-9]*\"" "$f" | sed "s/registerMethod(\"/$s./; s/\"$//"
-done' | LC_ALL=C sort -u > live-methods.txt
+ssh you@nas.example.com 'awk '"'"'
+  /function getName/ { n = 1 }
+  n && match($0, /return "[A-Za-z0-9]+"/) { s = substr($0, RSTART + 8, RLENGTH - 9); n = 0 }
+  match($0, /registerMethod\("[A-Za-z0-9]+"/) { print s "." substr($0, RSTART + 16, RLENGTH - 17) }
+'"'"' /usr/share/openmediavault/engined/rpc/*.inc' | LC_ALL=C sort -u > live-methods.txt
 python -c 'from omv_mcp import catalog; print("\n".join(catalog.names(8)))' | LC_ALL=C sort > catalog-methods.txt  # 7 on OMV 7
 LC_ALL=C comm -23 catalog-methods.txt live-methods.txt
 ```
 
 Expected: `live-methods.txt` has a few hundred `Service.method` lines, and `comm` prints only methods of services
-your NAS does not have (`MdMgmt.*` without the md plugin, and `EnvVars.*` on a NAS older than 8.8, where it is not
-installed). Methods that are on the NAS and not in the catalog are fine: the catalog covers the services v1 touches,
-not all of OMV. (On OMV 8.8.1, 8 more lines were printed, for services the NAS has: see Observed.)
+your NAS does not have (`MdMgmt.*` without the md plugin, and `EnvVars.*` on OMV 8 before 8.2.8, which added it).
+Methods that are on the NAS and not in the catalog are fine: the catalog covers the services v1 touches, not all of
+OMV. (Run 1 printed 8 more lines on OMV 8.8.1; issue #40 removed five and showed the other three came from the old
+script: see Observed and the dated line below it.)
 
 Finally `omv_rpc`, with writes off. Each refusal must come back as an error before anything runs on the NAS:
 
@@ -594,6 +597,11 @@ Confirms: **O-CATALOG**.
   call, so the effect is that `omv_list_methods` lists methods this NAS lacks.
 - During this step `System.getInformation` showed `configDirty: true` with `dirtyModules` an **object** of module names
   to descriptions, from a change the owner had made in the web UI. It was `[]` before and after (**O-INFO-FIELDS**).
+
+**2026-12-02:** issue #40 (the catalog) fixed in PR #49: `Apt.getSettings`, `Apt.setSettings`, `FileSystemMgmt.mount`,
+`FileSystemMgmt.umount`, and `FsTab.getList` are not in the OMV source and were removed; the three `EmailNotification`
+methods are, and run 1's script missed them (it failed on `notification.inc`, which holds two services), so the script
+above now reads every class. Hardware re-check pending: this comparison again with the new script, on 8.8.1.
 
 ---
 
@@ -1265,7 +1273,7 @@ registry's note says what was seen); `#n` is the issue that changes the code. St
 | `O-NFS-LIST` | 4 | medium | partial: one export only; `simulator-only` | `NFS.getShareList` fields and `NFS.getSettings` `enable`. Needs the NFS plugin and a share |
 | `O-SERVICES-STATUS` | 5 | medium | contradicted: SMB is `samba` (#39) | `Services.getStatus` rows and the settings keys the allow-lists read (claim corrected; code fixed for #39, re-check pending) |
 | `O-APT-LIST` | 5 | low | partial: `oldversion`, not `installedversion` (#43); `simulator-only` | `Apt.enumerateUpgraded` entries: `name`, `version`, maybe `installedversion`. Needs at least one upgradable package |
-| `O-CATALOG` | 6 | low | contradicted: 8 methods of services the NAS has are not registered (#40) | every catalog line names a method the NAS registers |
+| `O-CATALOG` | 6 | low | contradicted: 8 methods of services the NAS has are not registered (#40) | every catalog line names a method the NAS registers (five lines removed and the script fixed for #40, re-check pending) |
 | `O-SHARE-SET` | 7 | medium | partial: mode 775 only; `simulator-only` | `ShareMgmt.set` fields, the new-object uuid, the modes, and the directory created at call time |
 | `O-SMB-SET-DEFAULTS` | 7 | medium | partial: defaults accepted and read back; meanings unchecked; `simulator-only` | `SMB.setShare`'s required fields and what this server's fixed defaults mean |
 | `O-NFS-SET` | 7 | low | contradicted: an empty `extraoptions` is refused (#38) | `NFS.setShare` fields, the new-object `mntentref`, and `options` written as given. Needs the NFS plugin |

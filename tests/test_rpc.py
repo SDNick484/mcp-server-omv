@@ -491,7 +491,9 @@ async def test_each_method_is_split_as_omv_rpc_would_treat_it(fake_runner):
     assert services["Exec"]["read"] == [] and services["Exec"]["write"] == []
     assert services["LogFile"]["read"] == [] and "getList" in services["LogFile"]["refused"]
     assert "getList" in services["Rsync"]["refused"] and "getModuleList" in services["Rsyncd"]["refused"]
-    assert "umount" in services["FileSystemMgmt"]["refused"] and "setSettings" in services["Apt"]["refused"]
+    assert (
+        "umountByDir" in services["FileSystemMgmt"]["refused"] and "setSoftwareSettings" in services["Apt"]["refused"]
+    )
     for name in services:
         writes = set(services[name]["write"])
         assert not writes or name in policy.RPC_WRITES, name
