@@ -282,6 +282,9 @@ Confirms: **O-INFO-FIELDS**, **O-VERSION-STRING**, **O-PLUGIN-LIST**, **O-404-MI
 **2026-12-02:** issue #36 (error code 0) fixed in PR #46: "not found" is decided from OMV's message. Hardware re-check
 pending: run this step again (the three by-hand calls, `check`, and `doctor`), on 8.8.1 as well as 8.2.7.
 
+**2026-12-02:** issue #37 (`dirtyModules` is an object while dirty) fixed in PR #47. Hardware re-check pending: with a
+change pending in the web UI, `omv_get_status` names the modules in `dirty_modules`.
+
 ---
 
 ## 3. Storage: disks, SMART, filesystems, and RAID
@@ -472,7 +475,8 @@ Then the server's view:
 ```sh
 export OMV_HOST=nas.example.com OMV_SSH_KEY=~/.ssh/omv-mcp
 mcp-server-omv call omv_list_services
-mcp-server-omv call omv_list_services name=smb     # OMV 8.2.7 names it samba, so this is refused (issue #39)
+mcp-server-omv call omv_list_services name=samba   # OMV 8.2.7's name for SMB
+mcp-server-omv call omv_list_services name=smb     # the same service, by its other name
 mcp-server-omv call omv_list_services name=ssh
 mcp-server-omv call omv_list_services name=nfs
 mcp-server-omv call omv_list_services name=rsyncd
@@ -482,7 +486,8 @@ mcp-server-omv call omv_list_updates limit=2
 
 Expected: the first lists every service the web interface shows, with `enabled` and `running` matching it. Each named
 call adds `settings` with only short values (booleans, numbers, `workgroup`, `loglevel`) matching the web interface,
-and `extra_options_set` true exactly when the service has extra options; none of them shows `extraoptions`,
+and `extra_options_set` true exactly when the service has extra options (`name=samba` and `name=smb` give the same
+answer, the service named `samba`); none of them shows `extraoptions`,
 `serverstring`, or a host name. If a name is not the one the NAS uses (the rsync server may be `rsync`), the error
 lists the names it does report: note them. `omv_list_updates` prints `count` equal to the web interface's update count
 and `omv_get_status`'s `updates_available`, packages with `candidate_version` (and `installed_version` if OMV sends
@@ -509,6 +514,9 @@ Confirms: **O-SERVICES-STATUS**, **O-APT-LIST**.
   raw list, `omv_list_updates` (100 rows with `truncated: true`, and 2 with `limit=2`), and `omv_get_status` agreed on
   155. **O-APT-LIST** stays `simulator-only`: "as of the last package index refresh" was not seen to change anything.
 - Not compared with the web UI by a person: the Services page and the update count.
+
+**2026-12-02:** issue #39 (SMB is `samba`) fixed in PR #48: `name=samba` and `name=smb` both show SMB's settings.
+Hardware re-check pending: run this step again, on 8.8.1 as well as 8.2.7.
 
 ---
 
@@ -668,7 +676,8 @@ python changes-check.py '[
 
 Expected, in order: nothing pending. The folder is `staged`, its `detail` says the directory was created on disk now,
 and `pending` names the modules OMV marked dirty (write them down). The SMB share is `staged`, with `pending`
-growing (both come back empty on OMV 8.2.7, because of the `dirtyModules` object: issue #37). `omv_get_pending_changes`
+growing (OMV 8.2.7 adds `avahi` and `systemd` of its own; in run 1 both came back empty, because of the
+`dirtyModules` object: issue #37, fixed since). `omv_get_pending_changes`
 shows `dirty: true`, those modules, and two `staged_by_this_server` lines. The
 revert answers `outcome: "reverted"`, `dropped_modules` lists what was pending, `dropped_staged` holds the two lines,
 and its `detail` says directories stay on disk. The last `omv_get_pending_changes` shows nothing pending and
@@ -780,6 +789,9 @@ taken; the folders went on a data filesystem addressed by its device file, becau
 - Not seen: any folder mode but 775 (**O-SHARE-SET**), OMV refusing a taken name itself, an apply that fails
   (**O-APPLY**), what each SMB default does and the web UI's share form (**O-SMB-SET-DEFAULTS**), and anything about NFS
   beyond its refusal.
+
+**2026-12-02:** issue #37 (`dirtyModules` is an object while dirty) fixed in PR #47. Hardware re-check pending: 7.4 and
+7.5 again, where `pending`, `modules`, and `dropped_modules` should now name the modules (**O-DIRTY-MODULES**).
 
 ---
 
@@ -1240,7 +1252,7 @@ registry's note says what was seen); `#n` is the issue that changes the code. St
 | `O-RPC-ERROR` | 1 | medium | verified; the code is always 0 | the error JSON shape on stderr |
 | `O-SUDO` | 1 | medium | verified | `sudo -n` with the absolute path, no TTY; step 10 repeats it as the service user |
 | `O-SECRET-KEYS` | 1 | low | partial: no secret-bearing row; `simulator-only` | secret fields carry one of the redactor's key names; the denied sensitive reads return secrets. Needs an rsync job, an rsync server module with a user, or a wireless interface on the NAS; with none, leave it `simulator-only` |
-| `O-INFO-FIELDS` | 2 | medium | contradicted: `dirtyModules` is an object when dirty (#37) | the fields and types of `System.getInformation` |
+| `O-INFO-FIELDS` | 2 | medium | contradicted: `dirtyModules` is an object when dirty (#37) | the fields and types of `System.getInformation` (claim corrected; code fixed for #37, re-check pending) |
 | `O-VERSION-STRING` | 2 | medium | verified on 8.2.7 and 8.8.1; OMV 7 not seen | the major is the digits before the first dot of `version` |
 | `O-PLUGIN-LIST` | 2 | medium | partial: only the plugin-absent half; `simulator-only` | `Plugin.enumeratePlugins` shape; `openmediavault-md` provides MdMgmt |
 | `O-404-MISSING` | 2 | medium | contradicted: every error is code 0 (#36) | a missing service or method is error code 0 with OMV's "not found" message (claim corrected; code fixed for #36, re-check pending); the probe methods exist when it is present |
@@ -1251,13 +1263,13 @@ registry's note says what was seen); `#n` is the issue that changes the code. St
 | `O-SHARE-FIELDS` | 4 | medium | partial: unlabelled descriptions differ, rows have no `mode` (#42, #44); `simulator-only` | `ShareMgmt.getList` fields (device, absolute path, in use) and `getCandidates` `{uuid, description}` |
 | `O-SMB-LIST` | 4 | medium | verified; SMB off not seen | `SMB.getShareList` fields and `SMB.getSettings` `enable` |
 | `O-NFS-LIST` | 4 | medium | partial: one export only; `simulator-only` | `NFS.getShareList` fields and `NFS.getSettings` `enable`. Needs the NFS plugin and a share |
-| `O-SERVICES-STATUS` | 5 | medium | contradicted: SMB is `samba` (#39) | `Services.getStatus` rows and the settings keys the allow-lists read |
+| `O-SERVICES-STATUS` | 5 | medium | contradicted: SMB is `samba` (#39) | `Services.getStatus` rows and the settings keys the allow-lists read (claim corrected; code fixed for #39, re-check pending) |
 | `O-APT-LIST` | 5 | low | partial: `oldversion`, not `installedversion` (#43); `simulator-only` | `Apt.enumerateUpgraded` entries: `name`, `version`, maybe `installedversion`. Needs at least one upgradable package |
 | `O-CATALOG` | 6 | low | contradicted: 8 methods of services the NAS has are not registered (#40) | every catalog line names a method the NAS registers |
 | `O-SHARE-SET` | 7 | medium | partial: mode 775 only; `simulator-only` | `ShareMgmt.set` fields, the new-object uuid, the modes, and the directory created at call time |
 | `O-SMB-SET-DEFAULTS` | 7 | medium | partial: defaults accepted and read back; meanings unchecked; `simulator-only` | `SMB.setShare`'s required fields and what this server's fixed defaults mean |
 | `O-NFS-SET` | 7 | low | contradicted: an empty `extraoptions` is refused (#38) | `NFS.setShare` fields, the new-object `mntentref`, and `options` written as given. Needs the NFS plugin |
-| `O-DIRTY-MODULES` | 7 | medium | partial: shape is an object (#37); `simulator-only` | `configDirty` and `dirtyModules` follow staged changes and clear on apply or revert |
+| `O-DIRTY-MODULES` | 7 | medium | partial: shape is an object (#37); `simulator-only` | `configDirty` and `dirtyModules` follow staged changes and clear on apply or revert. Code fixed for #37; a re-run of step 7 with it can verify this |
 | `O-APPLY` | 7 | medium | partial: success path only; `simulator-only` | `Config.applyChangesBg {modules: [], force: false}` as a job, its success and failure |
 | `O-REVERT` | 7 | medium | verified | `Config.revertChanges {}` drops pending changes and leaves directories on disk |
 | `O-SET-MARKS-DIRTY` | 7 | medium | partial: SMB seen, NFS not; `simulator-only` | the set calls only stage; nothing reaches a service before the apply |

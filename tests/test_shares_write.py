@@ -38,8 +38,10 @@ class StagingNas(FakeRunner):
 
     ``ShareMgmt.set``, ``SMB.setShare``, and ``NFS.setShare`` add their object to the matching list and mark their
     module dirty (ASSUMPTION O-SET-MARKS-DIRTY, as this fake models it); ``System.getInformation`` reports ``dirty``
-    (ASSUMPTION O-DIRTY-MODULES); an ``Exec.getOutput`` that says ``running: false`` (an apply that worked) or a
-    ``Config.revertChanges`` clears it. Everything else is the plain FakeRunner.
+    (ASSUMPTION O-DIRTY-MODULES), as OMV 8.2.7 did in hardware run 1 for ``major`` 8: ``[]`` when clean, an object of
+    module name to description when dirty (the descriptions empty here); for ``major`` 7, a list. An
+    ``Exec.getOutput`` that says ``running: false`` (an apply that worked) or a ``Config.revertChanges`` clears it.
+    Everything else is the plain FakeRunner.
     """
 
     MARKS = {("ShareMgmt", "set"): "sharedfolders", ("SMB", "setShare"): "samba", ("NFS", "setShare"): "nfs"}
@@ -54,6 +56,12 @@ class StagingNas(FakeRunner):
         }
         self._made = 0
 
+    def dirty_modules(self) -> Any:
+        """``dirtyModules`` as this major's OMV sends it (ASSUMPTION O-INFO-FIELDS)."""
+        if self.major == 8 and self.dirty:
+            return {name: "" for name in self.dirty}
+        return list(self.dirty)
+
     async def run(self, permit: Permit) -> Any:
         key = (permit.service, permit.method)
         listed = f"{permit.service}.{permit.method}"
@@ -63,7 +71,7 @@ class StagingNas(FakeRunner):
             return {"total": len(rows), "data": [dict(r) for r in rows]}
         result = await super().run(permit)
         if key == ("System", "getInformation") and isinstance(result, dict):
-            result = {**result, "configDirty": bool(self.dirty), "dirtyModules": list(self.dirty)}
+            result = {**result, "configDirty": bool(self.dirty), "dirtyModules": self.dirty_modules()}
         elif key in self.MARKS:
             self._made += 1
             row = {**permit.params, "uuid": f"e5000000-0000-4000-8000-{self._made:012d}"}

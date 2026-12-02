@@ -59,6 +59,7 @@ _NO_METHOD = re.compile(r"The method '(?P<method>[^']*)' does not exist for the 
 
 # ASSUMPTION O-VERSION-STRING: System.getInformation's ``version`` starts with the major, as in "7.7.24-7 (Sandworm)".
 _VERSION = re.compile(r"\s*(\d+)\.\d+")
+_MODULE = re.compile(r"[A-Za-z0-9._-]{1,64}", re.ASCII)  # a dirty module name as it may be returned
 
 
 @dataclass(frozen=True)
@@ -162,6 +163,22 @@ def parse_major(version: object) -> int | None:
     """The OMV major from ``System.getInformation``'s ``version`` (``7.7.24-7 (Sandworm)`` is 7), else None."""
     match = _VERSION.match(version) if isinstance(version, str) else None
     return int(match.group(1)) if match else None
+
+
+def dirty_modules(value: object) -> list[str] | None:
+    """The module names in System.getInformation's ``dirtyModules``, or None when it is neither shape.
+
+    ASSUMPTION O-INFO-FIELDS, O-DIRTY-MODULES: OMV 8.2.7 sends ``[]`` when nothing is pending and an object of module
+    name to description (some descriptions empty) when something is; a list of names is read too. Only the names
+    are kept, in OMV's order, and only those that look like a module name; a description is never read.
+    """
+    if isinstance(value, dict):
+        names: list[object] = list(value)
+    elif isinstance(value, list):
+        names = value
+    else:
+        return None
+    return [name for name in names if isinstance(name, str) and _MODULE.fullmatch(name)]
 
 
 @dataclass(frozen=True)
