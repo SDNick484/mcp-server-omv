@@ -14,9 +14,9 @@ from __future__ import annotations
 
 import omv_mcp.toolsets.changes  # noqa: F401
 import omv_mcp.toolsets.jobs  # noqa: F401
+import omv_mcp.toolsets.rpc  # noqa: F401
 import omv_mcp.toolsets.services  # noqa: F401
 import omv_mcp.toolsets.shares  # noqa: F401
-import omv_mcp.toolsets.rpc  # noqa: F401
 import omv_mcp.toolsets.status  # noqa: F401
 import omv_mcp.toolsets.storage  # noqa: F401
 
