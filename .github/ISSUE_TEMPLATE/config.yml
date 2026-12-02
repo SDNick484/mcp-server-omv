@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Hardware validation checklist
+    url: https://github.com/SDNick484/mcp-server-omv/blob/main/HARDWARE_VALIDATION.md
+    about: Step-by-step checks to run on your NAS before (or instead of) filing a hardware report.
+  - name: What each OpenMediaVault detail is based on
+    url: https://github.com/SDNick484/mcp-server-omv/blob/main/src/omv_mcp/assumptions.py
+    about: Every assumption about OMV, its source, and whether a real NAS has confirmed it.

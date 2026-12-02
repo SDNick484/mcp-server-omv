@@ -1,0 +1,124 @@
+# CLAUDE.md
+
+## What this is
+
+`mcp-server-omv`: an MCP server for OpenMediaVault 7 and 8. It runs `omv-rpc` on the NAS over SSH (the system
+`ssh`, no SSH library). Sibling of `mcp-server-harmony`, `-sofabaton`, `-onkyo`, `-shieldtv`, `-webos`,
+`-batocera`, `-pixelcade`, and `-misterfpga`. The design and the task list are `docs/plans/v1.md`; sections 1 to
+7 apply to every change.
+
+## The gate
+
+Run it before every commit, through the repo's virtualenv. CI runs the same checks.
+
+```sh
+pytest && ruff check . && ruff format --check . && mypy && python scripts/sync_shared.py --check
+```
+
+A skipped test because a tool is missing is not a pass. Never skip, xfail, or loosen a test.
+
+## Layout
+
+One bullet per file or area, so a task adds its own line and touches no other.
+
+- `src/omv_mcp/__init__.py`: the version, and the only place it lives (`pyproject.toml` reads it)
+- `src/omv_mcp/app.py`: the `MCPServer` instance `mcp`, its lifespan (loads `Settings`; nothing talks to the NAS
+  at startup), and `get_settings()`. Tool modules import `mcp` from here, never from `server.py`
+- `src/omv_mcp/server.py`: imports `mcp` from `app`, then one `import omv_mcp.toolsets.<area>` line per tool module,
+  then `trim_tools(mcp)`. Exports a module-level `mcp` (the shared authorization test imports it). A plain
+  `import` and not `from .tools import <area>`, because ruff's isort merges the `from` form into one line
+- `src/omv_mcp/toolsets/__init__.py`: empty. The package is `toolsets` because the synced `tools.py` owns the name
+  `omv_mcp.tools`
+- `src/omv_mcp/toolsets/status.py`: `omv_get_status`
+- `src/omv_mcp/config.py`: `Settings` from `OMV_*` environment variables and `config.json`; `SETTINGS_ENV` maps
+  each variable to its field; a bad value becomes a sentence in `Settings.problems`, never an exception
+- `src/omv_mcp/errors.py`: `OmvError(ToolError)`, what a tool raises for anything the model or person can act on
+- `src/omv_mcp/assumptions.py`: `ASSUMPTIONS`, one `Assumption(...)` per entry; the record and the queries are
+  the shared `registry.py`
+- `src/omv_mcp/cli.py`: `serve` (stdio, or `--http` through `remote.add_http_arguments(default_port=8719,
+  default_path="/omv/mcp")`), `call`, `--version`; `check_health` is `/healthz` (a bare bool, answered before the
+  Access check)
+- **Shared with the siblings; the source of truth is mcp-server-shared. Do not edit these.**
+  `src/omv_mcp/remote.py`, `logsafe.py`, `tasks.py`, `ratelimit.py`, `registry.py`, `lookup.py`, `tools.py`,
+  `feedback.py`; `tests/test_remote.py`, `test_authorization.py`, `test_logsafe.py`, `test_tasks.py`,
+  `test_ratelimit.py`, `test_registry.py`, `test_lookup.py`, `test_feedback.py`, `test_tool_annotations.py`;
+  `scripts/sync_shared.py`; `deploy/alpine/commit.sh`; `shared.lock`. To change one, change it in
+  mcp-server-shared, then run `python scripts/sync_shared.py --update` here and commit the files together with
+  `shared.lock`. `--check` (CI's `shared-drift` job) fails on any difference from the locked commit, and a weekly
+  scheduled run also fails once mcp-server-shared `main` has moved past it
+- `scripts/smoke_stdio.py`: launches an installed server over stdio and checks the first exchange (CI's
+  `wheel-smoke` job runs it against the built wheel)
+- `tests/`: `conftest.py` (an autouse fixture that clears `OMV_*` and gives each test its own config directory;
+  `FakeRunner` is a placeholder until the runner task), `test_tools.py` (`TOOL_NAMES`), `test_config.py` (also
+  checks the README settings table against `config.py`), `test_cli.py`, `test_stdio.py`, `test_assumptions.py`.
+  Async tests use anyio's plugin, not pytest-asyncio
+
+## What changes together with a tool
+
+A tool is not done until all of these are in the same PR:
+
+1. its module under `src/omv_mcp/toolsets/`
+2. one import line in `src/omv_mcp/server.py`
+3. one line in `TOOL_NAMES` (`tests/test_tools.py`)
+4. one row in the README `## Tools` table and one in the tier table
+5. a `CHANGELOG.md` `[Unreleased]` bullet
+6. any new assumption: the `Assumption(...)` in `assumptions.py`, a row in the README verification table, and a
+   step in `HARDWARE_VALIDATION.md` (with a row in its "Which step confirms what" table)
+7. a line in this file's Layout
+
+## One entry per line
+
+Lists that several tasks add to are written one entry per line, so parallel branches add a line each and do not
+conflict: the imports in `server.py`, `TOOL_NAMES`, `ASSUMPTIONS`, `SETTINGS_ENV`, the README tables, and the
+fixture index. Add your line. Do not reflow, sort, or reorder anyone else's.
+
+## Rules for changes
+
+- **Every OMV call goes through the policy** (`policy.py`, from the runner task on). Nothing else may call the
+  runner. A method the policy has never heard of is a write; unknown is never a read.
+- **Writes are off by default** (`OMV_ALLOW_WRITES=0`). Write tools are always listed and refuse with one sentence
+  naming the switch. Write tools stage changes and never apply them.
+- Every tool: name `omv_<verb>_<noun>`, a `title`, explicit `ToolAnnotations` from the shared `tools.py` presets
+  (`open_world_hint` false), `@tier(...)` directly under `@mcp.tool`, arguments as `Annotated[T, Field(...)]`, a
+  `TypedDict` result, and a docstring written for the model. `tests/test_tools.py` enforces it.
+- Raise `OmvError` (a `ToolError`) for anything the model or person can act on, in one sentence.
+- **Don't invent OMV behavior.** Anything not confirmed on a real NAS is an `Assumption` (id `O-...`), cited as
+  `# ASSUMPTION <id>` where code depends on it, listed in the README verification table, and tied to a
+  `HARDWARE_VALIDATION.md` step. `tests/test_assumptions.py` enforces it. "Verified in the OMV source" is not
+  "verified on hardware".
+- Log to **stderr only**, through `logsafe`. Stdout is the MCP stdio transport.
+- Tests use `anyio` and an in-process `mcp.Client(server.mcp)`. They never contact a real NAS or any network host.
+- Do not copy code from other OpenMediaVault projects.
+- Init is OpenRC, never systemd. Use `vim` in any instruction.
+
+## This repository is public
+
+No real name, host, address, account, or employer anywhere: not in code, comments, tests, fixtures, docs,
+commit messages, branch names, issues, or pull requests. Use `nas.example.com`, `192.0.2.0/24`,
+`user@example.com`, and `mcp.example.com`. Household and network details stay in git-ignored config or runtime
+config outside the repo. Before committing, grep the staged diff for anything that looks real.
+
+## Writing
+
+Prose in docs, pull requests, and issues uses the Oxford comma and no en dashes or em dashes. Commits are
+authored as `Nick Andrade <SDNick484@users.noreply.github.com>`.
+
+## Status
+
+Scaffold only: one tool (`omv_get_status`), no NAS call yet, no assumptions. Nothing is verified on hardware.
+HARDWARE_VALIDATION.md is the checklist (the steps are written by the last v1 task).
+
+## Releases
+
+The version lives only in `src/omv_mcp/__init__.py`. Bump it and add a CHANGELOG.md section for every release.
+The release workflow arrives with the Alpine service task; CONTRIBUTING.md gets its steps then.
+
+## Commands
+
+```sh
+pip install -e ".[dev]" && pytest && ruff check . && ruff format --check . && mypy
+mcp-server-omv serve [--http] [--dry-run]
+mcp-server-omv call tools | call <tool> key=value
+python scripts/sync_shared.py --check [--latest]   # shared files vs mcp-server-shared
+python scripts/sync_shared.py --update             # take mcp-server-shared main
+```
