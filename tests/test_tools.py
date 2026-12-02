@@ -90,8 +90,8 @@ async def test_status_with_nothing_configured_still_answers():
     assert "OMV_HOST" in status["hint"]
 
 
-async def test_status_reports_what_is_enabled(monkeypatch):
-    monkeypatch.setenv("OMV_HOST", "nas.example.com")
+async def test_status_reports_what_is_enabled(fake_runner, monkeypatch):
+    # fake_runner sets OMV_HOST=nas.example.com and answers the NAS calls, so nothing starts ssh.
     monkeypatch.setenv("OMV_ALLOW_WRITES", "1")
     monkeypatch.setenv("OMV_DRY_RUN", "1")
     async with Client(server.mcp) as c:

@@ -30,7 +30,8 @@ One bullet per file or area, so a task adds its own line and touches no other.
   `import` and not `from .tools import <area>`, because ruff's isort merges the `from` form into one line
 - `src/omv_mcp/toolsets/__init__.py`: empty. The package is `toolsets` because the synced `tools.py` owns the name
   `omv_mcp.tools`
-- `src/omv_mcp/toolsets/status.py`: `omv_get_status`
+- `src/omv_mcp/toolsets/status.py`: `omv_get_status`: the configuration, then the NAS's version, health, and capabilities;
+  it always answers, with `error` saying what failed when the NAS cannot be reached
 - `src/omv_mcp/config.py`: `Settings` from `OMV_*` environment variables and `config.json`; `SETTINGS_ENV` maps
   each variable to its field; a bad value becomes a sentence in `Settings.problems`, never an exception
 - `src/omv_mcp/errors.py`: `OmvError(ToolError)`, what a tool raises for anything the model or person can act on,
@@ -39,12 +40,22 @@ One bullet per file or area, so a task adds its own line and touches no other.
   maps every failure to an error (`Failure`), and accepts only a `policy.Permit`
 - `src/omv_mcp/policy.py`: `check()` decides every call and is the only maker of a `Permit`; `DENY` and `GRANTS`
   are data, one entry per line; `Origin` says which part of the server is calling (`RPC` for `omv_rpc`)
-- `src/omv_mcp/client.py`: `OmvClient.call(service, method, params, origin=...)`: the policy, then the runner
+- `src/omv_mcp/client.py`: `OmvClient.call(service, method, params, origin=...)`: the policy, then the runner. What
+  tool modules use from it, instead of writing their own: `await client.capabilities()` (cached, detected from
+  `System.getInformation`, `Plugin.enumeratePlugins`, and probes; `omv_major`, `plugins`, `services`, `supported`;
+  read again after an SSH failure), `await client.has_service("MdMgmt")` (one of `OPTIONAL_SERVICES`: MdMgmt, SMB,
+  NFS, Rsyncd, Smart, Apt), and `await client.list_all(service, method, params)` (pages a `{start, limit}` list RPC
+  and returns the `data` rows). `client.reachable` is what `/healthz` reads
+- `src/omv_mcp/sizes.py`: byte sizes for results, shared by storage and shares: `size(value)` gives
+  `{"bytes", "human"}` (`"1.8 TiB"`) or None, `to_bytes()` reads what OMV sent (int, float, or digit string)
+- `src/omv_mcp/doctor.py`: `check` and `doctor` (layer by layer), and `doctor --dump DIR`, which records the calls in
+  `DUMP_CALLS` as scrubbed fixture files (`Scrubber`: addresses, serials, WWNs, keys, e-mail addresses; one entry
+  per line, add yours when a task needs a fixture from a real NAS)
 - `src/omv_mcp/assumptions.py`: `ASSUMPTIONS`, one `Assumption(...)` per entry; the record and the queries are
   the shared `registry.py`
 - `src/omv_mcp/cli.py`: `serve` (stdio, or `--http` through `remote.add_http_arguments(default_port=8719,
-  default_path="/omv/mcp")`), `call`, `--version`; `check_health` is `/healthz` (a bare bool, answered before the
-  Access check)
+  default_path="/omv/mcp")`), `call`, `check`, `doctor`, `--version`; `check_health` is `/healthz` (a bare bool, answered before the
+  Access check; false only while the NAS is known to be unreachable)
 - **Shared with the siblings; the source of truth is mcp-server-shared. Do not edit these.**
   `src/omv_mcp/remote.py`, `logsafe.py`, `tasks.py`, `ratelimit.py`, `registry.py`, `lookup.py`, `tools.py`,
   `feedback.py`; `tests/test_remote.py`, `test_authorization.py`, `test_logsafe.py`, `test_tasks.py`,
@@ -67,7 +78,9 @@ One bullet per file or area, so a task adds its own line and touches no other.
   `test_assumptions.py`, `test_deploy.py` (the service files are OpenRC, the env template holds placeholders only,
   `release.yml` triggers only on a `v*` tag). Async tests use anyio's plugin, not pytest-asyncio
 - `tests/fixtures/`: `omv7/` and `omv8/`, `<Service>.<method>.json` and `.error.json`, each with `_source`; its
-  `README.md` has the format and the index, one row per file
+  `README.md` has the format and the index, one row per file. The NAS in them is `nas`: a system disk, two data disks,
+  one external NVMe drive, SMB and NFS, and the md plugin on `omv7/` only, so both paths are tested. Extend these
+  files rather than adding a second NAS
 - `tests/test_runner.py` (with `tests/stub_ssh.py`, the portable stand-in for `ssh`) and `tests/test_policy.py`
 
 ## What changes together with a tool
@@ -122,8 +135,8 @@ authored as `Nick Andrade <SDNick484@users.noreply.github.com>`.
 
 ## Status
 
-One tool (`omv_get_status`, which makes no NAS call yet), the SSH runner, and the call policy. Nothing is verified
-on hardware.
+One tool (`omv_get_status`), the SSH runner, the call policy, and version and capability detection. Nothing is
+verified on hardware.
 HARDWARE_VALIDATION.md is the checklist (the steps are written by the last v1 task).
 
 ## Releases

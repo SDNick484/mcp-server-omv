@@ -50,6 +50,12 @@ def get_client() -> OmvClient:
     return _client
 
 
+def current_client() -> OmvClient | None:
+    """The client if one has been built, else None. Unlike ``get_client()`` it never builds one: ``/healthz`` uses
+    it so a probe cannot be the thing that first contacts the NAS."""
+    return _client
+
+
 @asynccontextmanager
 async def lifespan(_server: MCPServer) -> AsyncIterator[None]:
     """Load the settings at startup, and say what is wrong with them (stderr only)."""

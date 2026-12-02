@@ -1,0 +1,5 @@
+{
+  "_source": "Hand-built from the openmediavault source (master, 8.8.1): NFS.getSettings; a subset of the fields, the probe only needs it to answer. A made-up NAS named nas. Replace with a hardware recording (HARDWARE_VALIDATION.md step 2).",
+  "enable": true,
+  "numproc": 8
+}

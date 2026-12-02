@@ -1,0 +1,22 @@
+{
+  "_source": "Hand-built from the openmediavault source (7.x, 7.7.24): System.getInformation, admin context. A made-up NAS named nas. Replace with a hardware recording (HARDWARE_VALIDATION.md step 2).",
+  "hostname": "nas",
+  "version": "7.7.24-7 (Sandworm)",
+  "cpuModelName": "Intel(R) N100",
+  "cpuCores": 4,
+  "kernel": "Linux 6.12.43+deb12-amd64",
+  "uptime": 1209600.37,
+  "loadAverage": {
+    "1min": 0.21,
+    "5min": 0.34,
+    "15min": 0.29
+  },
+  "memTotal": 16637394944,
+  "memFree": 9124577280,
+  "memUsed": 2310270976,
+  "memAvailable": 14052671488,
+  "configDirty": false,
+  "dirtyModules": [],
+  "rebootRequired": false,
+  "availablePkgUpdates": 3
+}

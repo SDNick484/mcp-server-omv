@@ -1,0 +1,40 @@
+{
+  "_source": "Hand-built from the openmediavault source (master, 8.8.1): Plugin.enumeratePlugins; the shape is unverified (O-PLUGIN-LIST). A made-up NAS named nas. Replace with a hardware recording (HARDWARE_VALIDATION.md step 2).",
+  "_result": [
+    {
+      "name": "openmediavault-compose",
+      "version": "8.0.2-1",
+      "installed": true,
+      "shortdescription": "Docker compose plugin",
+      "repository": "openmediavault"
+    },
+    {
+      "name": "openmediavault-md",
+      "version": "8.0.1-1",
+      "installed": false,
+      "shortdescription": "Software RAID (mdadm) management",
+      "repository": "openmediavault"
+    },
+    {
+      "name": "openmediavault-omvextrasorg",
+      "version": "8.0.0",
+      "installed": true,
+      "shortdescription": "OMV-Extras.org plugin",
+      "repository": "openmediavault"
+    },
+    {
+      "name": "openmediavault-sharerootfs",
+      "version": "8.0-1",
+      "installed": false,
+      "shortdescription": "Share the root filesystem",
+      "repository": "openmediavault"
+    },
+    {
+      "name": "openmediavault-wetty",
+      "version": "8.0-1",
+      "installed": false,
+      "shortdescription": "Web based terminal",
+      "repository": "openmediavault"
+    }
+  ]
+}
