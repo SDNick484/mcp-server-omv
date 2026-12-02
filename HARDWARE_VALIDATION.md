@@ -783,7 +783,7 @@ Confirms: no registry assumption (the policy is code under test; this is the che
 
 Needs steps 1 and 2 to have passed. Run this in an Alpine Linux container or VM that is not the machine you have
 used so far (a Proxmox LXC, say), as root there. It needs TCP to the NAS's SSH port. The service is the same server,
-run by OpenRC as user `mcp-omv` on port 8719, with its settings in `/etc/mcp-server-omv/env` and its SSH key and
+run by OpenRC as user `mcp-omv` on port 8710, with its settings in `/etc/mcp-server-omv/env` and its SSH key and
 `known_hosts` in `/var/lib/mcp-server-omv`.
 
 ```sh
@@ -801,15 +801,15 @@ settings (the file is `root:mcp-omv`, mode 0640):
 vim /etc/mcp-server-omv/env        # uncomment and set OMV_HOST=nas.example.com; leave OMV_SSH_KEY as it is
 rc-service mcp-server-omv start
 rc-service mcp-server-omv status
-curl -fsS http://127.0.0.1:8719/healthz
-curl -fsS http://127.0.0.1:8719/omv/mcp/healthz
+curl -fsS http://127.0.0.1:8710/healthz
+curl -fsS http://127.0.0.1:8710/omv/mcp/healthz
 ```
 
 Expected: `status` says started, and each `curl` prints JSON with `"status": "ok"` (and the installed `commit` and
 `repo`). Now one real MCP session against the service, the way CI's smoke test does it, but with a NAS configured:
 
 ```sh
-URL=http://127.0.0.1:8719/omv/mcp
+URL=http://127.0.0.1:8710/omv/mcp
 H='-H Content-Type:application/json -H Accept:application/json,text/event-stream'
 SID=$(curl -fsS -D - -o /dev/null $H "$URL" -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"check","version":"0"}}}' \
   | tr -d '\r' | awk -F': ' 'tolower($1)=="mcp-session-id" {print $2}')
@@ -837,10 +837,10 @@ Write down whether the log named the NAS. Then the unreachable case:
 vim /etc/mcp-server-omv/env        # set OMV_HOST=nas.invalid
 rc-service mcp-server-omv restart
 # repeat the three curl lines of the MCP session above (a new session), then:
-curl -i http://127.0.0.1:8719/healthz
+curl -i http://127.0.0.1:8710/healthz
 vim /etc/mcp-server-omv/env        # put OMV_HOST back
 rc-service mcp-server-omv restart
-curl -fsS http://127.0.0.1:8719/healthz
+curl -fsS http://127.0.0.1:8710/healthz
 ```
 
 Expected: with the bad host, `omv_get_status` still answers, with `error` saying the NAS could not be reached, and
@@ -863,7 +863,7 @@ below: `mcp.example.com` (the public host name), `<team>.cloudflareaccess.com` (
 `/etc/mcp-server-omv/env` (mode 0640) and the Cloudflare dashboard, never in the repository.
 
 In Cloudflare Zero Trust: a tunnel whose public hostname `mcp.example.com` (path `/omv/mcp`) points at
-`http://127.0.0.1:8719` (run `cloudflared` in the same container, or in host network mode beside it), and an Access
+`http://127.0.0.1:8710` (run `cloudflared` in the same container, or in host network mode beside it), and an Access
 application for `mcp.example.com/omv/mcp` with Managed OAuth on and a policy that admits only you. Then:
 
 ```sh
@@ -881,8 +881,8 @@ carries a valid Access assertion.) Then three checks that nothing gets in withou
 
 ```sh
 curl -i https://mcp.example.com/omv/mcp
-curl -i -H 'Cf-Connecting-IP: 203.0.113.7' http://127.0.0.1:8719/omv/mcp -H 'Content-Type: application/json' -d '{}'
-curl -i http://127.0.0.1:8719/omv/mcp/healthz
+curl -i -H 'Cf-Connecting-IP: 203.0.113.7' http://127.0.0.1:8710/omv/mcp -H 'Content-Type: application/json' -d '{}'
+curl -i http://127.0.0.1:8710/omv/mcp/healthz
 ```
 
 Expected: the first, from any machine without an Access login, is answered by Cloudflare (a redirect to the Access

@@ -191,7 +191,7 @@ def test_the_readme_has_no_address_outside_the_documentation_ranges():
         ("192.0.2.10", False),
         ("198.51.100.7", False),
         ("203.0.113.254", False),
-        ("127.0.0.1:8719", False),
+        ("127.0.0.1:8710", False),
         ("2001:db8::1", False),
         ("172.16.0.5", True),
         ("10.0.0.5", True),

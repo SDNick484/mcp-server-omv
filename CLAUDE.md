@@ -58,7 +58,7 @@ One bullet per file or area, so a task adds its own line and touches no other.
   per line, add yours when a task needs a fixture from a real NAS). `tests/test_doctor.py`
 - `src/omv_mcp/assumptions.py`: `ASSUMPTIONS`, one `Assumption(...)` per entry; the record and the queries are
   the shared `registry.py`
-- `src/omv_mcp/cli.py`: `serve` (stdio, or `--http` through `remote.add_http_arguments(default_port=8719,
+- `src/omv_mcp/cli.py`: `serve` (stdio, or `--http` through `remote.add_http_arguments(default_port=8710,
   default_path="/omv/mcp")`), `call`, `check`, `doctor`, `--version`; `check_health` is `/healthz` (a bare bool, answered before the
   Access check; false only while the NAS is known to be unreachable)
 - **Shared with the siblings; the source of truth is mcp-server-shared. Do not edit these.**
@@ -70,7 +70,7 @@ One bullet per file or area, so a task adds its own line and touches no other.
   `shared.lock`. `--check` (CI's `shared-drift` job) fails on any difference from the locked commit, and a weekly
   scheduled run also fails once mcp-server-shared `main` has moved past it
 - `deploy/alpine/`: the OpenRC service (`install.sh`, `mcp-server-omv.initd`, `run.sh`, `env.example`, and
-  `smoke-test.sh`, which CI's `alpine` job runs in `python:3.12-alpine`). User `mcp-omv`, port 8719, settings in
+  `smoke-test.sh`, which CI's `alpine` job runs in `python:3.12-alpine`). User `mcp-omv`, port 8710, settings in
   `/etc/mcp-server-omv/env`, the SSH key and `known_hosts` in `/var/lib/mcp-server-omv`; an upgrade never
   overwrites any of them. `commit.sh` there is synced (see below)
 - `.github/workflows/release.yml`: PyPI trusted publishing on a `v*` tag, after the tag, `__version__`, and

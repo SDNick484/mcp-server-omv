@@ -250,7 +250,7 @@ To share one instance between clients through a Cloudflare Tunnel with Cloudflar
 
 ```sh
 CF_ACCESS_TEAM_DOMAIN=example.cloudflareaccess.com CF_ACCESS_AUD=<aud tag> \
-  mcp-server-omv serve --http --public-host mcp.example.com     # 127.0.0.1:8719/omv/mcp
+  mcp-server-omv serve --http --public-host mcp.example.com     # 127.0.0.1:8710/omv/mcp
 ```
 
 `GET /healthz` and `GET /omv/mcp/healthz` answer 200 while the process is up, and 503 while the NAS is known to be
@@ -264,7 +264,7 @@ The server listens on loopback and `cloudflared` publishes it; Access decides wh
 1. In Cloudflare Zero Trust, add a self-hosted Access application for `mcp.example.com` with a policy that allows
    only you (for example, your email by one-time PIN). Copy its **Application Audience (AUD) tag** (`<aud tag>`);
    your team domain is `example.cloudflareaccess.com`.
-2. Route the tunnel's public hostname `mcp.example.com` to `http://127.0.0.1:8719` (run `cloudflared` on the same
+2. Route the tunnel's public hostname `mcp.example.com` to `http://127.0.0.1:8710` (run `cloudflared` on the same
    host so the server can stay on loopback).
 3. Give the server the team domain, the AUD tag, and the public host (the Alpine file below has the lines).
 4. In your MCP client, add a remote server at `https://mcp.example.com/omv/mcp`.
@@ -280,7 +280,7 @@ does not trust a request just because it came through the tunnel.
 `deploy/alpine/install.sh` installs it as an OpenRC service: a venv in `/opt/mcp-server-omv`, a `mcp-omv` system
 user, settings in `/etc/mcp-server-omv/env` (mode 0640), the SSH key and `known_hosts` in
 `/var/lib/mcp-server-omv` (mode 0700, the service user's own), logs in `/var/log/mcp-server-omv/server.log`, and
-`supervise-daemon` restarting it if it exits. It listens on port 8719. The LXC needs TCP to the NAS's SSH port.
+`supervise-daemon` restarting it if it exits. It listens on port 8710. The LXC needs TCP to the NAS's SSH port.
 
 ```sh
 git clone https://github.com/SDNick484/mcp-server-omv.git && cd mcp-server-omv
@@ -289,7 +289,7 @@ vim /etc/mcp-server-omv/env              # OMV_HOST, MCP_PUBLIC_HOSTS, CF_ACCESS
 su -s /bin/sh mcp-omv -c 'set -a; . /etc/mcp-server-omv/env; set +a; \
   OMV_SSH_KNOWN_HOSTS=/var/lib/mcp-server-omv/known_hosts /opt/mcp-server-omv/venv/bin/mcp-server-omv check'
 rc-update add mcp-server-omv default && rc-service mcp-server-omv start
-curl http://127.0.0.1:8719/omv/mcp/healthz
+curl http://127.0.0.1:8710/omv/mcp/healthz
 ```
 
 Re-running `install.sh` upgrades the code and keeps the settings, the key, and `known_hosts`. To turn writes on,

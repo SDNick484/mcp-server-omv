@@ -82,4 +82,4 @@ if [ -r "$STATE/id_ed25519.pub" ]; then
 fi
 echo "Next: set OMV_HOST and the Access settings in $ETC/env (vim), then start:"
 echo "  rc-update add mcp-server-omv default && rc-service mcp-server-omv start"
-echo "  curl http://127.0.0.1:8719/omv/mcp/healthz"
+echo "  curl http://127.0.0.1:8710/omv/mcp/healthz"
