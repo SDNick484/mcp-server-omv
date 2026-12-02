@@ -23,7 +23,8 @@ One bullet per file or area, so a task adds its own line and touches no other.
 
 - `src/omv_mcp/__init__.py`: the version, and the only place it lives (`pyproject.toml` reads it)
 - `src/omv_mcp/app.py`: the `MCPServer` instance `mcp`, its lifespan (loads `Settings`; nothing talks to the NAS
-  at startup), and `get_settings()`. Tool modules import `mcp` from here, never from `server.py`
+  at startup), `get_settings()`, and `get_client()` (one `OmvClient` per run; `make_runner` is what tests swap).
+  Tool modules import `mcp` from here, never from `server.py`
 - `src/omv_mcp/server.py`: imports `mcp` from `app`, then one `import omv_mcp.toolsets.<area>` line per tool module,
   then `trim_tools(mcp)`. Exports a module-level `mcp` (the shared authorization test imports it). A plain
   `import` and not `from .tools import <area>`, because ruff's isort merges the `from` form into one line
@@ -32,7 +33,13 @@ One bullet per file or area, so a task adds its own line and touches no other.
 - `src/omv_mcp/toolsets/status.py`: `omv_get_status`
 - `src/omv_mcp/config.py`: `Settings` from `OMV_*` environment variables and `config.json`; `SETTINGS_ENV` maps
   each variable to its field; a bad value becomes a sentence in `Settings.problems`, never an exception
-- `src/omv_mcp/errors.py`: `OmvError(ToolError)`, what a tool raises for anything the model or person can act on
+- `src/omv_mcp/errors.py`: `OmvError(ToolError)`, what a tool raises for anything the model or person can act on,
+  and its subclasses `OmvDenied` (policy), `OmvTransportError` (SSH, sudo, timeout), and `OmvRpcError` (`code`)
+- `src/omv_mcp/runner.py`: `SshRunner`, the only code that starts `ssh`; builds the one `omv-rpc` command line,
+  maps every failure to an error (`Failure`), and accepts only a `policy.Permit`
+- `src/omv_mcp/policy.py`: `check()` decides every call and is the only maker of a `Permit`; `DENY` and `GRANTS`
+  are data, one entry per line; `Origin` says which part of the server is calling (`RPC` for `omv_rpc`)
+- `src/omv_mcp/client.py`: `OmvClient.call(service, method, params, origin=...)`: the policy, then the runner
 - `src/omv_mcp/assumptions.py`: `ASSUMPTIONS`, one `Assumption(...)` per entry; the record and the queries are
   the shared `registry.py`
 - `src/omv_mcp/cli.py`: `serve` (stdio, or `--http` through `remote.add_http_arguments(default_port=8719,
@@ -55,10 +62,13 @@ One bullet per file or area, so a task adds its own line and touches no other.
 - `scripts/smoke_stdio.py`: launches an installed server over stdio and checks the first exchange (CI's
   `wheel-smoke` job runs it against the built wheel)
 - `tests/`: `conftest.py` (an autouse fixture that clears `OMV_*` and gives each test its own config directory;
-  `FakeRunner` is a placeholder until the runner task), `test_tools.py` (`TOOL_NAMES`), `test_config.py` (also
-  checks the README settings table against `config.py`), `test_cli.py`, `test_stdio.py`, `test_assumptions.py`,
-  `test_deploy.py` (the service files are OpenRC, the env template holds placeholders only, `release.yml`
-  triggers only on a `v*` tag). Async tests use anyio's plugin, not pytest-asyncio
+  `FakeRunner` and its `fake_runner` fixture, documented in its docstring), `test_tools.py` (`TOOL_NAMES`),
+  `test_config.py` (also checks the README settings table against `config.py`), `test_cli.py`, `test_stdio.py`,
+  `test_assumptions.py`, `test_deploy.py` (the service files are OpenRC, the env template holds placeholders only,
+  `release.yml` triggers only on a `v*` tag). Async tests use anyio's plugin, not pytest-asyncio
+- `tests/fixtures/`: `omv7/` and `omv8/`, `<Service>.<method>.json` and `.error.json`, each with `_source`; its
+  `README.md` has the format and the index, one row per file
+- `tests/test_runner.py` (with `tests/stub_ssh.py`, the portable stand-in for `ssh`) and `tests/test_policy.py`
 
 ## What changes together with a tool
 
@@ -112,7 +122,8 @@ authored as `Nick Andrade <SDNick484@users.noreply.github.com>`.
 
 ## Status
 
-Scaffold only: one tool (`omv_get_status`), no NAS call yet, no assumptions. Nothing is verified on hardware.
+One tool (`omv_get_status`, which makes no NAS call yet), the SSH runner, and the call policy. Nothing is verified
+on hardware.
 HARDWARE_VALIDATION.md is the checklist (the steps are written by the last v1 task).
 
 ## Releases
