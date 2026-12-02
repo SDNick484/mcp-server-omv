@@ -1,0 +1,4 @@
+{
+  "_source": "Hand-built from the openmediavault source (master, 8.8.1): Config.revertChanges {} restores the last applied configuration and returns nothing (O-REVERT). Replace with a hardware recording (HARDWARE_VALIDATION.md step 8).",
+  "_result": null
+}

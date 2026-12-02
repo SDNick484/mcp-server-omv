@@ -265,6 +265,77 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "not they return secrets, but a secret under another key name would pass the redactor",
         "low",
     ),
+    Assumption(
+        "O-SHARE-SET",
+        "`ShareMgmt.set {uuid, name, reldirpath, comment, mntentref, mode}` creates a shared folder when `uuid` is "
+        "`fa4b1c66-ef79-11e5-87a0-0002b3a176b4` (OMV's uuid for a new object); `mntentref` is the `uuid` of a "
+        "`ShareMgmt.getCandidates` entry, `reldirpath` is relative to that filesystem's mount point, and `mode` is "
+        "one of `700`, `750`, `755`, `770`, `775` (the web interface's default), or `777`. OMV creates the directory "
+        "on disk during the call, before any apply. It refuses a name that is already taken.",
+        "openmediavault source, rpc/sharemgmt.inc set and the shared folder form (7.x at 7.7.24 and master at "
+        "8.8.1), as read for docs/plans/v1.md section 3; the list of modes is from the web interface's form",
+        "medium",
+    ),
+    Assumption(
+        "O-SMB-SET-DEFAULTS",
+        "`SMB.setShare` requires every field in this server's SMB defaults table (README, 'SMB share defaults') "
+        "plus `uuid`, `sharedfolderref`, `comment`, `guest`, `readonly`, and `browseable`, and accepts a new share "
+        "with the new-object uuid. Each fixed value means what the table says (for example `inheritacls` true makes "
+        "new files inherit the folder's ACLs) and none of them opens the share wider than the tool's arguments do. "
+        "An empty `extraoptions` adds nothing to the share's section of smb.conf.",
+        "openmediavault source, rpc/smb.inc setShare and its schema (7.x and master), as read for docs/plans/v1.md "
+        "section 3; the meaning of each default is from the web interface's share form, not checked",
+        "medium",
+    ),
+    Assumption(
+        "O-NFS-SET",
+        "`NFS.setShare {uuid, sharedfolderref, mntentref, client, options, extraoptions, comment}` with the new-object "
+        "uuid as both `uuid` and `mntentref` creates an NFS share: OMV makes the bind mount under its export "
+        "directory itself and fills `mntentref` in. `options` is written into /etc/exports as given (a "
+        "comma-separated list such as `subtree_check,insecure,ro`), and `client` takes one host name, address, or "
+        "CIDR network.",
+        "openmediavault source, rpc/nfs.inc setShare (7.x and master), as read for docs/plans/v1.md section 3; that "
+        "a new share's mntentref is the new-object uuid is read from the web interface's form, not checked",
+        "low",
+    ),
+    Assumption(
+        "O-DIRTY-MODULES",
+        "`System.getInformation`'s `configDirty` is true while configuration changes are staged and not applied, "
+        "and `dirtyModules` lists the modules they touch (short names such as `samba`, `nfs`, or `sharedfolders`); "
+        "both are cleared by an apply or a revert. There is no `Config.getDirty`, and `Config.isDirty` is not used "
+        "(the policy refuses every `Config` read).",
+        "openmediavault source, rpc/system.inc getInformation and the dirty-modules file the engine keeps (7.x and "
+        "master), as read for docs/plans/v1.md section 3",
+        "medium",
+    ),
+    Assumption(
+        "O-APPLY",
+        "`Config.applyChangesBg {modules: [], force: false}` applies every dirty module as a background job and "
+        "answers with its status file; the job ends `running: false` when the apply worked and fails through "
+        "`Exec.getOutput` with an RPC error carrying OMV's message when a module failed to apply, in which case the "
+        "modules that were not applied stay dirty. A successful apply clears `dirtyModules`.",
+        "openmediavault source, rpc/config.inc applyChanges and applyChangesBg (7.x and master), as read for "
+        "docs/plans/v1.md section 3; what stays dirty after a failure is not checked",
+        "medium",
+    ),
+    Assumption(
+        "O-REVERT",
+        "`Config.revertChanges {}` (no filename) restores the configuration as it was at the last apply and clears "
+        "the dirty modules, synchronously. It does not remove directories a shared folder creation already made on "
+        "disk.",
+        "openmediavault source, rpc/config.inc revertChanges (7.x and master), as read for docs/plans/v1.md section 3; "
+        "that the filename may be left out, and what happens to created directories, are not checked",
+        "medium",
+    ),
+    Assumption(
+        "O-SET-MARKS-DIRTY",
+        "`ShareMgmt.set`, `SMB.setShare`, and `NFS.setShare` only stage: each writes the configuration database and "
+        "marks its modules dirty, and none of them rewrites a service's configuration or restarts it until the "
+        "changes are applied.",
+        "openmediavault source, the RPC set methods and the module dirty marks (7.x and master), as read for "
+        "docs/plans/v1.md section 5; that no set call applies by itself is not checked",
+        "medium",
+    ),
 )
 
 # by_id, not a dict comprehension: a repeated id fails at import instead of silently dropping an entry.

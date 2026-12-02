@@ -29,6 +29,12 @@ TOOL_NAMES = {
     "omv_start_job",
     "omv_get_job",
     "omv_stop_job",
+    "omv_get_pending_changes",
+    "omv_create_shared_folder",
+    "omv_create_smb_share",
+    "omv_create_nfs_share",
+    "omv_apply_changes",
+    "omv_revert_changes",
 }
 
 # This server has no power-off tier (the shared remote.py knows it, but nothing here powers a device off).

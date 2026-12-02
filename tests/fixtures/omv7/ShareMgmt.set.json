@@ -1,0 +1,10 @@
+{
+  "_source": "Hand-built from the openmediavault source (7.x, 7.7.24): ShareMgmt.set for a new shared folder answers with the stored object, its new uuid filled in (O-SHARE-SET). Replace with a hardware recording (HARDWARE_VALIDATION.md step 8).",
+  "uuid": "a1000000-0000-4000-8000-000000000005",
+  "name": "photos",
+  "reldirpath": "photos/",
+  "comment": "",
+  "mntentref": "5c0e2b0a-3b5e-4a7a-9d0e-6a1f1c2d3e01",
+  "mode": "775",
+  "privileges": []
+}

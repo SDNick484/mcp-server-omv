@@ -99,6 +99,12 @@ One bullet per file or area, so a task adds its own line and touches no other.
   `app.py`'s lifespan stops the followers with `stop_background_tasks` on shutdown
 - `src/omv_mcp/toolsets/jobs.py`: `omv_start_job` (`refresh_updates`, or `smart_test` from an existing SMART schedule;
   dry run covers both), `omv_get_job`, `omv_stop_job`; `tests/test_jobs.py` tests both modules
+- `src/omv_mcp/toolsets/changes.py`: `omv_get_pending_changes` (from `System.getInformation`, never `Config.isDirty`),
+  `omv_apply_changes` (`costly`; `Config.applyChangesBg` through `jobs.run_job` with `Origin.CHANGES`, waits `APPLY_WAIT`),
+  and `omv_revert_changes`; the journal of staged lines (`record_staged`, one per client) and the helpers the write
+  tools use (`stage_check`, `read_pending`, `StageResult`). The create tools are at the end of `toolsets/shares.py`
+  (`SMB_DEFAULTS` is the README's SMB defaults table). `tests/test_shares_write.py` (its `StagingNas` fake keeps the
+  dirty modules) and `tests/test_changes.py`
 
 ## What changes together with a tool
 

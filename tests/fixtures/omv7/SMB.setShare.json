@@ -1,0 +1,22 @@
+{
+  "_source": "Hand-built from the openmediavault source (7.x, 7.7.24): SMB.setShare for a new share answers with the stored object, its new uuid filled in (O-SMB-SET-DEFAULTS). Replace with a hardware recording (HARDWARE_VALIDATION.md step 8).",
+  "uuid": "b2000000-0000-4000-8000-000000000004",
+  "enable": true,
+  "sharedfolderref": "a1000000-0000-4000-8000-000000000004",
+  "comment": "",
+  "guest": "no",
+  "readonly": false,
+  "browseable": true,
+  "recyclebin": false,
+  "recyclemaxsize": 0,
+  "recyclemaxage": 0,
+  "hidedotfiles": true,
+  "inheritacls": true,
+  "inheritpermissions": false,
+  "easupport": false,
+  "storedosattributes": false,
+  "hostsallow": "",
+  "hostsdeny": "",
+  "audit": false,
+  "extraoptions": ""
+}

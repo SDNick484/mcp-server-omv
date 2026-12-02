@@ -422,6 +422,122 @@ Confirms: **O-BG-FILENAME**, **O-EXEC-OUTPUT**, **O-EXEC-DELETES**, **O-EXEC-STO
 
 ---
 
+## 8. Shares, write side, and two-phase apply
+
+Needs steps 4 and 6 to have passed. This step changes the NAS: use a filesystem you can write a test folder to, and
+names nothing else uses (`mcp-test` and `mcp-test2` below). The server cannot delete anything, so the cleanup at
+the end is done in the web interface. First by hand, the pending state the tools read:
+
+```sh
+ssh -o BatchMode=yes -i ~/.ssh/omv-mcp omv-mcp@nas.example.com -- \
+  "sudo -n /usr/sbin/omv-rpc -u admin System getInformation '{}'" \
+  | python -c 'import json, sys; i = json.load(sys.stdin); print(i["configDirty"], i["dirtyModules"])'
+```
+
+Expected: `False []` when the web interface shows no pending-changes banner.
+
+Then dry run, which must send no write:
+
+```sh
+export OMV_HOST=nas.example.com OMV_SSH_KEY=~/.ssh/omv-mcp
+mcp-server-omv call omv_create_shared_folder name=mcp-test filesystem=<label>
+OMV_ALLOW_WRITES=1 OMV_DRY_RUN=1 mcp-server-omv call omv_create_shared_folder name=mcp-test filesystem=<label>
+```
+
+Expected: the first is refused in one sentence naming `OMV_ALLOW_WRITES=1`; the second answers `outcome: "dry_run"`
+and the web interface shows no new folder and no banner. Use the label `omv_list_filesystems` shows for `<label>`.
+
+The rest runs in one process, because the staged-change list and the apply job are kept in memory, and because
+`omv_apply_changes` asks for confirmation. Save this as `changes-check.py` outside the repository and run it with
+the repository's venv; it prints each answer and asks you to type `yes` before the apply:
+
+```python
+import json, sys, anyio
+from mcp import Client
+from mcp.types import ElicitResult
+from omv_mcp import server
+
+
+async def confirm(context, params):
+    print(params.message)
+    return ElicitResult(action="accept", content={"confirm": input("Type yes to confirm: ").strip() == "yes"})
+
+
+async def main(steps):
+    async with Client(server.mcp, elicitation_callback=confirm) as c:
+        for tool, args in steps:
+            result = await c.call_tool(tool, args)
+            print(f"== {tool} {json.dumps(args)}")
+            print(result.content[0].text if result.is_error else json.dumps(result.structured_content, indent=2))
+
+
+anyio.run(main, json.loads(sys.argv[1]))
+```
+
+```sh
+export OMV_ALLOW_WRITES=1
+python changes-check.py '[
+  ["omv_create_shared_folder", {"name": "mcp-test", "filesystem": "<label>", "comment": "MCP test"}],
+  ["omv_create_smb_share", {"shared_folder": "mcp-test"}],
+  ["omv_create_nfs_share", {"shared_folder": "mcp-test", "client": "192.0.2.0/24"}],
+  ["omv_get_pending_changes", {}],
+  ["omv_apply_changes", {}],
+  ["omv_get_pending_changes", {}],
+  ["omv_create_shared_folder", {"name": "mcp-test", "filesystem": "<label>", "comment": "MCP test"}],
+  ["omv_create_smb_share", {"shared_folder": "mcp-test"}],
+  ["omv_create_smb_share", {"shared_folder": "mcp-test", "read_only": true}],
+  ["omv_create_nfs_share", {"shared_folder": "mcp-test", "client": "*"}]
+]'
+```
+
+Put your LAN's network in place of `192.0.2.0/24`. Expected, in order: the folder is `staged`, its `detail` says
+the directory was created on disk now, and before anything is applied the web interface's Shared Folders page lists
+`mcp-test` and the directory exists under the filesystem's mount point. Run the `System getInformation` command
+above at this point: `True` and a non-empty module list. The SMB and NFS shares are `staged`, each `pending` growing;
+note the module names. `omv_get_pending_changes` shows `dirty: true`, those modules, and three
+`staged_by_this_server` lines. The apply asks for confirmation, then answers `outcome: "applied"` with OMV's output
+in `lines` and `pending` empty; the web interface's banner is gone and `omv_get_pending_changes` shows nothing
+staged. Then: the same folder and the same SMB share are `unchanged`, the read-only SMB share is refused as a
+duplicate, and client `*` is refused because `allow_any_client` is not set. Finally check from a client:
+`smbclient -L nas.example.com -N` (or the Network view of a file manager) lists `mcp-test`, `showmount -e
+nas.example.com` lists the export for your network, and the share's settings in the web interface (SMB/CIFS,
+Shares, edit `mcp-test`) match the README's "SMB share defaults" table, with nothing in its extra options.
+
+Then a revert:
+
+```sh
+python changes-check.py '[
+  ["omv_create_shared_folder", {"name": "mcp-test2", "filesystem": "<label>"}],
+  ["omv_get_pending_changes", {}],
+  ["omv_revert_changes", {}],
+  ["omv_get_pending_changes", {}]
+]'
+```
+
+Expected: the revert answers `outcome: "reverted"`, `dropped_modules` lists what was pending, `dropped_staged` the
+one `mcp-test2` line, and its `detail` says directories stay on disk. The web interface no longer lists `mcp-test2`
+and shows no banner, but the `mcp-test2` directory is still under the mount point. `mcp-test` and its shares are
+untouched.
+
+Clean up in the web interface: delete the SMB and NFS shares of `mcp-test`, then the shared folder, apply, and
+remove the `mcp-test` and `mcp-test2` directories on the NAS.
+
+If `ShareMgmt.set` refuses the params, does not create the directory at call time, or rejects one of the modes
+listed in `MODES`, **O-SHARE-SET** is contradicted. If `SMB.setShare` refuses for a missing field (OMV names it), or
+a default does not mean what the README says, **O-SMB-SET-DEFAULTS** is contradicted: keep the error. If
+`NFS.setShare` refuses the new-object `mntentref`, or the export's options are not exactly what the tool built,
+**O-NFS-SET** is contradicted. If `configDirty` or `dirtyModules` does not follow the changes, **O-DIRTY-MODULES**
+is contradicted. If the apply does not end as described, or leaves modules dirty after a success, **O-APPLY** is
+contradicted (if you ever see an apply fail, record its `lines` and what `pending` showed after it). If the revert
+fails without a filename, leaves modules dirty, or removes the directory, **O-REVERT** is contradicted. If any create
+changes a running service before the apply (the SMB share is visible from a client before `omv_apply_changes`),
+**O-SET-MARKS-DIRTY** is contradicted.
+
+Confirms: **O-SHARE-SET**, **O-SMB-SET-DEFAULTS**, **O-NFS-SET**, **O-DIRTY-MODULES**, **O-APPLY**, **O-REVERT**,
+**O-SET-MARKS-DIRTY**.
+
+---
+
 ## Which step confirms what
 
 | Assumption | Step | Confidence before | Notes |
@@ -449,3 +565,10 @@ Confirms: **O-BG-FILENAME**, **O-EXEC-OUTPUT**, **O-EXEC-DELETES**, **O-EXEC-STO
 | `O-APT-UPDATE` | 6 | medium | `Apt.update` is a background job and works with writes off |
 | `O-SMART-EXECUTE` | 6 | medium | `Smart.getScheduleList` fields and `executeScheduledTest` as a job |
 | `O-SECRET-KEYS` | 1 | low | secret fields carry one of the redactor's key names; the denied sensitive reads return secrets |
+| `O-SHARE-SET` | 8 | medium | `ShareMgmt.set` fields, the new-object uuid, the modes, and the directory created at call time |
+| `O-SMB-SET-DEFAULTS` | 8 | medium | `SMB.setShare`'s required fields and what this server's fixed defaults mean |
+| `O-NFS-SET` | 8 | low | `NFS.setShare` fields, the new-object `mntentref`, and `options` written as given |
+| `O-DIRTY-MODULES` | 8 | medium | `configDirty` and `dirtyModules` follow staged changes and clear on apply or revert |
+| `O-APPLY` | 8 | medium | `Config.applyChangesBg {modules: [], force: false}` as a job, its success and failure |
+| `O-REVERT` | 8 | medium | `Config.revertChanges {}` drops pending changes and leaves directories on disk |
+| `O-SET-MARKS-DIRTY` | 8 | medium | the set calls only stage; nothing reaches a service before the apply |

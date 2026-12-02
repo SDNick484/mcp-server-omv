@@ -70,3 +70,13 @@ list against the files.
 | `omv8/Exec.stop.json` | hand-built, OMV 8.8.1 source; SIGTERM sent, nothing returned |
 | `omv8/Smart.getScheduleList.json` | hand-built, OMV 8.8.1 source; short and long tests on `/dev/sdb`, a short one on `/dev/sdd` |
 | `omv8/Smart.executeScheduledTest.json` | hand-built, OMV 8.8.1 source; the status file of a scheduled self-test |
+| `omv7/ShareMgmt.set.json` | hand-built, OMV 7.7.24 source; the stored object of a new shared folder |
+| `omv7/SMB.setShare.json` | hand-built, OMV 7.7.24 source; the stored object of a new SMB share with this server's defaults |
+| `omv7/NFS.setShare.json` | hand-built, OMV 7.7.24 source; the stored object of a new NFS share |
+| `omv7/Config.applyChangesBg.json` | hand-built, OMV 7.7.24 source; the status file of an apply |
+| `omv7/Config.revertChanges.json` | hand-built, OMV 7.7.24 source; a revert returns nothing |
+| `omv8/ShareMgmt.set.json` | hand-built, OMV 8.8.1 source; the stored object of a new shared folder |
+| `omv8/SMB.setShare.json` | hand-built, OMV 8.8.1 source; the stored object of a new SMB share with this server's defaults |
+| `omv8/NFS.setShare.json` | hand-built, OMV 8.8.1 source; the stored object of a new NFS share |
+| `omv8/Config.applyChangesBg.json` | hand-built, OMV 8.8.1 source; the status file of an apply |
+| `omv8/Config.revertChanges.json` | hand-built, OMV 8.8.1 source; a revert returns nothing |
