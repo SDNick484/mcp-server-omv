@@ -117,7 +117,8 @@ jobs:
           python -m venv "$RUNNER_TEMP/audit"
           "$RUNNER_TEMP/audit/bin/pip" install ".[dev]"
       - name: Scan the runtime dependencies
-        run: "$RUNNER_TEMP/audit/bin/pip-audit" --path "$RUNTIME_SITE" --progress-spinner off
+        run: |
+          "$RUNNER_TEMP/audit/bin/pip-audit" --path "$RUNTIME_SITE" --progress-spinner off
 
   # The files shared with the sibling servers (shared.lock, scripts/sync_shared.py) must
   # match mcp-server-shared, the source of truth. On pushes and PRs: at the locked commit,
