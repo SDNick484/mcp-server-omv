@@ -16,9 +16,10 @@ only thing it can run there is `omv-rpc`.
 > [#40](https://github.com/SDNick484/mcp-server-omv/issues/40), are fixed in the code, and wait for a hardware
 > re-check, and two of them (`O-NFS-SET` and `O-CATALOG`) are back to not confirmed. Of the run's other findings,
 > [#41](https://github.com/SDNick484/mcp-server-omv/issues/41) to
-> [#44](https://github.com/SDNick484/mcp-server-omv/issues/44), #43 is fixed (`omv_list_updates` shows the installed
-> version) and waits for a hardware re-check, and the rest are not fixed yet, so today: `omv_get_disk_health` reports a
-> disk without SMART data as failing, and `omv_create_shared_folder` never answers `unchanged`. Each detail of how OMV answers is a named assumption, and
+> [#44](https://github.com/SDNick484/mcp-server-omv/issues/44), #43 and #44 are fixed (`omv_list_updates` shows the
+> installed version, and `omv_create_shared_folder` answers `unchanged` for an identical folder) and wait for a hardware
+> re-check, and the rest are not fixed yet, so today `omv_get_disk_health` reports a disk without SMART data as failing.
+> Each detail of how OMV answers is a named assumption, and
 > [HARDWARE_VALIDATION.md](https://github.com/SDNick484/mcp-server-omv/blob/main/HARDWARE_VALIDATION.md) is the
 > checklist and the record of that run. If you have a NAS, a
 > [hardware report](https://github.com/SDNick484/mcp-server-omv/issues/new?template=hardware_report.yml) of what

@@ -733,8 +733,10 @@ Now `smbclient -L nas.example.com -N` lists `mcp-test`, `showmount -e nas.exampl
 network, and the share's settings in the web interface (SMB/CIFS, Shares, edit `mcp-test`) match the README's "SMB
 share defaults" table, with nothing in its extra options. The rest of the script: the same SMB share comes back
 `unchanged`, the read-only SMB share is refused as a duplicate, and client `*` is refused because `allow_any_client` is
-not set. The same folder is meant to come back `unchanged` too, but on OMV 8.2.7 it is refused as "already exists"
-(issue #44). In run 1, on 8.2.7, the NFS line was refused by OMV for its empty `extraoptions` (issue #38, fixed since:
+not set. The same folder (name, path, comment, and filesystem) must come back `unchanged` too; on OMV 8.2.7 in run 1 it was
+refused as "already exists" because the server compared `mode`, which `ShareMgmt.getList` rows do not have (issue #44,
+fixed since: the mode is no longer compared). Check it: run the first line of the script again with `"mode": "770"` added
+and expect `unchanged` with a `detail` saying the mode could not be compared (**O-SHARE-SET**, **O-SHARE-FIELDS**). In run 1, on 8.2.7, the NFS line was refused by OMV for its empty `extraoptions` (issue #38, fixed since:
 the tool now sends `options` `ro` and `extraoptions` `subtree_check`). With your own login on the NAS, after the
 apply, `grep mcp-test /etc/exports` shows one line for the export, `<your network>(fsid=<uuid>,ro,subtree_check)`, and
 OMV's NFSv4 pseudo-root line for that network, there when NFSv4 is on (`/export <your
