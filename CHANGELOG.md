@@ -4,6 +4,8 @@
 
 ### Added
 
+- `omv_list_methods`: a `service` the catalog lacks now gets a note naming the services it does have, instead of an empty list.
+- `deploy/docker/`: an optional non-root container (`Dockerfile` with the system `ssh`, and the key, `known_hosts`, and `config.json` in the `/data` volume; `.dockerignore`), and a CI `docker` job that builds it and checks it serves (`smoke-test.sh`).
 - CI `audit` job: `pip-audit` scans the runtime dependencies (a fresh `pip install .` venv) for known vulnerabilities and fails on any advisory, with no ignore list. `pip-audit` is in the `dev` extra, so Dependabot bumps it; CONTRIBUTING.md says how to run the check locally.
 - The repository scaffold: package `omv_mcp` (version `0.1.0.dev0`), the console script `mcp-server-omv` with `serve` (stdio, or `--http` on port 8710 at `/omv/mcp`), `call`, and `--version`, and the one tool so far, `omv_get_status` (`read`), which reports whether a NAS is configured, whether writes and dry run are on, and configuration problems, without contacting the NAS. Settings come from `OMV_*` environment variables or `config.json` (`config.py`); writes are off by default and a bad value is a reported problem, never a crash.
 - Each tool area gets its own module under `src/omv_mcp/toolsets/`, registered by one import line in `server.py`, so tool work can run in parallel. The assumption registry (`assumptions.py`), `HARDWARE_VALIDATION.md`, and the README tables start empty.

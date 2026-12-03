@@ -468,6 +468,16 @@ async def test_the_catalog_on_omv7_lists_mdmgmt_as_refused(fake_runner):
     assert "getCpuGovernors" not in services["System"]["read"]
 
 
+async def test_a_service_the_catalog_lacks_gets_the_services_it_has(fake_runner):
+    # A miss is not a bare "not found": the note names what is in the catalog, so the next call can be right.
+    error, answer = await call("omv_list_methods", {"service": "Nonesuch"})
+    assert not error, answer
+    assert answer["services"] == []
+    note = " ".join(answer["notes"])
+    assert "Nonesuch is not in the catalog" in note
+    assert "The catalog's services are:" in note and "ShareMgmt" in note and "Smart" in note
+
+
 @pytest.mark.parametrize("fake_runner", [8], indirect=True)
 async def test_the_catalog_on_omv8_leaves_out_a_missing_plugin(fake_runner):
     error, answer = await call("omv_list_methods", {})

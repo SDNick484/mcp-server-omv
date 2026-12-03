@@ -313,6 +313,28 @@ set `OMV_ALLOW_WRITES=1` in the env file and `rc-service mcp-server-omv restart`
 `/healthz`, and one MCP call over HTTP). The service has run once against a real NAS, behind Cloudflare Access
 (HARDWARE_VALIDATION.md steps 10 and 11); the upgrade check was not run there.
 
+### In a container (optional)
+
+`deploy/docker/Dockerfile` builds a non-root image (user 10001) that carries the system `ssh` the server runs.
+Everything it keeps is in the `/data` volume: the SSH private key, `known_hosts`, and `config.json`
+(`OMV_SSH_KEY`, `OMV_SSH_KNOWN_HOSTS`, and `OMV_CONFIG_DIR` point there):
+
+```sh
+docker build -f deploy/docker/Dockerfile -t mcp-server-omv .
+docker run --rm -v omv-data:/data --entrypoint ssh-keygen mcp-server-omv \
+  -t ed25519 -N '' -C mcp-server-omv -f /data/id_ed25519    # once; put /data/id_ed25519.pub on the NAS account (step 2)
+docker run --rm -v omv-data:/data -e OMV_HOST=nas.example.com mcp-server-omv check    # once: records the NAS's host key
+docker run -d --name omv -p 127.0.0.1:8710:8710 -v omv-data:/data -e OMV_HOST=nas.example.com \
+  -e MCP_HTTP_BIND=0.0.0.0 -e MCP_PUBLIC_HOSTS=mcp.example.com \
+  -e CF_ACCESS_TEAM_DOMAIN=example.cloudflareaccess.com -e CF_ACCESS_AUD=<aud tag> mcp-server-omv
+```
+
+Inside the container the server has to listen on `0.0.0.0`, which it refuses without the Access settings. The
+container needs outbound TCP to the NAS's SSH port and nothing else; it discovers nothing, so no `--network host`.
+Check the `ssh-keygen` fingerprint against the NAS the way step 2 describes before trusting the first contact.
+CI builds the image and checks that it runs as non-root and that `serve --http` answers `/healthz`
+(`deploy/docker/smoke-test.sh`).
+
 ## Configuration
 
 Environment variables beat `config.json` in `OMV_CONFIG_DIR` (default `$XDG_CONFIG_HOME/mcp-server-omv`). A key
