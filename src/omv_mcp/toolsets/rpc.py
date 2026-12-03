@@ -245,7 +245,8 @@ async def omv_list_methods(
         if not wanted:
             notes.append(
                 f"{service} is not in the catalog for OMV {chosen}. The catalog is not a live listing, so the NAS "
-                "may still have it, but omv_rpc reads only core services and writes only a few, so it may refuse it."
+                "may still have it, but omv_rpc reads only core services and writes only a few, so it may refuse it. "
+                f"The catalog's services are: {', '.join(sorted(known))}."
             )
     left_out = sorted(s for s in wanted if s in absent)
     listed: list[ServiceMethods] = []
