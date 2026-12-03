@@ -8,11 +8,11 @@ shares, and stage changes that you review and apply. There is no web-UI scraping
 only thing it can run there is `omv-rpc`.
 
 > **Status: v1 feature-complete, run once on a real NAS.** Every tool below exists. The first hardware run
-> (2026-12-01 and 2026-12-02: one OpenMediaVault NAS in a virtual machine, OMV 8.2.7 and then 8.8.1) checked the OMV
-> details the code depends on (see [Verification status](#verification-status)): 11 of the 32 held (6 of them
-> after the claim was corrected), 0 did not, and 21 are not confirmed yet (one, `O-PLUGIN-FIELDS`, came after the
-> run), mostly because that NAS had no md
-> plugin, no SMART data, one NFS export, and no external drive. Five did not hold at first; they are filed as
+> (2026-12-01 and 2026-12-02: one OpenMediaVault NAS in a virtual machine, OMV 8.2.7 and then 8.8.1) checked the 31
+> OMV details the code then depended on (see [Verification status](#verification-status)). With the 5 added since
+> for plugins, users, and groups, 11 of the 36 held (6 of them after the claim was corrected), 0 did not, and 25 are
+> not confirmed yet, mostly because that NAS had no md plugin, no SMART data, one NFS export, and no external drive,
+> and the 5 new ones came after the run. Five did not hold at first; they are filed as
 > issues [#36](https://github.com/SDNick484/mcp-server-omv/issues/36) to
 > [#40](https://github.com/SDNick484/mcp-server-omv/issues/40), are fixed in the code, and wait for a hardware
 > re-check, and two of them (`O-NFS-SET` and `O-CATALOG`) are back to not confirmed. Of the run's other findings,
@@ -357,6 +357,8 @@ in `config.json` is the variable's name without `OMV_`, in lower case (`ssh_user
 | `omv_revert_changes` | Drop every pending change (OMV's Revert) and say what was dropped; directories already created on disk stay |
 | `omv_rpc` | The escape hatch: calls one OMV RPC method through the call policy, narrower than the tools. Reads only on core services (`RPC_READS`; plugin services are refused); writes only on SMB, NFS, ShareMgmt, Smart, and Rsyncd (`RPC_WRITES`), only with `OMV_ALLOW_WRITES=1`, staged and never applied; the deny list, sensitive reads, `Exec`, and `Config` apply and revert refused in every mode. OMV's answer comes back under `result`, with secret-looking values redacted; a read over 64 KB is refused with a hint to page it |
 | `omv_list_methods` | The method catalog for the NAS's OMV major, without the optional services it lacks, with what `omv_rpc` would do with each method (read, write needing `OMV_ALLOW_WRITES=1`, or refused), asked of the call policy itself. A catalog compiled from the OMV source, not a live listing |
+| `omv_list_users` | The user accounts the web interface lists (not system accounts): name, uid, primary group, groups, shell, comment, `ssh_login` (in OMV's `_ssh` group), and `ssh_keys`, the number of SSH public keys. Never the keys, e-mail addresses, or password fields. Read only: creating or changing accounts is not offered |
+| `omv_list_groups` | The groups the web interface lists (not system groups): name, gid, members, and comment. Read only |
 
 ### Changing shares: stage, review, apply
 
@@ -517,6 +519,8 @@ token, if you admit one, gets only `MCP_AUTOMATION_TIERS`. The tiers are `read`,
 | `omv_revert_changes` | `everyday` |
 | `omv_rpc` | `read` for a read, `everyday` for anything else (decided from the arguments by the call policy) |
 | `omv_list_methods` | `read` |
+| `omv_list_users` | `read` |
+| `omv_list_groups` | `read` |
 
 ## Troubleshooting
 
@@ -575,6 +579,7 @@ What the tests cover:
 | `test_rpc.py` | `omv_rpc` against the call policy: reads with writes off, writes refused before anything is sent, every deny group, sensitive read, plugin-service read, off-list write, `Exec`, and `Config` apply and revert refused with writes on, redacted results, the staged shape, hostile names, the size cap, the tier by arguments, and `omv_list_methods` labelling each method by the policy |
 | `test_instructions.py` | The server instructions say the four things (status first, the NAS layer and not the hypervisor, show pending before apply, prefer curated tools), name only real tools, stay generic and short; the README tool table equals `TOOL_NAMES`, its tier table equals the tools' tiers, and it has no dash characters and no address outside the documentation ranges |
 | `test_catalog.py` | The catalog's lines are well formed, and every method a curated tool calls (found by scanning `src/omv_mcp/` and the fixtures) is in it for OMV 7 and 8 |
+| `test_accounts.py` | `omv_list_users` and `omv_list_groups` for OMV 7 and 8: the allow-lists (SSH keys, e-mail addresses, and password fields never appear; `ssh_keys` counts the keys), the primary group and `ssh_login`, empty lists and malformed rows, and `omv_rpc` refusing every `UserMgmt` read, with writes on and off |
 
 The shared modules and their tests (`remote.py`, `logsafe.py`, `tasks.py`, `ratelimit.py`, `registry.py`,
 `lookup.py`, `tools.py`, `feedback.py`) come from
@@ -621,6 +626,10 @@ issue that changes the code; the rest are read in the OMV source only, and a not
 | `O-SET-MARKS-DIRTY` | medium | simulator-only |
 | `O-CATALOG` | low | simulator-only |
 | `O-PLUGIN-FIELDS` | low | simulator-only |
+| `O-USER-LIST` | medium | simulator-only |
+| `O-USER-FIELDS` | medium | simulator-only |
+| `O-GROUP-FIELDS` | medium | simulator-only |
+| `O-SSH-GROUP` | medium | simulator-only |
 
 `test_assumptions.py` fails if this table and `assumptions.py` disagree.
 
@@ -630,7 +639,6 @@ Next: re-run on a NAS the checks that the fixes for issues #36 to #40 wait for, 
 hardware run found (#41 to #44), finish the checks it could not
 ([HARDWARE_VALIDATION.md](https://github.com/SDNick484/mcp-server-omv/blob/main/HARDWARE_VALIDATION.md)), then release 0.1.0. After that, the `later` issues, all refused by the deny list until then:
 
-- [#14](https://github.com/SDNick484/mcp-server-omv/issues/14) Users and groups
 - [#15](https://github.com/SDNick484/mcp-server-omv/issues/15) Rsync and backup jobs
 - [#17](https://github.com/SDNick484/mcp-server-omv/issues/17) Install updates
 - [#18](https://github.com/SDNick484/mcp-server-omv/issues/18) A NAS-side allow-list wrapper for `omv-rpc`, which would make the account a real limit

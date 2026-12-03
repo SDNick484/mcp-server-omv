@@ -1,0 +1,43 @@
+{
+  "_source": "Hand-built from the openmediavault 7.x at 7.7.24 source (rpc/usermgmt.inc enumerateAllGroups, system/group.inc getAssoc): every group of nas, system ones included (a short selection of the system groups). A made-up NAS named nas. Replace with a hardware recording (HARDWARE_VALIDATION.md step 13).",
+  "_result": [
+    {
+      "name": "root",
+      "gid": 0,
+      "members": [],
+      "system": true
+    },
+    {
+      "name": "users",
+      "gid": 100,
+      "members": [],
+      "system": true
+    },
+    {
+      "name": "_ssh",
+      "gid": 107,
+      "members": [
+        "alex"
+      ],
+      "system": true
+    },
+    {
+      "name": "media",
+      "gid": 1000,
+      "members": [
+        "alex",
+        "jordan",
+        "mediabox"
+      ],
+      "system": false
+    },
+    {
+      "name": "backup",
+      "gid": 1001,
+      "members": [
+        "alex"
+      ],
+      "system": false
+    }
+  ]
+}

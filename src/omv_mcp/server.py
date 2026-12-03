@@ -12,6 +12,7 @@ import ``omv_mcp.server.mcp``.
 
 from __future__ import annotations
 
+import omv_mcp.toolsets.accounts  # noqa: F401
 import omv_mcp.toolsets.changes  # noqa: F401
 import omv_mcp.toolsets.jobs  # noqa: F401
 import omv_mcp.toolsets.plugins  # noqa: F401

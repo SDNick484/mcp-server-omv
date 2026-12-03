@@ -72,6 +72,7 @@ class Origin(enum.Enum):
     RPC = "omv_rpc"  # the escape hatch, with model-chosen service and method: the same rules, no grants, ever
     JOBS = "tool:jobs"  # the background job tools (Task 8)
     CHANGES = "tool:changes"  # the pending-change tools (Task 6)
+    ACCOUNTS = "tool:accounts"  # the account listing tools (issue #14): the only reader of UserMgmt
 
 
 Kind = Literal["read", "write", "granted", "denied"]
@@ -183,6 +184,20 @@ DENY: tuple[Deny, ...] = (
     Deny("sensitive", "Network", "getWirelessIface"),  # the Wi-Fi passphrase
     Deny("sensitive", "Network", "enumerateConfiguredDevices"),
     Deny("sensitive", "Network", "getInterfaceList"),  # the same configured devices, a page at a time
+    # Issue #14: account data leaves the NAS only through the account tools (Origin.ACCOUNTS, GRANTS), whose allow-lists
+    # drop keys and e-mail addresses. These return SSH public keys and e-mail addresses (OMV source, rpc/usermgmt.inc).
+    Deny("sensitive", "UserMgmt", "getUserList"),
+    Deny("sensitive", "UserMgmt", "getUser"),
+    Deny("sensitive", "UserMgmt", "getUserByContext"),
+    # The other user and group reads: names, ids, memberships, and home directories, through the account tools only.
+    Deny("sensitive", "UserMgmt", "enumerateUsers"),
+    Deny("sensitive", "UserMgmt", "enumerateAllUsers"),
+    Deny("sensitive", "UserMgmt", "enumerateSystemUsers"),
+    Deny("sensitive", "UserMgmt", "getGroupList"),
+    Deny("sensitive", "UserMgmt", "getGroup"),
+    Deny("sensitive", "UserMgmt", "enumerateGroups"),
+    Deny("sensitive", "UserMgmt", "enumerateAllGroups"),
+    Deny("sensitive", "UserMgmt", "enumerateSystemGroups"),
 )
 
 # The escape hatch's reads (rule 7): Origin.RPC may read only these core services, one per line. Every service a
@@ -242,6 +257,10 @@ GRANTS: tuple[Grant, ...] = (
     Grant(Origin.CHANGES, "Config", "applyChanges", needs_writes=True),
     Grant(Origin.CHANGES, "Config", "applyChangesBg", needs_writes=True),
     Grant(Origin.CHANGES, "Config", "revertChanges", needs_writes=True),
+    # Issue #14: the account tools read users and groups, with writes off; every other origin is denied these reads.
+    Grant(Origin.ACCOUNTS, "UserMgmt", "getUserList", needs_writes=False),
+    Grant(Origin.ACCOUNTS, "UserMgmt", "getGroupList", needs_writes=False),
+    Grant(Origin.ACCOUNTS, "UserMgmt", "enumerateAllGroups", needs_writes=False),  # gid to name, for primary groups
 )
 
 

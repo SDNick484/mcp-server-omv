@@ -1,0 +1,59 @@
+{
+  "_source": "Hand-built from the openmediavault 7.x at 7.7.24 source (rpc/usermgmt.inc getUserList, system/user.inc getAssoc): the non-system users of nas, alex (in _ssh, two SSH keys, an e-mail address), jordan, and mediabox (a service account with no login shell). A made-up NAS named nas. Replace with a hardware recording (HARDWARE_VALIDATION.md step 13).",
+  "total": 3,
+  "data": [
+    {
+      "name": "alex",
+      "uid": 1000,
+      "gid": 100,
+      "comment": "Alex Example",
+      "dir": "/home/alex",
+      "shell": "/bin/bash",
+      "groups": [
+        "users",
+        "_ssh",
+        "media",
+        "backup"
+      ],
+      "system": false,
+      "email": "alex@example.com",
+      "disallowusermod": false,
+      "sshpubkeys": [
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeKeyForTestsOnlyNotARealKeyAtAll0000001 alex@laptop.example.com",
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeKeyForTestsOnlyNotARealKeyAtAll0000002 alex@desktop.example.com"
+      ]
+    },
+    {
+      "name": "jordan",
+      "uid": 1001,
+      "gid": 100,
+      "comment": "",
+      "dir": "/home/jordan",
+      "shell": "/bin/sh",
+      "groups": [
+        "users",
+        "media"
+      ],
+      "system": false,
+      "email": "",
+      "disallowusermod": false,
+      "sshpubkeys": []
+    },
+    {
+      "name": "mediabox",
+      "uid": 1002,
+      "gid": 100,
+      "comment": "Living room player",
+      "dir": "/home/mediabox",
+      "shell": "/usr/sbin/nologin",
+      "groups": [
+        "users",
+        "media"
+      ],
+      "system": false,
+      "email": "",
+      "disallowusermod": true,
+      "sshpubkeys": []
+    }
+  ]
+}

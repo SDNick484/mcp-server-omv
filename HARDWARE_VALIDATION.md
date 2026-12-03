@@ -18,6 +18,7 @@ one depends only on the ones before it, and each names the assumptions it confir
 | 9 | a spot check that the call policy refuses what it should | no |
 | 10 and 11 | the Alpine service, then the remote endpoint behind Cloudflare Access | no |
 | 12 | the plugin list: `Plugin.enumeratePlugins` fields and `omv_list_plugins` | no |
+| 13 | users and groups, read only | no |
 
 Plan on about two hours of your own time, and more if the NAS has something pending or apt is unhappy (run 1 had
 both). OMV 7 and OMV 8 are validated separately, so a run covers one major; a second NAS (or the same one after an
@@ -1237,6 +1238,66 @@ than `oldversion` and `installedversion`, or a row's description or repository i
 
 Confirms: **O-PLUGIN-FIELDS**, and the second half of **O-PLUGIN-LIST** when a plugin that provides `MdMgmt`,
 `SMB`, or `NFS` is installed (step 2's capabilities then say the service is present).
+## 13. Users and groups (read only)
+
+Needs step 2 to have passed. Writes stay off. The raw answers carry SSH public keys and e-mail addresses, so the
+commands below print only field names and types, never values; do not paste raw `UserMgmt` output anywhere.
+
+```sh
+ssh -o BatchMode=yes -i ~/.ssh/omv-mcp omv-mcp@nas.example.com -- \
+  "sudo -n /usr/sbin/omv-rpc -u admin UserMgmt getUserList '{\"start\":0,\"limit\":100}'" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+print("total", d["total"], "rows", len(d["data"]))
+for r in d["data"]:
+    print(sorted(r), type(r.get("sshpubkeys")).__name__, len(r.get("sshpubkeys") or []), "_ssh" in (r.get("groups") or []))'
+ssh -o BatchMode=yes -i ~/.ssh/omv-mcp omv-mcp@nas.example.com -- \
+  "sudo -n /usr/sbin/omv-rpc -u admin UserMgmt getGroupList '{\"start\":0,\"limit\":100}'" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+print("total", d["total"], "rows", len(d["data"]))
+for r in d["data"]:
+    print(sorted(r))'
+ssh -o BatchMode=yes -i ~/.ssh/omv-mcp omv-mcp@nas.example.com -- \
+  "sudo -n /usr/sbin/omv-rpc -u admin UserMgmt enumerateAllGroups '{}'" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+print(type(d).__name__, len(d), sorted(d[0]) if d else None)'
+ssh -o BatchMode=yes -i ~/.ssh/omv-mcp omv-mcp@nas.example.com -- "grep -i '^AllowGroups' /etc/ssh/sshd_config"
+```
+
+Expected: `getUserList` accepts the parameters and answers `total` and `data`, one row per user on the web
+interface's Users page and no others: no `root`, no daemon accounts. Each row has
+`name`, `uid`, `gid`, `comment`, `dir`, `shell`, `groups`, `system`, `email`, `disallowusermod`, and `sshpubkeys`
+(a list; its length is the number of keys the Users page shows for that user), and nothing that looks like a
+password. `getGroupList` answers the groups of the Groups page, each with `name`, `gid`, `members`, and `system`, and
+`comment` for groups made in OMV. `enumerateAllGroups` is a bare list (`list`) of every group, with `name` and `gid`.
+`AllowGroups` is `root _ssh`.
+
+Then the server's view, and the escape hatch's refusal:
+
+```sh
+export OMV_HOST=nas.example.com OMV_SSH_KEY=~/.ssh/omv-mcp
+mcp-server-omv call omv_list_users
+mcp-server-omv call omv_list_groups
+mcp-server-omv call omv_rpc service=UserMgmt method=getUserList 'params={"start":0,"limit":1}'
+mcp-server-omv call omv_rpc service=UserMgmt method=enumerateUsers 'params={}'
+```
+
+Expected: `omv_list_users` lists the same users as the Users page, each with `uid`, `gid`, `primary_group` (usually
+`users`), `groups`, `shell`, `comment`, `ssh_login` true exactly for the users in `_ssh`, and `ssh_keys` equal to the
+key count above; no key text, no e-mail address, and no `[redacted]` anywhere. `omv_list_groups` lists the groups of
+the Groups page with `gid`, `members`, and `comment`. Both `omv_rpc` calls are refused in one sentence, and nothing is
+sent to the NAS for them. Nothing in this step changes the NAS.
+
+If `getUserList` lists a system account or misses a user the Users page shows, or `getGroupList` does the same for
+groups, or `enumerateAllGroups` is not a list with `name` and `gid`, **O-USER-LIST is contradicted**. If a user row
+lacks one of the fields above, or `sshpubkeys` is not a list of strings, or a row has a password or hash field,
+**O-USER-FIELDS is contradicted**: say which fields you saw (names only). If a group row lacks `name`, `gid`, or
+`members`, **O-GROUP-FIELDS is contradicted**. If `AllowGroups` is not `root _ssh`, **O-SSH-GROUP is contradicted**:
+note the line.
+
+Confirms: **O-USER-LIST**, **O-USER-FIELDS**, **O-GROUP-FIELDS**, **O-SSH-GROUP**.
 
 ---
 
@@ -1364,6 +1425,10 @@ registry's note says what was seen); `#n` is the issue that changes the code. St
 | `O-APT-UPDATE` | 8 | medium | partial: refusal on unapplied `apt` changes not seen; `simulator-only` | `Apt.update` is a background job and works with writes off |
 | `O-SMART-EXECUTE` | 8 | medium | not run: no scheduled test, no SMART; `simulator-only` | `Smart.getScheduleList` fields and `executeScheduledTest` as a job. Needs a scheduled self-test |
 | `O-PLUGIN-FIELDS` | 12 | low | not run; `simulator-only` | `Plugin.enumeratePlugins` rows: `version` (the repository's or the installed one), `oldversion` or `installedversion`, `shortdescription`, and `repository` or `section`. Needs at least one installed plugin, and an upgrade waiting to see `upgrade_available` |
+| `O-USER-LIST` | 13 | medium | not run (added after run 1) | `UserMgmt.getUserList` and `getGroupList` list exactly the non-system accounts; `enumerateAllGroups` lists every group |
+| `O-USER-FIELDS` | 13 | medium | not run (added after run 1) | `getUserList` row fields, `sshpubkeys` a list of key strings, no password field |
+| `O-GROUP-FIELDS` | 13 | medium | not run (added after run 1) | `getGroupList` row fields; `comment` only for groups OMV made |
+| `O-SSH-GROUP` | 13 | medium | not run (added after run 1) | `AllowGroups root _ssh`: SSH login is membership in `_ssh` |
 
 ## What to send back if something fails
 
