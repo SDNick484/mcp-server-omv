@@ -170,6 +170,8 @@ async def pending_after(client: OmvClient) -> list[str]:
 async def omv_get_pending_changes() -> PendingChanges:
     """What is staged on the NAS and not applied yet: call this, and show it to the person, before omv_apply_changes.
 
+    Use it when asked "what is waiting to be applied?" or "what did you change?", and before omv_apply_changes.
+
     dirty says OMV has configuration changes waiting; modules names the parts of the configuration they touch (as
     OMV names them, such as samba or nfs). staged_by_this_server lists, one line each, the changes this server made
     since the last apply or revert (the tool and the arguments it was called with); changes made in the web
@@ -204,6 +206,9 @@ async def omv_get_pending_changes() -> PendingChanges:
 )
 async def omv_apply_changes() -> ApplyResult:
     """Apply every pending configuration change on the NAS (OMV's Apply button), and follow it to its end.
+
+    Use it when asked "apply the changes", "make it live", or "click Apply"; to drop them instead,
+    omv_revert_changes.
 
     Call omv_get_pending_changes first and show the person what is pending; this applies all of it, including
     changes made elsewhere. Refuses when nothing is pending. Waits up to a minute: outcome applied (pending is then
@@ -271,6 +276,9 @@ async def omv_apply_changes() -> ApplyResult:
 @tier("everyday")
 async def omv_revert_changes() -> RevertResult:
     """Drop every pending configuration change on the NAS (OMV's Revert button) and say what was dropped.
+
+    Use it when asked "undo what you staged", "discard the pending changes", or "cancel that share"; to keep them,
+    omv_apply_changes.
 
     dropped_modules are the modules that were pending; dropped_staged the changes this server had staged. Changes
     made elsewhere are dropped too. Directories that creating a shared folder made on disk stay there: reverting

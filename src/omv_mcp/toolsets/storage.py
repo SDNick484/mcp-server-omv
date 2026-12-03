@@ -314,6 +314,9 @@ async def omv_list_disks(
 ) -> DiskList:
     """List the NAS's physical disks: model, size, serial (masked), temperature, and SMART's overall verdict.
 
+    Use it when asked "what drives are in the NAS?", "how hot are the disks?", or "is a drive failing?"; for one
+    disk's SMART detail, omv_get_disk_health.
+
     Each disk's device is what omv_get_disk_health takes for the full SMART picture. system_disk marks the one
     holding the operating system; raid_member a disk inside a RAID array. smart_status is SMART's overall verdict
     as OMV words it ("GOOD" when healthy) and smart_monitored whether OMV's SMART monitoring is on for the disk;
@@ -466,6 +469,9 @@ async def omv_get_disk_health(
 ) -> DiskHealth:
     """One disk's SMART picture: overall status, temperature, identity block, attributes, and self-test log.
 
+    Use it when asked "is /dev/sda failing?", "show the SMART data for this disk", or "did the self-test pass?"; to
+    find the device names, omv_list_disks.
+
     device must be a disk omv_list_disks lists; anything else is refused. concerns says in plain sentences what
     looks wrong (a non-GOOD overall status, a failed attribute, a nonzero reallocated, pending, or uncorrectable
     sector count, a failed self-test) and is empty when nothing does; start there. When SMART is not available
@@ -591,6 +597,9 @@ async def omv_list_filesystems(
 ) -> FilesystemList:
     """List the NAS's filesystems: label, type, mount point, size, used, available, percent used, and mounted.
 
+    Use it when asked "how full is the NAS?", "how much space is left?", or "is the USB drive mounted?"; for the
+    drives themselves, omv_list_disks.
+
     This is where free space is, and where an external or USB drive shows up (disk_model names the drive under
     it; omv_list_disks has the drive itself). An unmounted filesystem has no mount point or usage. read_only is
     set when OMV marks the filesystem read-only. Shared folders live on a mounted filesystem, so a share with
@@ -661,6 +670,8 @@ def _array(row: Mapping[str, Any]) -> RaidArray | None:
 @tier("read")
 async def omv_list_raid_arrays() -> RaidList:
     """List the NAS's software RAID (md) arrays: level, size, state, and member devices.
+
+    Use it when asked "is the RAID healthy?", "is an array degraded?", or "which disks are in the array?".
 
     available false means the md plugin is not installed, so there is no RAID management to ask; reason says so,
     and nothing about RAID is wrong. With the plugin and no arrays, available is true and arrays is empty.
