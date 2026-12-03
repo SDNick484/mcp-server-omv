@@ -17,6 +17,7 @@ one depends only on the ones before it, and each names the assumptions it confir
 | 8 | background jobs: a package index refresh, and a SMART self-test if one is scheduled | the refresh changes no configuration; a self-test runs on the disk |
 | 9 | a spot check that the call policy refuses what it should | no |
 | 10 and 11 | the Alpine service, then the remote endpoint behind Cloudflare Access | no |
+| 12 | the plugin list: `Plugin.enumeratePlugins` fields and `omv_list_plugins` | no |
 
 Plan on about two hours of your own time, and more if the NAS has something pending or apt is unhappy (run 1 had
 both). OMV 7 and OMV 8 are validated separately, so a run covers one major; a second NAS (or the same one after an
@@ -1189,6 +1190,56 @@ Confirms: no registry assumption (this is the checklist's last step, and the one
 
 ---
 
+## 12. The plugin list
+
+Needs step 2 to have passed. First by hand, over the same ssh command as step 1; keep the output.
+
+```sh
+ssh -o BatchMode=yes -i ~/.ssh/omv-mcp omv-mcp@nas.example.com -- \
+  "sudo -n /usr/sbin/omv-rpc -u admin Plugin enumeratePlugins '{}'" | python -m json.tool | head -60
+```
+
+Expected: a list in which every row has `name` and a boolean `installed` (step 2 saw that). Write down every other
+key a row has, with an example value: this step is about them. The ones `omv_list_plugins` reads are `version`,
+`oldversion` or `installedversion`, `shortdescription`, and `repository` or `section`. For a plugin that is installed,
+note whether `version` is the version installed on the NAS (compare with `dpkg-query -W -f '${Version}\n'
+openmediavault-<name>` on the NAS) or the newer one in the repository, and whether another key holds the other.
+If any plugin has an upgrade waiting (`apt list --upgradable 2>/dev/null | grep openmediavault-` on the NAS), look at
+its row: that is the case the code guesses about.
+
+Then the server's view:
+
+```sh
+export OMV_HOST=nas.example.com OMV_SSH_KEY=~/.ssh/omv-mcp
+mcp-server-omv call omv_list_plugins
+mcp-server-omv call omv_list_plugins installed_only=true
+```
+
+Expected: `count` is the number of rows of the list above, sorted by name; `installed_count` is the number with
+`installed: true` (compare with the Plugins page of the web interface); `installed_only=true` lists exactly those.
+Each plugin shows `summary` and `repository` when its row has them, never `longdescription` or any other key.
+`installed_version`, `available_version`, and `upgrade_available` appear exactly when the row's version keys allow: an
+installed plugin with an upgrade waiting shows `upgrade_available: true` and two different versions, an installed
+plugin without one shows `false` or no `upgrade_available`, and a plugin that is not installed has none. Nothing in
+this step changes the NAS. Also try the three calls the policy keeps refused, with writes off and again with
+`OMV_ALLOW_WRITES=1` for that process only, and expect each to come back as an error before anything runs on the NAS:
+
+```sh
+mcp-server-omv call omv_rpc service=Plugin method=install 'params={"name": ["openmediavault-wetty"]}'
+mcp-server-omv call omv_rpc service=Plugin method=remove 'params={"name": ["openmediavault-wetty"]}'
+mcp-server-omv call omv_rpc service=Plugin method=upload 'params={}'
+```
+
+If the list is not a list of rows with `name` and `installed`, **O-PLUGIN-LIST is contradicted**. If a row has no
+`version`, or `version` is the installed one rather than the repository's, or the installed version is in a key other
+than `oldversion` and `installedversion`, or a row's description or repository is under another key,
+**O-PLUGIN-FIELDS is contradicted**: say which keys you saw, and the example values.
+
+Confirms: **O-PLUGIN-FIELDS**, and the second half of **O-PLUGIN-LIST** when a plugin that provides `MdMgmt`,
+`SMB`, or `NFS` is installed (step 2's capabilities then say the service is present).
+
+---
+
 ## Replacing the hand-built fixtures with your NAS's answers
 
 `tests/fixtures/omv7/` and `omv8/` are hand-built from the OMV source (their README's index says so, one row per
@@ -1312,6 +1363,7 @@ registry's note says what was seen); `#n` is the issue that changes the code. St
 | `O-EXEC-STOP` | 8 | low | partial: not shown that SIGTERM ended a running job; `simulator-only` | `Exec.stop` sends SIGTERM; what a read after it returns |
 | `O-APT-UPDATE` | 8 | medium | partial: refusal on unapplied `apt` changes not seen; `simulator-only` | `Apt.update` is a background job and works with writes off |
 | `O-SMART-EXECUTE` | 8 | medium | not run: no scheduled test, no SMART; `simulator-only` | `Smart.getScheduleList` fields and `executeScheduledTest` as a job. Needs a scheduled self-test |
+| `O-PLUGIN-FIELDS` | 12 | low | not run; `simulator-only` | `Plugin.enumeratePlugins` rows: `version` (the repository's or the installed one), `oldversion` or `installedversion`, `shortdescription`, and `repository` or `section`. Needs at least one installed plugin, and an upgrade waiting to see `upgrade_available` |
 
 ## What to send back if something fails
 

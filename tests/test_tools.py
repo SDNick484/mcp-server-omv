@@ -20,6 +20,7 @@ TOOL_NAMES = {
     "omv_get_status",
     "omv_list_services",
     "omv_list_updates",
+    "omv_list_plugins",
     "omv_list_shared_folders",
     "omv_list_shares",
     "omv_list_disks",

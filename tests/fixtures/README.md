@@ -28,14 +28,14 @@ list against the files.
 | `omv7/System.noop.json` | hand-built, OMV 7.7.24 source |
 | `omv8/System.noop.json` | hand-built, OMV 8.8.1 source; the answer corrected from a hardware recording (OMV 8.2.7): a JSON string, not null |
 | `omv7/System.getInformation.json` | hand-built, OMV 7.7.24 source; the NAS `nas` (system disk, two data disks, one external NVMe drive) |
-| `omv7/Plugin.enumeratePlugins.json` | hand-built, OMV 7.7.24 source; the md plugin is installed here |
+| `omv7/Plugin.enumeratePlugins.json` | hand-built, OMV 7.7.24 source; the md plugin is installed here; also a plugin at its newest version with a `section` and no `repository`, and a bare name-and-flag row (`omv_list_plugins`, `O-PLUGIN-FIELDS`) |
 | `omv7/SMB.getSettings.json` | hand-built, OMV 7.7.24 source; a capability probe, SMB present |
 | `omv7/NFS.getSettings.json` | hand-built, OMV 7.7.24 source; a capability probe, NFS present |
 | `omv7/Rsyncd.getSettings.json` | hand-built, OMV 7.7.24 source; a capability probe, rsync server present and disabled |
 | `omv7/Smart.getList.json` | hand-built, OMV 7.7.24 source; a capability probe, the four disks of `nas` |
 | `omv7/Apt.enumerateUpgraded.json` | hand-built, OMV 7.7.24 source, rows shaped as OMV 8.2.7 sent them (`oldversion` is the installed version, #43); a capability probe, three upgradable packages |
 | `omv8/System.getInformation.json` | hand-built, OMV 8.8.1 source; the NAS `nas` (system disk, two data disks, one external NVMe drive), with changes pending: `dirtyModules` the object OMV 8.2.7 sent in hardware run 1 |
-| `omv8/Plugin.enumeratePlugins.json` | hand-built, OMV 8.8.1 source; the md plugin is absent here |
+| `omv8/Plugin.enumeratePlugins.json` | hand-built, OMV 8.8.1 source; the md plugin is absent here; also an installed plugin with a newer version available (`oldversion` is a guess, `O-PLUGIN-FIELDS`) and a bare name-and-flag row |
 | `omv8/SMB.getSettings.json` | hand-built, OMV 8.8.1 source; a capability probe, SMB present |
 | `omv8/NFS.getSettings.json` | hand-built, OMV 8.8.1 source; a capability probe, NFS present |
 | `omv8/Rsyncd.getSettings.json` | hand-built, OMV 8.8.1 source; a capability probe, rsync server present and disabled |
