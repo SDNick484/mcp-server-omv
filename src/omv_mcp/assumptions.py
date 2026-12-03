@@ -801,6 +801,30 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "medium",
         status="simulator-only",
     ),
+    Assumption(
+        "O-APT-UPGRADE",
+        "`Apt.upgrade` takes no params and runs `apt-get dist-upgrade` for every upgradable package; "
+        "`Apt.install {packages: [...]}` runs `apt-get install` for exactly the named packages, so a name that "
+        "`Apt.enumerateUpgraded` lists is upgraded to its candidate version. Both run with `--yes`, "
+        "`--auto-remove`, and dpkg's `--force-confold` as a background job and answer at once with the job's bare "
+        "/tmp/bgstatus status-file path (O-BG-FILENAME); apt's lock makes either refuse at once while another apt "
+        "run holds it. A failed run surfaces as an RPC error from `Exec.getOutput` (O-EXEC-OUTPUT).",
+        "openmediavault source, rpc/apt.inc upgrade and install and datamodels/rpc.apt.json rpc.apt.install "
+        "(7.x at 7.7.24 and master at 8.8.1), read for issue #17; OMV 8 also refuses a run that would remove the "
+        "openmediavault package. The web interface's Install updates button calls Apt.upgrade",
+        "medium",
+    ),
+    Assumption(
+        "O-APT-UPGRADE-RESTART",
+        "Upgrading the openmediavault package (or a plugin) restarts omv-engined while the job runs. Reads of the "
+        "job's output can then fail for a while, as SSH or omv-rpc errors or as an RPC error, so this server may "
+        "end the job lost or failed while apt goes on; afterwards `Apt.enumerateUpgraded` and "
+        "`System.getInformation`'s `rebootRequired` show how it ended.",
+        "our own guess, from the OMV web interface's upgrade dialog (it retries its reads and reloads the page when "
+        "the upgrade ends) and from omv-engined being restarted by its package's maintainer scripts; not read in "
+        "the source",
+        "low",
+    ),
 )
 
 # by_id, not a dict comprehension: a repeated id fails at import instead of silently dropping an entry.

@@ -20,6 +20,7 @@ one depends only on the ones before it, and each names the assumptions it confir
 | 12 | the plugin list: `Plugin.enumeratePlugins` fields and `omv_list_plugins` | no |
 | 13 | users and groups, read only | no |
 | 14 | creating a SMART test schedule with `omv_create_smart_schedule`, then running a test from it | **yes**, needs `OMV_ALLOW_WRITES=1`, and a disk with SMART data; a self-test runs on the disk |
+| 15 | installing package updates with `omv_install_updates`: one named package, then the rest | **yes**, upgrades packages as root; needs `OMV_ALLOW_WRITES=1` and a small, ordinary update pending |
 | 16 | rsync jobs: list them, and run one local job made for the check | **yes**: the job copies files, and needs `OMV_ALLOW_WRITES=1` |
 
 Plan on about two hours of your own time, and more if the NAS has something pending or apt is unhappy (run 1 had
@@ -1331,6 +1332,35 @@ omv Smart getScheduleList '{"start":0,"limit":100}'
 
 Save this as `smart-schedule-check.py` outside the repository and run it with the repository's venv and
 `OMV_ALLOW_WRITES=1` (no apply happens in it):
+## 15. Installing updates (CHANGES THE NAS)
+
+Needs steps 1, 5, 7, and 8 to have passed (it uses their scripts). This step upgrades packages on the NAS as root, which cannot be undone from
+here, so run it when a small, ordinary update is pending (a library or two from Debian's security updates, say), with
+a backup you trust and nobody relying on the NAS for the next quarter hour. Do not run it while a major upgrade or an
+`openmediavault` upgrade is pending unless you mean to install that too; the last part below is for that case.
+
+`omv_install_updates` is `costly`, so it asks for confirmation, which `mcp-server-omv call` cannot answer: use the
+`changes-check.py` script of step 7, and type `yes` at each prompt. First see what is pending, refreshing the index
+if it may be old with the `jobs-check.py` script of step 8, then try the refusals and a dry run:
+
+```sh
+export OMV_HOST=nas.example.com OMV_SSH_KEY=~/.ssh/omv-mcp
+python jobs-check.py '{"kind": "refresh_updates"}'
+mcp-server-omv call omv_list_updates
+python changes-check.py '[["omv_install_updates", {}]]'
+OMV_ALLOW_WRITES=1 OMV_DRY_RUN=1 python changes-check.py '[
+  ["omv_install_updates", {}],
+  ["omv_install_updates", {"packages": ["no-such-package"]}]
+]'
+```
+
+Expected: the list has at least two packages (if it has none, stop here and come back when something is pending).
+Without writes, `omv_install_updates` is refused in one sentence naming `OMV_ALLOW_WRITES=1`. The dry run answers
+`outcome: "dry_run"`, `every_package: true`, and `packages` equal to the names `omv_list_updates` showed. The last
+call is refused, naming `no-such-package` and listing the upgradable names. None of these changes anything.
+
+Then install one package by name, and the rest without names, in one process (save as `install-check.py` outside the
+repository, next to `jobs-check.py`). Pick for `P` one package from the list that is not `openmediavault` or a plugin.
 ## 16. Rsync jobs: list them, and run one (RUNS RSYNC ON THE NAS)
 
 Needs steps 1, 7, and 8 to have passed (step 7 for pending changes, step 8 for jobs). This step reads the NAS's rsync
@@ -1425,6 +1455,55 @@ async def confirm(context, params):
 
 async def main(args):
     async with Client(server.mcp, elicitation_callback=confirm) as c:
+        answer = await c.call_tool("omv_install_updates", args)
+        if answer.is_error:
+            print(answer.content[0].text)
+            return
+        result = answer.structured_content
+        print(json.dumps({k: v for k, v in result.items() if k != "lines"}, indent=2))
+        print("lines:", len(result.get("lines", [])))
+        while result and result.get("outcome") == "running":
+            await anyio.sleep(10)
+            stop = await c.call_tool("omv_stop_job", {"job_id": result["job"]})
+            print("stop refused:", stop.is_error)
+            state = (await c.call_tool("omv_get_job", {"job_id": result["job"]})).structured_content
+            if state["state"] != "running":
+                print(json.dumps({k: v for k, v in state.items() if k != "lines"}, indent=2))
+                break
+
+
+anyio.run(main, json.loads(sys.argv[1]))
+```
+
+```sh
+OMV_ALLOW_WRITES=1 python install-check.py '{"packages": ["P"]}'
+mcp-server-omv call omv_list_updates
+mcp-server-omv call omv_get_status
+OMV_ALLOW_WRITES=1 python install-check.py '{}'
+mcp-server-omv call omv_list_updates
+mcp-server-omv call omv_get_status
+```
+
+Expected: the first run ends `installed` (or `running`, then `omv_get_job` shows `succeeded`), with `every_package:
+false`, `packages: ["P"]`, apt's lines (`Reading package lists...`, `Setting up P ...`), and `reboot_required` true or
+false. `P` is gone from `omv_list_updates` and the others are still there. If the job was still running after a
+minute, `stop refused` printed `True`: `omv_stop_job` does not stop an install. The second run ends `installed` with
+`every_package: true`, `omv_list_updates` then lists nothing, and `reboot_required` agrees with `omv_get_status`
+(and with whether `/run/reboot-required` exists on the NAS). No `/tmp/bgstatus` path appears anywhere. Reboot the
+NAS yourself afterwards if it asks; this server never does.
+
+If either call answers with anything but a `/tmp/bgstatus...` path, if the named run upgrades anything but `P` and
+what `P` depends on, if the unnamed run leaves upgradable packages behind with no error, or if `reboot_required` is
+missing or disagrees with `omv_get_status`, **O-APT-UPGRADE** is contradicted: keep the output.
+
+Only if an `openmediavault` (or plugin) upgrade is pending and you mean to install it: run the second line again with
+that pending, and note how the job ended. If it ended `lost` or `failed` with a detail that says OMV's engine
+restarted and points at `omv_list_updates` and `omv_get_status`, and those show the upgrade went through, record
+**O-APT-UPGRADE-RESTART** as seen. If it ended `installed`, the engine restart did not cut the follow short: record
+that, and leave the assumption `simulator-only` with a note. If the upgrade did not complete, keep the lines and
+check `dpkg --audit` on the NAS.
+
+Confirms: **O-APT-UPGRADE**, **O-APT-UPGRADE-RESTART**.
         listed = (await c.call_tool("omv_list_rsync_jobs", {})).structured_content
         print(json.dumps(listed, indent=2))
         if not args:
@@ -1613,6 +1692,8 @@ registry's note says what was seen); `#n` is the issue that changes the code. St
 | `O-SSH-GROUP` | 13 | medium | not run (added after run 1) | `AllowGroups root _ssh`: SSH login is membership in `_ssh` |
 | `O-SMART-SCHEDULE-SET` | 14 | low | not run: no disk with SMART data; `simulator-only` | `Smart.setScheduledTest` fields, the new-object uuid, the type letters, and the fixed time; staged and not applied. Needs a disk with SMART data |
 | `O-SMART-SCHEDULE-RUN` | 14 | low | not run; `simulator-only` | `Smart.executeScheduledTest` runs a schedule that is staged and not applied, enabled or not. Needs a disk with SMART data |
+| `O-APT-UPGRADE` | 15 | medium | not run (added after run 1) | `Apt.upgrade` takes no params and upgrades everything; `Apt.install {packages}` upgrades only those; both are background jobs. Needs at least two upgradable packages |
+| `O-APT-UPGRADE-RESTART` | 15 | low | not run (added after run 1) | an `openmediavault` upgrade restarts OMV's engine and can cut the follow short. Needs an `openmediavault` or plugin upgrade pending |
 | `O-RSYNC-FIELDS` | 16 | medium | not run (added after run 1) | `Rsync.getList` fields, the cron fields and their every-N flags, and the three remote address forms. A remote job is needed for the address half |
 | `O-RSYNC-EXECUTE` | 16 | medium | not run (added after run 1) | `Rsync.execute {uuid}` as a job, a disabled job included, and its refusal while the `rsync` module is dirty |
 

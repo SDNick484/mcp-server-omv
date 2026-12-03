@@ -345,6 +345,8 @@ def test_every_entry_of_section_4_is_denied_with_writes_on(group, service, metho
         return  # the grants, tested above
     if origin is Origin.RSYNC and (service, method) in RSYNC_GRANTED:
         return  # the rsync tools' grants (issue #15), tested at the end
+    if origin is Origin.UPDATES and (service, method) in UPDATES_GRANTED:
+        return  # omv_install_updates's grants, tested at the end
     assert not decision.allowed and decision.kind == "denied", decision
     assert decision.group == group, (decision.group, group)
     if group in NOT_IN_V1:
@@ -806,3 +808,37 @@ def test_omv_rpc_still_cannot_list_or_run_rsync_jobs():
         for writes in (False, True):
             assert not allowed("Rsync", method, {"uuid": "x"}, writes=writes, origin=Origin.RPC), (method, writes)
     assert "Rsync" not in RPC_READS and "Rsync" not in RPC_WRITES
+
+
+# --- omv_install_updates's grants (issue #17) ----------------------------------------------------------
+UPDATES_GRANTED = {("Apt", "upgrade"), ("Apt", "install")}
+
+
+@pytest.mark.parametrize("service, method", sorted(UPDATES_GRANTED))
+def test_the_update_tool_may_upgrade_with_writes_on_only(service, method):
+    on = check(service, method, {}, True, origin=Origin.UPDATES)
+    assert on.allowed and on.kind == "granted"
+    off = check(service, method, {"packages": ["openssl"]}, False, origin=Origin.UPDATES)
+    assert not off.allowed and off.kind == "write" and "OMV_ALLOW_WRITES=1" in off.reason
+
+
+@pytest.mark.parametrize("service, method", sorted(UPDATES_GRANTED))
+@pytest.mark.parametrize("origin", [o for o in ALL_ORIGINS if o is not Origin.UPDATES])
+@pytest.mark.parametrize("writes", [False, True])
+def test_no_other_origin_may_upgrade(service, method, origin, writes):
+    decision = check(service, method, {}, writes, origin=origin)
+    assert not decision.allowed and decision.kind == "denied" and decision.group == "packages"
+
+
+def test_the_update_tool_has_exactly_its_two_grants():
+    granted = {(g.service, g.method) for g in GRANTS if g.origin is Origin.UPDATES}
+    assert granted == UPDATES_GRANTED
+    assert all(g.needs_writes and not g.bg_filename for g in GRANTS if g.origin is Origin.UPDATES)
+    assert not [g for g in GRANTS if (g.service, g.method) in UPDATES_GRANTED and g.origin is not Origin.UPDATES]
+
+
+def test_the_update_tool_gets_nothing_else_of_apt():
+    for method in ("upload", "setSoftwareSettings", "setUpdatesSettings", "getChangeLog"):
+        assert not allowed("Apt", method, writes=True, origin=Origin.UPDATES), method
+    for service, method in (("Plugin", "install"), ("Exec", "getOutput"), ("Config", "applyChangesBg")):
+        assert not allowed(service, method, {"filename": BG}, writes=True, origin=Origin.UPDATES)

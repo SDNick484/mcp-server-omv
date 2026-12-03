@@ -74,6 +74,7 @@ class Origin(enum.Enum):
     CHANGES = "tool:changes"  # the pending-change tools (Task 6)
     ACCOUNTS = "tool:accounts"  # the account listing tools (issue #14): the only reader of UserMgmt
     RSYNC = "tool:rsync"  # the rsync job tools (issue #15): list the jobs and run one, nothing else
+    UPDATES = "tool:updates"  # omv_install_updates (issue #17)
 
 
 Kind = Literal["read", "write", "granted", "denied"]
@@ -266,6 +267,10 @@ GRANTS: tuple[Grant, ...] = (
     # allow-list; running a job the administrator configured runs rsync as root, so it needs writes on.
     Grant(Origin.RSYNC, "Rsync", "getList", needs_writes=False),
     Grant(Origin.RSYNC, "Rsync", "execute", needs_writes=True),
+    # Issue #17: omv_install_updates upgrades every package (Apt.upgrade) or the upgradable ones it names
+    # (Apt.install, sent only names Apt.enumerateUpgraded listed). The deny lines stay, so no other origin may.
+    Grant(Origin.UPDATES, "Apt", "upgrade", needs_writes=True),
+    Grant(Origin.UPDATES, "Apt", "install", needs_writes=True),
 )
 
 

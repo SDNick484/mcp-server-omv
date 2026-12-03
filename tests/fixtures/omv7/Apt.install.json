@@ -1,0 +1,4 @@
+{
+  "_source": "Hand-built from the openmediavault source (7.x, 7.7.24): Apt.install {packages} starts apt-get install for those packages in the background and answers with the bare path of its status file (O-APT-UPGRADE, O-BG-FILENAME). Replace with a hardware recording (HARDWARE_VALIDATION.md step 15).",
+  "_result": "/tmp/bgstatusAptIns1"
+}
