@@ -15,11 +15,9 @@ Fixtures are hand-built from the OpenMediaVault source until a hardware run repl
 The first hardware run recorded none (HARDWARE_VALIDATION.md, "Replacing the hand-built fixtures"). It did show
 where these files differ from a real OMV 8 NAS, and the issues below re-record or fix them, each in its own PR:
 
-- `System.getInformation` and `dirtyModules`: an object while changes are pending, `[]` otherwise (#37).
-- `Services.getStatus`: SMB is named `samba` (#39). `Apt.enumerateUpgraded`: the installed version is `oldversion` (#43).
+- `Apt.enumerateUpgraded`: the installed version is `oldversion` (#43).
 - `DiskMgmt`, `Smart`, and `FileSystemMgmt` rows: `devicefile` is a by-id path, there is no `devicemodel`,
   `temperature` is a string, and `used` is a human string (#42). `ShareMgmt.getList` rows have no `mode` (#44).
-- `NFS.setShare`: OMV refuses an empty `extraoptions` (#38).
 
 ## Index
 
@@ -37,7 +35,7 @@ list against the files.
 | `omv7/Rsyncd.getSettings.json` | hand-built, OMV 7.7.24 source; a capability probe, rsync server present and disabled |
 | `omv7/Smart.getList.json` | hand-built, OMV 7.7.24 source; a capability probe, the four disks of `nas` |
 | `omv7/Apt.enumerateUpgraded.json` | hand-built, OMV 7.7.24 source; a capability probe, three upgradable packages |
-| `omv8/System.getInformation.json` | hand-built, OMV 8.8.1 source; the NAS `nas` (system disk, two data disks, one external NVMe drive) |
+| `omv8/System.getInformation.json` | hand-built, OMV 8.8.1 source; the NAS `nas` (system disk, two data disks, one external NVMe drive), with changes pending: `dirtyModules` the object OMV 8.2.7 sent in hardware run 1 |
 | `omv8/Plugin.enumeratePlugins.json` | hand-built, OMV 8.8.1 source; the md plugin is absent here |
 | `omv8/SMB.getSettings.json` | hand-built, OMV 8.8.1 source; a capability probe, SMB present |
 | `omv8/NFS.getSettings.json` | hand-built, OMV 8.8.1 source; a capability probe, NFS present |
@@ -46,18 +44,18 @@ list against the files.
 | `omv8/Apt.enumerateUpgraded.json` | hand-built, OMV 8.8.1 source; a capability probe, no upgradable packages |
 | `omv7/MdMgmt.enumerateDevices.json` | hand-built, OMV 7.7.24 source; the md plugin is installed, no arrays |
 | `omv8/MdMgmt.enumerateDevices.error.json` | hand-built in the shape OMV 8.2.7 answered in hardware run 1; the md plugin is absent, so error code 0, "not found" |
-| `omv7/Services.getStatus.json` | hand-built, OMV 7.7.24 source; seven services of `nas`: ssh, smb, nfs, and ntp running, rsyncd, snmp, and ftp off |
-| `omv8/Services.getStatus.json` | hand-built, OMV 8.8.1 source; seven services of `nas`: ssh, smb, nfs, and ntp running, rsyncd, snmp, and ftp off |
+| `omv7/Services.getStatus.json` | hand-built, OMV 7.7.24 source; seven services of `nas`: ssh, samba, nfs, and ntp running, rsyncd, snmp, and ftp off (SMB named `samba` as OMV 8.2.7 did; OMV 7 not seen) |
+| `omv8/Services.getStatus.json` | hand-built, OMV 8.8.1 source; seven services of `nas`: ssh, samba, nfs, and ntp running, rsyncd, snmp, and ftp off (SMB named `samba` as in hardware run 1) |
 | `omv7/SSH.get.json` | hand-built, OMV 7.7.24 source; SSH settings of `nas`: key-only login, no root login, no forwarding |
 | `omv8/SSH.get.json` | hand-built, OMV 8.8.1 source; SSH settings of `nas`: key-only login, no root login, no forwarding |
 | `omv7/ShareMgmt.getList.json` | hand-built, OMV 7.7.24 source; the shared folders of `nas`: media, backups, roms, and scratch (not shared) |
 | `omv7/ShareMgmt.getCandidates.json` | hand-built, OMV 7.7.24 source; the three mounted filesystems of `nas` |
 | `omv7/SMB.getShareList.json` | hand-built, OMV 7.7.24 source; three SMB shares, one disabled and one open to guests |
-| `omv7/NFS.getShareList.json` | hand-built, OMV 7.7.24 source; three NFS shares, two clients on one folder |
+| `omv7/NFS.getShareList.json` | hand-built, OMV 7.7.24 source; three NFS shares, two clients on one folder, as the web form saves them (`options` ro or rw, `extraoptions` subtree_check,insecure) |
 | `omv8/ShareMgmt.getList.json` | hand-built, OMV 8.8.1 source; the shared folders of `nas`: media, backups, roms, and scratch (not shared) |
 | `omv8/ShareMgmt.getCandidates.json` | hand-built, OMV 8.8.1 source; the three mounted filesystems of `nas` |
 | `omv8/SMB.getShareList.json` | hand-built, OMV 8.8.1 source; three SMB shares, one disabled and one open to guests |
-| `omv8/NFS.getShareList.json` | hand-built, OMV 8.8.1 source; three NFS shares, two clients on one folder |
+| `omv8/NFS.getShareList.json` | hand-built, OMV 8.8.1 source; three NFS shares, two clients on one folder, as the web form saves them (`options` ro or rw, `extraoptions` subtree_check,insecure) |
 | `omv7/DiskMgmt.enumerateDevices.json` | hand-built, OMV 7.7.24 source; the four disks of `nas` (system disk, two data disks, external NVMe drive) |
 | `omv8/DiskMgmt.enumerateDevices.json` | hand-built, OMV 8.8.1 source; the four disks of `nas` (system disk, two data disks, external NVMe drive) |
 | `omv7/Smart.getInformation.json` | hand-built, OMV 7.7.24 source; the identity block of `/dev/sdb`, whatever the device asked |
@@ -80,11 +78,11 @@ list against the files.
 | `omv8/Smart.executeScheduledTest.json` | hand-built, OMV 8.8.1 source; the status file of a scheduled self-test |
 | `omv7/ShareMgmt.set.json` | hand-built, OMV 7.7.24 source; the stored object of a new shared folder |
 | `omv7/SMB.setShare.json` | hand-built, OMV 7.7.24 source; the stored object of a new SMB share with this server's defaults |
-| `omv7/NFS.setShare.json` | hand-built, OMV 7.7.24 source; the stored object of a new NFS share |
+| `omv7/NFS.setShare.json` | hand-built, OMV 7.7.24 source; the stored object of a new NFS share, with what `omv_create_nfs_share` sends by default (`ro`, `subtree_check`) |
 | `omv7/Config.applyChangesBg.json` | hand-built, OMV 7.7.24 source; the status file of an apply |
 | `omv7/Config.revertChanges.json` | hand-built, OMV 7.7.24 source; a revert returns nothing |
 | `omv8/ShareMgmt.set.json` | hand-built, OMV 8.8.1 source; the stored object of a new shared folder |
 | `omv8/SMB.setShare.json` | hand-built, OMV 8.8.1 source; the stored object of a new SMB share with this server's defaults |
-| `omv8/NFS.setShare.json` | hand-built, OMV 8.8.1 source; the stored object of a new NFS share |
+| `omv8/NFS.setShare.json` | hand-built, OMV 8.8.1 source; the stored object of a new NFS share, with what `omv_create_nfs_share` sends by default (`ro`, `subtree_check`) |
 | `omv8/Config.applyChangesBg.json` | hand-built, OMV 8.8.1 source; the status file of an apply |
 | `omv8/Config.revertChanges.json` | hand-built, OMV 8.8.1 source; a revert returns nothing |

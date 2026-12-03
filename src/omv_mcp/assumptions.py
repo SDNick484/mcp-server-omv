@@ -104,22 +104,26 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
     Assumption(
         "O-INFO-FIELDS",
         "`System.getInformation` (no params, admin context) returns an object with `hostname`, `version`, `uptime` "
-        "(seconds), `loadAverage` (an object with `1min`, `5min`, and `15min`), `memTotal`, `memFree`, `memUsed`, and "
-        "`memAvailable` (bytes), `configDirty` (bool), `dirtyModules` (list of module names), `rebootRequired` "
-        "(bool), and `availablePkgUpdates` (a count). omv_get_status reads each defensively and leaves out what is "
-        "missing or the wrong type.",
+        "(seconds, a float on 8.2.7), `loadAverage` (an object with `1min`, `5min`, and `15min`), `memTotal`, "
+        "`memFree`, `memUsed`, and `memAvailable` (bytes, digit strings on 8.2.7), `configDirty` (bool), "
+        "`dirtyModules` (`[]` when nothing is pending, and an object mapping each dirty module's name to a "
+        "description, some empty, when something is), `rebootRequired` (bool), and `availablePkgUpdates` (a count). "
+        "omv_get_status reads each defensively and leaves out what is missing or the wrong type.",
         "openmediavault source, rpc/system.inc getInformation (7.x at 7.7.24 and master at 8.8.1), as read for "
-        "docs/plans/v1.md section 3; the value types and the loadAverage layout are from memory of the web interface's "
-        "dashboard, not checked",
+        "docs/plans/v1.md section 3, which led to the first claim (`dirtyModules` a list of names); the value types "
+        "and the `dirtyModules` shape corrected to what hardware run 1 saw",
         "medium",
-        status="hardware-contradicted",
+        status="hardware-verified",
         note=(
-            "Hardware run 1, steps 2, 6, and 7. Every claimed field was present; the memory fields are digit "
-            "strings and `uptime` is a float, which the tool reads defensively. But `dirtyModules` is [] when "
-            "nothing is pending and an object mapping each module name to a description (some empty) when "
-            "something is, not a list. changes.py, status.py, and rpc.py read only a list, so with changes "
-            "pending they report the NAS as dirty and drop the module names (seen live in step 7.4: modules "
-            "empty while dirty). Issue #37. The code is unchanged in the run's PR."
+            "Hardware run 1, steps 2, 6, and 7, on 8.2.7. Corrected: the claim said `dirtyModules` is a list of "
+            "names. Every claimed field was present; the memory fields are digit strings and `uptime` is a "
+            "float, which the tool reads defensively. `dirtyModules` was [] when nothing was pending and an "
+            "object of module name to description (some empty) when something was: `avahi` and `samba` after "
+            "a change in the web UI (step 6), and `avahi`, `samba`, `sharedfolders`, and `systemd` after this "
+            "server staged a shared folder and an SMB share (step 7.5). Issue #37 then changed the code to fit: "
+            "client.dirty_modules reads the names from a list or from the object's keys (never a description), "
+            "for changes.py, status.py, and rpc.py, and the omv8 fixture is dirty in that shape. That code has "
+            "not been re-run on a NAS (HARDWARE_VALIDATION.md steps 2 and 7). Not seen: OMV 7."
         ),
     ),
     Assumption(
@@ -181,23 +185,27 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
     Assumption(
         "O-SERVICES-STATUS",
         "`Services.getStatus` answers a list of services (an object with `total` and `data`, or a bare list), each "
-        "with a `name` (lower case, such as `smb`), a `title`, and boolean `enabled` and `running`; it accepts "
-        "`{start: 0, limit: null}`. The settings calls `SSH.get`, `SMB.getSettings`, `NFS.getSettings`, and "
+        "with a `name` (OMV's own, not always lower case; SMB is `samba`), a `title`, and boolean `enabled` and "
+        "`running`; it accepts `{start: 0, limit: null}`. The settings calls `SSH.get`, `SMB.getSettings`, "
+        "`NFS.getSettings`, and "
         "`Rsyncd.getSettings` return objects whose keys include the ones omv_list_services shows (`enable`, `port`, "
         "`permitrootlogin`, `passwordauthentication`, and the rest of its per-service allow-list); a key that is "
         "missing is left out, and no other key is ever returned.",
         "openmediavault source, rpc/services.inc and the services' RPC classes (7.x at 7.7.24 and master at 8.8.1), "
-        "as read for docs/plans/v1.md section 3, which marks the element fields unverified",
+        "as read for docs/plans/v1.md section 3, which marks the element fields unverified and led to the first "
+        "claim (lower-case names, SMB as `smb`); corrected to what hardware run 1 saw",
         "medium",
-        status="hardware-contradicted",
+        status="hardware-verified",
         note=(
-            "Hardware run 1, step 5. `Services.getStatus {start: 0, limit: null}` is accepted and answers "
-            "{total, data} with `name`, `title`, and boolean `enabled` and `running`, and the settings calls "
-            "for ssh, nfs, and rsyncd return the keys the tool shows. But SMB is named `samba`, not `smb`, "
-            "and the names are not all lower case (a plugin's service was capitalised). services.py keys "
-            "SMB's settings on `smb` and matches names with casefold, so SMB's settings cannot be reached by "
-            "the name the NAS uses, and omv_list_services name=smb is refused with a sentence listing the "
-            "real names. Issue #39. Code unchanged in the run's PR."
+            "Hardware run 1, step 5, on 8.2.7. Corrected: the claim said the names are lower case and SMB is "
+            "`smb`. `Services.getStatus {start: 0, limit: null}` is accepted and answers {total, data} with "
+            "`name`, `title`, and boolean `enabled` and `running`; SMB is named `samba`, and the names are not "
+            "all lower case (a plugin's service was capitalised). The settings calls SSH.get, "
+            "SMB.getSettings, NFS.getSettings, and Rsyncd.getSettings returned the expected keys. Issue #39 "
+            "then changed the code to fit: services.py keys SMB's settings on `samba`, takes `smb` (and "
+            "`rsync`) as another name for the same service through ALIASES, and still matches ignoring case; "
+            "the Services.getStatus fixtures name SMB `samba`. That code has not been re-run on a NAS "
+            "(HARDWARE_VALIDATION.md step 5; name=samba was not tried in run 1). Not seen: OMV 7's names."
         ),
     ),
     Assumption(
@@ -527,28 +535,38 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "O-NFS-SET",
         "`NFS.setShare {uuid, sharedfolderref, mntentref, client, options, extraoptions, comment}` with the new-object "
         "uuid as both `uuid` and `mntentref` creates an NFS share: OMV makes the bind mount under its export "
-        "directory itself and fills `mntentref` in. `options` is written into /etc/exports as given (a "
-        "comma-separated list such as `subtree_check,insecure,ro`), and `client` takes one host name, address, or "
-        "CIDR network.",
-        "openmediavault source, rpc/nfs.inc setShare (7.x and master), as read for docs/plans/v1.md section 3; that "
-        "a new share's mntentref is the new-object uuid is read from the web interface's form, not checked",
+        "directory itself and fills `mntentref` in. `extraoptions` must be a non-empty comma-separated list of option "
+        "words, each with an optional `=value` (an empty value is refused). OMV writes the share into /etc/exports "
+        "as `<client>(fsid=<uuid>,<options>,<extraoptions>)`, both fields as given, and also turns its NFSv4 "
+        "pseudo-root `insecure` for a client whose share has `insecure` in `extraoptions`. `client` takes one host "
+        "name, address, or CIDR network.",
+        "openmediavault source (7.x at 7.7.24 and master at 8.8.1): rpc/nfs.inc setShare, as read for "
+        "docs/plans/v1.md section 3; for issue #38, the `extraoptions` pattern in "
+        "datamodels/conf.service.nfs.share.json, the exports template srv/salt/omv/deploy/nfs/files/etc-exports.j2, "
+        "and the web form (nfs-share-form-page.component.ts: `options` ro or rw, `extraoptions` "
+        "subtree_check,insecure by default); that a new share's mntentref is the new-object uuid is read from that "
+        "form, not checked",
         "low",
-        status="hardware-contradicted",
+        status="simulator-only",
         note=(
-            "Hardware run 1, step 7.5, on 8.2.7. `NFS.setShare` with `extraoptions` empty was refused with "
-            "`extraoptions: The value '' doesn't match the pattern "
-            "'^(([a-zA-Z_]+)(=([\\w@:\\/]+))?[,])*([a-zA-Z_]+)(=([\\w@:\\/]+))?$'` (code 0), so "
-            "omv_create_nfs_share, which always sends an empty extraoptions, cannot create an export on this "
-            "NAS. Nothing NFS was staged, so the rest of the claim (the bind mount, `options` as given, the "
-            "`client` forms) was not reached. Issue #38. Not retried on 8.8.1. Code unchanged in the run's "
-            "PR."
+            "Partial. Hardware run 1, step 7.5, on 8.2.7. `NFS.setShare` with `extraoptions` empty was refused "
+            "with `extraoptions: The value '' doesn't match the pattern "
+            "'^(([a-zA-Z_]+)(=([\\w@:\\/]+))?[,])*([a-zA-Z_]+)(=([\\w@:\\/]+))?$'` (code 0), which the claim "
+            "now says; the tool always sent an empty value then. Issue #38 changed it: `options` is ro or rw "
+            "(then insecure only when asked) and `extraoptions` is the subtree choice, `subtree_check` or "
+            "`no_subtree_check` (exports(5)'s default since nfs-utils 1.1.0), which policy.EXTRAOPTIONS allows "
+            'for this one call; the README\'s "NFS share options" says why. Nothing NFS was staged in run 1, so '
+            "the rest of the claim (the bind mount, both fields as given, the exports line, the pseudo-root, "
+            "the `client` forms) was not seen, and the new values have not been sent to a NAS: the owner "
+            "re-runs the NFS lines of HARDWARE_VALIDATION.md step 7 on 8.8.1 and 8.2.7. Not retried on 8.8.1."
         ),
     ),
     Assumption(
         "O-DIRTY-MODULES",
         "`System.getInformation`'s `configDirty` is true while configuration changes are staged and not applied, "
-        "and `dirtyModules` lists the modules they touch (short names such as `samba`, `nfs`, or `sharedfolders`); "
-        "both are cleared by an apply or a revert. There is no `Config.getDirty`, and `Config.isDirty` is not used "
+        "and `dirtyModules` names the modules they touch (short names such as `samba`, `nfs`, or `sharedfolders`, "
+        "as the keys of an object on OMV 8; OMV may add others, such as `avahi` and `systemd`); both are cleared by "
+        "an apply or a revert. There is no `Config.getDirty`, and `Config.isDirty` is not used "
         "(the policy refuses every `Config` read).",
         "openmediavault source, rpc/system.inc getInformation and the dirty-modules file the engine keeps (7.x and "
         "master), as read for docs/plans/v1.md section 3",
@@ -560,8 +578,10 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
             "after a revert, with `dirtyModules` [] after the apply. While dirty it is an object of short "
             "module names, not a list: the staged folder and share showed `sharedfolders` and `samba`, with "
             "`avahi` and `systemd` added by OMV, and a change the owner made in the web UI showed `avahi` and "
-            "`samba` at step 6. That shape is O-INFO-FIELDS's contradiction (issue #37); once the code reads "
-            "it, this claim can be verified."
+            "`samba` at step 6. That shape was O-INFO-FIELDS's contradiction; issue #37 made the code read it "
+            "(client.dirty_modules), and the claim now says so. Not seen: the tools naming the modules on a NAS "
+            "with that code (a re-run of step 7), `nfs` as a dirty module (the NFS share was refused, #38), "
+            "and `dirtyModules` read by hand after a revert."
         ),
     ),
     Assumption(
@@ -617,24 +637,34 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
     Assumption(
         "O-CATALOG",
         "The method catalog in catalog.py (served by omv_list_methods) names methods that exist under those exact "
-        "names on OMV 7 and 8, with EnvVars, System.getCpuGovernors, and MdMgmt.setSyncAction on 8 only. It is "
+        "names on OMV 7 and 8, with EnvVars, System.getCpuGovernors, and MdMgmt.setSyncAction on 8 only (EnvVars "
+        "from 8.2.8 on: the catalog has no minor versions). It is "
         "hand-compiled from the OMV source listing in docs/plans/v1.md; it is not a live listing. Lines marked "
         "`memory` were added from memory of the same source and are the least certain. The catalog never decides "
         "what omv_rpc may call; the call policy does.",
         "hand-compiled from the OMV source listing in docs/plans/v1.md sections 3 and 4 (openmediavault 7.x at "
         "7.7.24 and master at 8.8.1), plus methods of the same services from memory of that source; not a live "
-        "listing and not generated from a NAS",
+        "listing and not generated from a NAS; the lines hardware run 1 found missing were checked again in the "
+        "source for issue #40 (the 7.x branch at 7.7.24-7, and master as of the 8.8.1 release)",
         "low",
-        status="hardware-contradicted",
+        status="simulator-only",
         note=(
-            "Hardware run 1, step 6. Compared on 8.2.7 (323 methods registered; 22 catalog methods not among "
-            "them) and again on 8.8.1 (343 registered; 18 not): MdMgmt (10 methods; the plugin is not "
+            "Partial. Hardware run 1, step 6. Compared on 8.2.7 (323 methods registered; 22 catalog methods not "
+            "among them) and again on 8.8.1 (343 registered; 18 not): MdMgmt (10 methods; the plugin is not "
             "installed, so expected) and 8 methods of services the NAS has: Apt.getSettings, Apt.setSettings, "
             "EmailNotification.get, EmailNotification.set, EmailNotification.sendTestEmail, "
             "FileSystemMgmt.mount, FileSystemMgmt.umount, and FsTab.getList. EnvVars (4 methods) was absent "
-            "on 8.2.7 and present on 8.8.1. The catalog never decides what omv_rpc may call, so the effect is "
-            "omv_list_methods listing methods this NAS lacks. Issue #40. catalog.py is unchanged in the run's "
-            "PR."
+            "on 8.2.7 and present on 8.8.1. Issue #40 then read those 8 in the source: Apt.getSettings, "
+            "Apt.setSettings, FileSystemMgmt.mount, FileSystemMgmt.umount, and FsTab.getList are registered "
+            "neither on 7.x nor at 8.8.1 (Apt has get/setSoftwareSettings and get/setUpdatesSettings, "
+            "FileSystemMgmt umountByFsName and umountByDir) and were removed. EmailNotification.get, set, and "
+            "sendTestEmail are registered under those names, by a second class in notification.inc; the step's "
+            "listing script took one service name per file, failed on that file (sed: unterminated s "
+            "command), and so left out Notification and EmailNotification, which is why they looked missing. "
+            "The script now reads every class, and those three lines stay. EnvVars came in 8.2.8 "
+            "(openmediavault's changelog), which is why 8.2.7 lacked it. Every other catalog line of a service "
+            "the NAS has was registered on 8.8.1. Not seen: the EmailNotification lines and the MdMgmt lines on "
+            "a NAS, the corrected catalog compared again (HARDWARE_VALIDATION.md step 6), and OMV 7."
         ),
     ),
 )

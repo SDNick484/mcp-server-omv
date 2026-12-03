@@ -17,7 +17,9 @@ The rules, in the order they are applied:
 3. **The deny list** (``DENY``): refused in every mode, whatever the writes switch says. It is data, one entry
    per line, with a reason per group (``GROUPS``). Matching ignores case, in case OMV's dispatch does.
 4. A non-empty ``extraoptions`` value anywhere in the params is refused: it is pasted into a service's
-   configuration file as is.
+   configuration file as is. The one exception is ``EXTRAOPTIONS``: an origin may send one of a few fixed values
+   as the top-level ``extraoptions`` of one method (``omv_create_nfs_share`` sends ``subtree_check`` or
+   ``no_subtree_check`` to ``NFS.setShare``, which refuses an empty value). ``omv_rpc`` has no such entry.
 5. **Read**: the method is ``get``, ``enumerate``, ``list``, ``is``, or ``has``, or starts with one of them
    followed by a capital letter, and does not end in ``Bg``; plus ``System.noop``. Allowed in every mode.
 6. **Write**: everything else, including every method this module has never heard of (unknown is never a
@@ -53,6 +55,8 @@ __all__ = [
     "BG_FILENAME",
     "Decision",
     "Deny",
+    "EXTRAOPTIONS",
+    "ExtraOptions",
     "Grant",
     "Origin",
     "Permit",
@@ -240,6 +244,27 @@ GRANTS: tuple[Grant, ...] = (
     Grant(Origin.CHANGES, "Config", "revertChanges", needs_writes=True),
 )
 
+
+@dataclass(frozen=True)
+class ExtraOptions:
+    """The only non-empty ``extraoptions`` one origin may send to one method: exact names, exact values, and only
+    as the top-level ``extraoptions`` key. Anything else non-empty, anywhere in the params, is still refused."""
+
+    origin: Origin
+    service: str
+    method: str
+    values: frozenset[str]
+
+
+# One entry per line. Each value is an option word whose effect is documented and opens nothing the tool's own
+# arguments do not; the README says why for each one.
+EXTRAOPTIONS: tuple[ExtraOptions, ...] = (
+    # ASSUMPTION O-NFS-SET: NFS.setShare refuses an empty extraoptions, so omv_create_nfs_share sends its subtree
+    # choice there. subtree_check is the tool's default; no_subtree_check is exports(5)'s default since nfs-utils
+    # 1.1.0, named explicitly. Neither widens the export.
+    ExtraOptions(Origin.TOOL, "NFS", "setShare", frozenset({"subtree_check", "no_subtree_check"})),
+)
+
 _MINT = object()  # only check() has it, so only check() can make a Permit
 
 
@@ -350,6 +375,19 @@ def _grant(origin: Origin, service: str, method: str) -> Grant | None:
     return None
 
 
+def _allowed_extraoptions(origin: Origin, service: str, method: str, params: Mapping[str, Any]) -> bool:
+    """Whether the params' ``extraoptions`` is one ``EXTRAOPTIONS`` lets this origin send to this method, with no
+    other non-empty ``extraoptions`` anywhere else in the params."""
+    value = params.get("extraoptions")
+    if not isinstance(value, str):
+        return False
+    for entry in EXTRAOPTIONS:
+        if (entry.origin, entry.service, entry.method) == (origin, service, method) and value in entry.values:
+            rest = {key: child for key, child in params.items() if key != "extraoptions"}
+            return _has_extraoptions(rest) is False
+    return False
+
+
 def _has_extraoptions(value: Any, depth: int = 0) -> bool | None:
     """True if a non-empty ``extraoptions`` is anywhere in ``value``; None if it is nested too deeply to tell."""
     if depth > _MAX_DEPTH:
@@ -406,6 +444,8 @@ def check(
     extra = _has_extraoptions(checked)
     if extra is None:
         return _deny(service, method, f"The params for {name} are nested too deeply.")
+    if extra and _allowed_extraoptions(origin, service, method, checked):
+        extra = False  # rule 4's one exception, EXTRAOPTIONS; the other rules still apply
 
     grant = _grant(origin, service, method)
     if grant is not None:

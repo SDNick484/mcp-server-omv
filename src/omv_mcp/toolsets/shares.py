@@ -48,7 +48,7 @@ class SmbRef(TypedDict, total=False):
 
 class NfsRef(TypedDict, total=False):
     client: str  # who may mount it: a host, address, or network; NAS text
-    options: str  # the export options, for example "subtree_check,insecure,rw"; NAS text
+    options: str  # OMV's options field: ro or rw from the web form (extraoptions is never returned); NAS text
 
 
 class SharedFolder(TypedDict):
@@ -85,7 +85,7 @@ class NfsShare(TypedDict):
     shared_folder: str
     comment: str
     client: NotRequired[str]
-    options: NotRequired[str]
+    options: NotRequired[str]  # OMV's options field, ro or rw from the web form; extraoptions is never returned
 
 
 class SmbShares(TypedDict):
@@ -796,11 +796,44 @@ async def omv_create_smb_share(
 
 
 # --- omv_create_nfs_share ----------------------------------------------------------------------
-def nfs_options(read_only: bool, subtree_check: bool, insecure: bool) -> str:
-    """The export options, from the allow-list only: subtree_check, insecure, then ro or rw."""
-    # ASSUMPTION O-NFS-SET: OMV writes ``options`` into /etc/exports as given, comma-separated.
-    parts = (["subtree_check"] if subtree_check else []) + (["insecure"] if insecure else [])
-    return ",".join([*parts, "ro" if read_only else "rw"])
+def nfs_options(read_only: bool, insecure: bool) -> str:
+    """NFS.setShare's ``options``: ro or rw, then insecure only when asked. Nothing else."""
+    # ASSUMPTION O-NFS-SET: OMV writes ``options`` into /etc/exports as given, comma-separated, before extraoptions.
+    # insecure stays here, not in extraoptions: OMV's exports template also turns its NFSv4 pseudo-root insecure for
+    # a client whose share has insecure in extraoptions, which is wider than this tool's arguments.
+    return ",".join(["ro" if read_only else "rw", *(["insecure"] if insecure else [])])
+
+
+# What omv_create_nfs_share sends as extraoptions: its subtree choice, always one of these two words. OMV refuses an
+# empty extraoptions (O-NFS-SET, hardware run 1), and the call policy allows exactly these two (policy.EXTRAOPTIONS).
+# subtree_check is the tool's default; no_subtree_check is what exports(5) does when neither is named (the default
+# since nfs-utils 1.1.0), so naming it changes nothing.
+NFS_SUBTREE = {True: "subtree_check", False: "no_subtree_check"}
+
+
+def _option_words(row: Mapping[str, Any]) -> frozenset[str]:
+    """The export option words of an NFS share, from ``options`` and ``extraoptions`` together. Only compared here,
+    never returned.
+
+    # ASSUMPTION O-NFS-SET: OMV's exports template writes ``(fsid=<uuid>,<options>,<extraoptions>)``, so together
+    # they are what is exported; its web form puts ro or rw in options and the rest (subtree_check,insecure by
+    # default) in extraoptions.
+    """
+    words = [_text(row.get(key)) or "" for key in ("options", "extraoptions")]
+    return frozenset(word.strip() for text in words for word in text.split(",") if word.strip())
+
+
+def _same_nfs_export(row: Mapping[str, Any], params: Mapping[str, Any]) -> bool:
+    """An existing NFS share exports exactly what these params would: the same folder, client, and comment, and the
+    same option words across options and extraoptions (OMV's web form splits them differently from this tool)."""
+    same_fields = _identical(row, params, ("mntentref", "options", "extraoptions"))
+    return same_fields and _option_words(row) == _option_words(params)
+
+
+def nfs_extraoptions(subtree_check: bool) -> str:
+    """NFS.setShare's ``extraoptions``: ``subtree_check`` or ``no_subtree_check``, never empty and never anything
+    else."""
+    return NFS_SUBTREE[subtree_check]
 
 
 @mcp.tool(title="Create an NFS share", annotations=ACT)
@@ -816,39 +849,42 @@ async def omv_create_nfs_share(
 ) -> StageResult:
     """Export an existing shared folder over NFS to one client: a host, an address, or a CIDR network. Staged.
 
-    The export options come from a fixed list: ro (the default) or rw, subtree_check (on by default), and insecure
-    (only when asked); nothing else, and no extra options. A folder may have several NFS shares, one per client:
-    refuses when it already has one for this client, and returns outcome unchanged when that one is exactly as
-    asked. client '*' (any host) needs allow_any_client=true. Creating a share does not enable a disabled NFS
-    service; the detail says so. Apply with omv_apply_changes. Needs OMV_ALLOW_WRITES=1.
+    The export options come from a fixed list: ro (the default) or rw, subtree_check (on by default; off sends
+    no_subtree_check, the NFS default), and insecure (only when asked); nothing else, and no free-text options. A
+    folder may have several NFS shares, one per client: refuses when it already has one for this client, and returns
+    outcome unchanged when that one exports exactly the same options. client '*' (any host) needs
+    allow_any_client=true. Creating a share does not enable a disabled NFS service; the detail says so. Apply with
+    omv_apply_changes. Needs OMV_ALLOW_WRITES=1.
     """
     omv = get_client()
     stage_check(omv, "NFS", "setShare")
     _validate_folder_ref(shared_folder)
     who = _validate_nfs_client(client, allow_any_client)
     text = _validate_comment(comment)
-    options = nfs_options(read_only, subtree_check, insecure)
+    options = nfs_options(read_only, insecure)
+    extraoptions = nfs_extraoptions(subtree_check)
     enabled = await _require_service(omv, "NFS")
     folder = await require_shared_folder(omv, shared_folder)
     ref = folder.get("uuid")
     if not isinstance(ref, str):
         raise OmvError("OMV listed that shared folder without a uuid, so a share of it cannot be created.")
     # ASSUMPTION O-NFS-SET: these are NFS.setShare's fields; a new share's mntentref is NEW_UUID, and OMV creates the
-    # bind mount under its export directory itself and fills mntentref in. extraoptions is always empty.
+    # bind mount under its export directory itself and fills mntentref in. extraoptions must not be empty: it is
+    # the subtree choice, one of two fixed words (NFS_SUBTREE).
     params: dict[str, Any] = {
         "uuid": NEW_UUID,
         "sharedfolderref": ref,
         "mntentref": NEW_UUID,
         "client": who,
         "options": options,
-        "extraoptions": "",
+        "extraoptions": extraoptions,
         "comment": text,
     }
     note = _service_note("NFS", enabled)
     rows = _rows(await omv.list_all("NFS", "getShareList"))
     existing = [r for r in rows if r.get("sharedfolderref") == ref and r.get("client") == who]
     if existing:
-        if len(existing) == 1 and _identical(existing[0], params, ("mntentref",)):
+        if len(existing) == 1 and _same_nfs_export(existing[0], params):
             return {
                 "outcome": "unchanged",
                 "detail": f"That shared folder is already exported to {who} exactly as asked; nothing was sent." + note,
@@ -859,7 +895,7 @@ async def omv_create_nfs_share(
             "client, or change the existing share in the web interface."
         )
 
-    what = f"an NFS export of the shared folder to {who} with options {options}"
+    what = f"an NFS export of the shared folder to {who} with options {options},{extraoptions}"
     if get_settings().dry_run:
         return {
             "outcome": "dry_run",

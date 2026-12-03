@@ -1,5 +1,5 @@
 {
-  "_source": "Hand-built from the openmediavault source (master, 8.8.1): System.getInformation, admin context. A made-up NAS named nas. Replace with a hardware recording (HARDWARE_VALIDATION.md step 2).",
+  "_source": "Hand-built from the openmediavault source (master, 8.8.1): System.getInformation, admin context. A made-up NAS named nas. It has changes pending, so configDirty is true and dirtyModules is an object of module name to description, the shape and the four module names OMV 8.2.7 showed in hardware run 1 after a shared folder and an SMB share were staged (two descriptions empty, as seen); the other two descriptions are placeholders, and the code reads only the keys. The omv7 file has nothing pending ([]), so both shapes are tested. Replace with a hardware recording (HARDWARE_VALIDATION.md step 2).",
   "hostname": "nas",
   "version": "8.8.1-1 (Synchrony)",
   "cpuModelName": "Intel(R) N100",
@@ -15,8 +15,13 @@
   "memFree": 9124577280,
   "memUsed": 2310270976,
   "memAvailable": 14052671488,
-  "configDirty": false,
-  "dirtyModules": [],
+  "configDirty": true,
+  "dirtyModules": {
+    "avahi": "Avahi",
+    "samba": "SMB/CIFS",
+    "sharedfolders": "",
+    "systemd": ""
+  },
   "rebootRequired": false,
   "availablePkgUpdates": 0
 }

@@ -62,8 +62,8 @@ async def test_folders_show_filesystem_path_and_the_shares_that_reference_them(f
     assert media["comment"] == "Movies and music" and media["in_use"] is True
     assert media["smb_shares"] == [{"enabled": True}]
     assert media["nfs_shares"] == [
-        {"client": "192.0.2.0/24", "options": "subtree_check,insecure,ro"},
-        {"client": "198.51.100.7", "options": "subtree_check,insecure,rw"},
+        {"client": "192.0.2.0/24", "options": "ro"},
+        {"client": "198.51.100.7", "options": "rw"},
     ]
 
 
@@ -153,9 +153,9 @@ async def test_shares_show_the_settings_that_matter(fake_runner):
     assert by_folder["roms"]["guest"] == "allow" and by_folder["roms"]["read_only"] is True
     assert "hosts_allow" not in by_folder["roms"] and "hosts_deny" not in by_folder["roms"]  # empty is left out
     assert [(s["shared_folder"], s["client"], s["options"]) for s in nfs["shares"]] == [
-        ("media", "192.0.2.0/24", "subtree_check,insecure,ro"),
-        ("media", "198.51.100.7", "subtree_check,insecure,rw"),
-        ("roms", "192.0.2.50", "subtree_check,insecure,ro"),
+        ("media", "192.0.2.0/24", "ro"),
+        ("media", "198.51.100.7", "rw"),
+        ("roms", "192.0.2.50", "ro"),
     ]
     assert nfs["shares"][0]["comment"] == "Read-only for the LAN"
 
@@ -164,7 +164,12 @@ async def test_extra_options_never_reach_the_result(fake_runner):
     smb = fixture(7, "SMB.getShareList")["data"]
     smb[0]["extraoptions"] = "force user = root"
     fake_runner.answer("SMB", "getShareList", {"total": len(smb), "data": smb})
-    assert "force user" not in json.dumps(await call("omv_list_shares"))
+    nfs = fixture(7, "NFS.getShareList")["data"]
+    nfs[0]["extraoptions"] = "no_root_squash,anonuid=0"
+    fake_runner.answer("NFS", "getShareList", {"total": len(nfs), "data": nfs})
+    for tool in ("omv_list_shares", "omv_list_shared_folders"):
+        text = json.dumps(await call(tool))
+        assert "force user" not in text and "no_root_squash" not in text and "subtree_check" not in text
 
 
 @pytest.mark.parametrize("service", ["SMB", "NFS"])

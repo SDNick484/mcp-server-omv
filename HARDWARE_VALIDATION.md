@@ -282,6 +282,9 @@ Confirms: **O-INFO-FIELDS**, **O-VERSION-STRING**, **O-PLUGIN-LIST**, **O-404-MI
 **2026-12-02:** issue #36 (error code 0) fixed in PR #46: "not found" is decided from OMV's message. Hardware re-check
 pending: run this step again (the three by-hand calls, `check`, and `doctor`), on 8.8.1 as well as 8.2.7.
 
+**2026-12-02:** issue #37 (`dirtyModules` is an object while dirty) fixed in PR #47. Hardware re-check pending: with a
+change pending in the web UI, `omv_get_status` names the modules in `dirty_modules`.
+
 ---
 
 ## 3. Storage: disks, SMART, filesystems, and RAID
@@ -472,7 +475,8 @@ Then the server's view:
 ```sh
 export OMV_HOST=nas.example.com OMV_SSH_KEY=~/.ssh/omv-mcp
 mcp-server-omv call omv_list_services
-mcp-server-omv call omv_list_services name=smb     # OMV 8.2.7 names it samba, so this is refused (issue #39)
+mcp-server-omv call omv_list_services name=samba   # OMV 8.2.7's name for SMB
+mcp-server-omv call omv_list_services name=smb     # the same service, by its other name
 mcp-server-omv call omv_list_services name=ssh
 mcp-server-omv call omv_list_services name=nfs
 mcp-server-omv call omv_list_services name=rsyncd
@@ -482,7 +486,8 @@ mcp-server-omv call omv_list_updates limit=2
 
 Expected: the first lists every service the web interface shows, with `enabled` and `running` matching it. Each named
 call adds `settings` with only short values (booleans, numbers, `workgroup`, `loglevel`) matching the web interface,
-and `extra_options_set` true exactly when the service has extra options; none of them shows `extraoptions`,
+and `extra_options_set` true exactly when the service has extra options (`name=samba` and `name=smb` give the same
+answer, the service named `samba`); none of them shows `extraoptions`,
 `serverstring`, or a host name. If a name is not the one the NAS uses (the rsync server may be `rsync`), the error
 lists the names it does report: note them. `omv_list_updates` prints `count` equal to the web interface's update count
 and `omv_get_status`'s `updates_available`, packages with `candidate_version` (and `installed_version` if OMV sends
@@ -510,6 +515,9 @@ Confirms: **O-SERVICES-STATUS**, **O-APT-LIST**.
   155. **O-APT-LIST** stays `simulator-only`: "as of the last package index refresh" was not seen to change anything.
 - Not compared with the web UI by a person: the Services page and the update count.
 
+**2026-12-02:** issue #39 (SMB is `samba`) fixed in PR #48: `name=samba` and `name=smb` both show SMB's settings.
+Hardware re-check pending: run this step again, on 8.8.1 as well as 8.2.7.
+
 ---
 
 ## 6. The escape hatch and the method catalog
@@ -529,24 +537,27 @@ method is under `refused` (`omv_rpc` reads only core services). `Config`, `Exec`
 methods are all under `refused`.
 
 Then compare the catalog with the methods your NAS really registers. OMV has no RPC that lists them, but each RPC
-service on the NAS is a file under `/usr/share/openmediavault/engined/rpc/` that names itself in `getName()` and
-registers each method with `registerMethod("...")`. Run this with your own login on the NAS (any account that can
+service on the NAS is a class in a file under `/usr/share/openmediavault/engined/rpc/` that names itself in
+`getName()` and registers each method with `registerMethod("...")`; a file can hold more than one service
+(`notification.inc` holds `Notification` and `EmailNotification`), so the script reads every class. Run this with your own login on the NAS (any account that can
 read that directory; the `omv-mcp` account is not needed), and the second command on the machine with this
 checkout:
 
 ```sh
-ssh you@nas.example.com 'for f in /usr/share/openmediavault/engined/rpc/*.inc; do
-  s=$(grep -A2 "function getName" "$f" | grep -o "return \"[A-Za-z0-9]*\"" | grep -o "\"[A-Za-z0-9]*\"" | tr -d "\"")
-  grep -o "registerMethod(\"[A-Za-z0-9]*\"" "$f" | sed "s/registerMethod(\"/$s./; s/\"$//"
-done' | LC_ALL=C sort -u > live-methods.txt
+ssh you@nas.example.com 'awk '"'"'
+  /function getName/ { n = 1 }
+  n && match($0, /return "[A-Za-z0-9]+"/) { s = substr($0, RSTART + 8, RLENGTH - 9); n = 0 }
+  match($0, /registerMethod\("[A-Za-z0-9]+"/) { print s "." substr($0, RSTART + 16, RLENGTH - 17) }
+'"'"' /usr/share/openmediavault/engined/rpc/*.inc' | LC_ALL=C sort -u > live-methods.txt
 python -c 'from omv_mcp import catalog; print("\n".join(catalog.names(8)))' | LC_ALL=C sort > catalog-methods.txt  # 7 on OMV 7
 LC_ALL=C comm -23 catalog-methods.txt live-methods.txt
 ```
 
 Expected: `live-methods.txt` has a few hundred `Service.method` lines, and `comm` prints only methods of services
-your NAS does not have (`MdMgmt.*` without the md plugin, and `EnvVars.*` on a NAS older than 8.8, where it is not
-installed). Methods that are on the NAS and not in the catalog are fine: the catalog covers the services v1 touches,
-not all of OMV. (On OMV 8.8.1, 8 more lines were printed, for services the NAS has: see Observed.)
+your NAS does not have (`MdMgmt.*` without the md plugin, and `EnvVars.*` on OMV 8 before 8.2.8, which added it).
+Methods that are on the NAS and not in the catalog are fine: the catalog covers the services v1 touches, not all of
+OMV. (Run 1 printed 8 more lines on OMV 8.8.1; issue #40 removed five and showed the other three came from the old
+script: see Observed and the dated line below it.)
 
 Finally `omv_rpc`, with writes off. Each refusal must come back as an error before anything runs on the NAS:
 
@@ -586,6 +597,11 @@ Confirms: **O-CATALOG**.
   call, so the effect is that `omv_list_methods` lists methods this NAS lacks.
 - During this step `System.getInformation` showed `configDirty: true` with `dirtyModules` an **object** of module names
   to descriptions, from a change the owner had made in the web UI. It was `[]` before and after (**O-INFO-FIELDS**).
+
+**2026-12-02:** issue #40 (the catalog) fixed in PR #49: `Apt.getSettings`, `Apt.setSettings`, `FileSystemMgmt.mount`,
+`FileSystemMgmt.umount`, and `FsTab.getList` are not in the OMV source and were removed; the three `EmailNotification`
+methods are, and run 1's script missed them (it failed on `notification.inc`, which holds two services), so the script
+above now reads every class. Hardware re-check pending: this comparison again with the new script, on 8.8.1.
 
 ---
 
@@ -668,7 +684,8 @@ python changes-check.py '[
 
 Expected, in order: nothing pending. The folder is `staged`, its `detail` says the directory was created on disk now,
 and `pending` names the modules OMV marked dirty (write them down). The SMB share is `staged`, with `pending`
-growing (both come back empty on OMV 8.2.7, because of the `dirtyModules` object: issue #37). `omv_get_pending_changes`
+growing (OMV 8.2.7 adds `avahi` and `systemd` of its own; in run 1 both came back empty, because of the
+`dirtyModules` object: issue #37, fixed since). `omv_get_pending_changes`
 shows `dirty: true`, those modules, and two `staged_by_this_server` lines. The
 revert answers `outcome: "reverted"`, `dropped_modules` lists what was pending, `dropped_staged` holds the two lines,
 and its `detail` says directories stay on disk. The last `omv_get_pending_changes` shows nothing pending and
@@ -713,7 +730,11 @@ network, and the share's settings in the web interface (SMB/CIFS, Shares, edit `
 share defaults" table, with nothing in its extra options. The rest of the script: the same SMB share comes back
 `unchanged`, the read-only SMB share is refused as a duplicate, and client `*` is refused because `allow_any_client` is
 not set. The same folder is meant to come back `unchanged` too, but on OMV 8.2.7 it is refused as "already exists"
-(issue #44). On 8.2.7 the NFS line is also refused, by OMV, for its empty `extraoptions` (issue #38). Also run `mcp-server-omv call omv_list_shared_folders` and
+(issue #44). In run 1, on 8.2.7, the NFS line was refused by OMV for its empty `extraoptions` (issue #38, fixed since:
+the tool now sends `options` `ro` and `extraoptions` `subtree_check`). With your own login on the NAS, after the
+apply, `grep mcp-test /etc/exports` shows one line for the export, `<your network>(fsid=<uuid>,ro,subtree_check)`, and
+OMV's NFSv4 pseudo-root line for that network, there when NFSv4 is on (`/export <your
+network>(ro,fsid=0,root_squash,subtree_check,secure)` by default), still says `secure`. Also run `mcp-server-omv call omv_list_shared_folders` and
 `mcp-server-omv call omv_list_shares`: `mcp-test` shows its SMB share (and NFS share) with the README's defaults.
 
 **7.6 Remove the scratch folders by hand.** v1 deliberately has no delete. In the OMV web interface (menu names
@@ -742,8 +763,9 @@ lists it.
 If `ShareMgmt.set` refuses the params, does not create the directory at call time, or rejects one of the modes
 listed in `MODES`, **O-SHARE-SET** is contradicted. If `SMB.setShare` refuses for a missing field (OMV names it), or
 a default does not mean what the README says, **O-SMB-SET-DEFAULTS** is contradicted: keep the error. If
-`NFS.setShare` refuses the new-object `mntentref`, or the export's options are not exactly what the tool built,
-**O-NFS-SET** is contradicted. If `configDirty` or `dirtyModules` does not follow the changes, **O-DIRTY-MODULES**
+`NFS.setShare` refuses the new-object `mntentref` or the `extraoptions` value, or the export's line in `/etc/exports`
+is not exactly the tool's `options` then `extraoptions`, or the pseudo-root line turned `insecure`, **O-NFS-SET** is
+contradicted. If `configDirty` or `dirtyModules` does not follow the changes, **O-DIRTY-MODULES**
 is contradicted. If the apply does not end as described, or leaves modules dirty after a success, **O-APPLY** is
 contradicted (if you ever see an apply fail, record its `lines` and what `pending` showed after it). If the revert
 fails without a filename, leaves modules dirty, or removes the directory, **O-REVERT** is contradicted. If any create
@@ -780,6 +802,13 @@ taken; the folders went on a data filesystem addressed by its device file, becau
 - Not seen: any folder mode but 775 (**O-SHARE-SET**), OMV refusing a taken name itself, an apply that fails
   (**O-APPLY**), what each SMB default does and the web UI's share form (**O-SMB-SET-DEFAULTS**), and anything about NFS
   beyond its refusal.
+
+**2026-12-02:** issue #37 (`dirtyModules` is an object while dirty) fixed in PR #47. Hardware re-check pending: 7.4 and
+7.5 again, where `pending`, `modules`, and `dropped_modules` should now name the modules (**O-DIRTY-MODULES**).
+
+**2026-12-02:** issue #38 (an empty NFS `extraoptions` is refused) fixed in PR #50: `omv_create_nfs_share` sends
+`subtree_check` or `no_subtree_check` there. Hardware re-check pending, by the owner, on 8.8.1 and on 8.2.7: the NFS
+lines of 7.5 (a scratch export, the `/etc/exports` check above, then removed by hand as in 7.6), **O-NFS-SET**.
 
 ---
 
@@ -1240,7 +1269,7 @@ registry's note says what was seen); `#n` is the issue that changes the code. St
 | `O-RPC-ERROR` | 1 | medium | verified; the code is always 0 | the error JSON shape on stderr |
 | `O-SUDO` | 1 | medium | verified | `sudo -n` with the absolute path, no TTY; step 10 repeats it as the service user |
 | `O-SECRET-KEYS` | 1 | low | partial: no secret-bearing row; `simulator-only` | secret fields carry one of the redactor's key names; the denied sensitive reads return secrets. Needs an rsync job, an rsync server module with a user, or a wireless interface on the NAS; with none, leave it `simulator-only` |
-| `O-INFO-FIELDS` | 2 | medium | contradicted: `dirtyModules` is an object when dirty (#37) | the fields and types of `System.getInformation` |
+| `O-INFO-FIELDS` | 2 | medium | contradicted: `dirtyModules` is an object when dirty (#37) | the fields and types of `System.getInformation` (claim corrected; code fixed for #37, re-check pending) |
 | `O-VERSION-STRING` | 2 | medium | verified on 8.2.7 and 8.8.1; OMV 7 not seen | the major is the digits before the first dot of `version` |
 | `O-PLUGIN-LIST` | 2 | medium | partial: only the plugin-absent half; `simulator-only` | `Plugin.enumeratePlugins` shape; `openmediavault-md` provides MdMgmt |
 | `O-404-MISSING` | 2 | medium | contradicted: every error is code 0 (#36) | a missing service or method is error code 0 with OMV's "not found" message (claim corrected; code fixed for #36, re-check pending); the probe methods exist when it is present |
@@ -1251,13 +1280,13 @@ registry's note says what was seen); `#n` is the issue that changes the code. St
 | `O-SHARE-FIELDS` | 4 | medium | partial: unlabelled descriptions differ, rows have no `mode` (#42, #44); `simulator-only` | `ShareMgmt.getList` fields (device, absolute path, in use) and `getCandidates` `{uuid, description}` |
 | `O-SMB-LIST` | 4 | medium | verified; SMB off not seen | `SMB.getShareList` fields and `SMB.getSettings` `enable` |
 | `O-NFS-LIST` | 4 | medium | partial: one export only; `simulator-only` | `NFS.getShareList` fields and `NFS.getSettings` `enable`. Needs the NFS plugin and a share |
-| `O-SERVICES-STATUS` | 5 | medium | contradicted: SMB is `samba` (#39) | `Services.getStatus` rows and the settings keys the allow-lists read |
+| `O-SERVICES-STATUS` | 5 | medium | contradicted: SMB is `samba` (#39) | `Services.getStatus` rows and the settings keys the allow-lists read (claim corrected; code fixed for #39, re-check pending) |
 | `O-APT-LIST` | 5 | low | partial: `oldversion`, not `installedversion` (#43); `simulator-only` | `Apt.enumerateUpgraded` entries: `name`, `version`, maybe `installedversion`. Needs at least one upgradable package |
-| `O-CATALOG` | 6 | low | contradicted: 8 methods of services the NAS has are not registered (#40) | every catalog line names a method the NAS registers |
+| `O-CATALOG` | 6 | low | contradicted: 8 methods of services the NAS has are not registered (#40) | every catalog line names a method the NAS registers (five lines removed and the script fixed for #40, re-check pending) |
 | `O-SHARE-SET` | 7 | medium | partial: mode 775 only; `simulator-only` | `ShareMgmt.set` fields, the new-object uuid, the modes, and the directory created at call time |
 | `O-SMB-SET-DEFAULTS` | 7 | medium | partial: defaults accepted and read back; meanings unchecked; `simulator-only` | `SMB.setShare`'s required fields and what this server's fixed defaults mean |
-| `O-NFS-SET` | 7 | low | contradicted: an empty `extraoptions` is refused (#38) | `NFS.setShare` fields, the new-object `mntentref`, and `options` written as given. Needs the NFS plugin |
-| `O-DIRTY-MODULES` | 7 | medium | partial: shape is an object (#37); `simulator-only` | `configDirty` and `dirtyModules` follow staged changes and clear on apply or revert |
+| `O-NFS-SET` | 7 | low | contradicted: an empty `extraoptions` is refused (#38) | `NFS.setShare` fields, the new-object `mntentref`, and `options` and `extraoptions` written as given. Needs the NFS plugin. Code fixed for #38; the NFS lines of 7.5 need a re-run |
+| `O-DIRTY-MODULES` | 7 | medium | partial: shape is an object (#37); `simulator-only` | `configDirty` and `dirtyModules` follow staged changes and clear on apply or revert. Code fixed for #37; a re-run of step 7 with it can verify this |
 | `O-APPLY` | 7 | medium | partial: success path only; `simulator-only` | `Config.applyChangesBg {modules: [], force: false}` as a job, its success and failure |
 | `O-REVERT` | 7 | medium | verified | `Config.revertChanges {}` drops pending changes and leaves directories on disk |
 | `O-SET-MARKS-DIRTY` | 7 | medium | partial: SMB seen, NFS not; `simulator-only` | the set calls only stage; nothing reaches a service before the apply |

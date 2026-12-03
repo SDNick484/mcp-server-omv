@@ -41,11 +41,7 @@
 
 ### Known issues
 
-- What run 1 found wrong, each filed as an issue and not yet fixed: `dirtyModules` is an object while changes
-  are pending ([#37](https://github.com/SDNick484/mcp-server-omv/issues/37)); `omv_create_nfs_share` is refused by OMV 8.2.7
-  for its empty `extraoptions` ([#38](https://github.com/SDNick484/mcp-server-omv/issues/38)); SMB is `samba` to
-  `omv_list_services` ([#39](https://github.com/SDNick484/mcp-server-omv/issues/39)); the method catalog lists 8 methods the
-  NAS lacks ([#40](https://github.com/SDNick484/mcp-server-omv/issues/40)); `omv_get_disk_health` reports a disk without SMART
+- What run 1 found wrong, each filed as an issue and not yet fixed: `omv_get_disk_health` reports a disk without SMART
   data as failing ([#41](https://github.com/SDNick484/mcp-server-omv/issues/41)); the storage and share fixtures differ from a
   real NAS ([#42](https://github.com/SDNick484/mcp-server-omv/issues/42)); `omv_list_updates` never shows the installed version
   ([#43](https://github.com/SDNick484/mcp-server-omv/issues/43)); and `omv_create_shared_folder` never answers `unchanged`
@@ -53,6 +49,40 @@
 
 ### Fixed
 
+- `omv_create_nfs_share` on OMV 8. OMV refuses an empty `NFS.setShare` `extraoptions` (hardware run 1, on 8.2.7; the
+  data model's pattern, on 7.x and 8.x alike), and the tool always sent one. It now sends what OMV's own form puts in
+  `options`, `ro` or `rw` (then `insecure` only when asked), and its subtree choice as `extraoptions`: `subtree_check`
+  (the default) or `no_subtree_check` (exports(5)'s default, named), so the export is never wider than the arguments.
+  `insecure` stays out of `extraoptions`, where OMV would also loosen its NFSv4 pseudo-root for that client. The call
+  policy gains `EXTRAOPTIONS`, its one exception to refusing a non-empty `extraoptions`: the curated tools, `NFS.setShare`,
+  and those two words only; `omv_rpc` gets none. `unchanged` now compares the exported option words, since OMV's
+  form splits them across the two fields differently, and `extraoptions` is still never returned by the list tools.
+  The README's new "NFS share options" says all of this. The NFS fixtures now have the web form's shape. Assumption
+  `O-NFS-SET` says what OMV requires and is `simulator-only` again; the owner must re-run the NFS lines of
+  HARDWARE_VALIDATION.md step 7 ([#38](https://github.com/SDNick484/mcp-server-omv/issues/38)).
+- The method catalog. Hardware run 1 found 8 catalog methods that its NAS did not register. Read again in the OMV source
+  (7.x at 7.7.24-7, and master as of the 8.8.1 release): `Apt.getSettings`, `Apt.setSettings`, `FileSystemMgmt.mount`,
+  `FileSystemMgmt.umount`, and `FsTab.getList` do not exist on either major and are removed. `EmailNotification.get`,
+  `set`, and `sendTestEmail` do exist; they looked missing because HARDWARE_VALIDATION.md step 6's listing script read
+  one service name per file and failed on `notification.inc`, which has two. The script now reads every class. The
+  four `EnvVars` lines stay (OMV 8.2.8 added them, after the NAS's 8.2.7; `omv_rpc` refuses them all). Assumption
+  `O-CATALOG` is `simulator-only` again, with a note on what was seen; the corrected catalog waits for a re-run of step 6
+  ([#40](https://github.com/SDNick484/mcp-server-omv/issues/40)).
+- `omv_list_services` uses the service names the NAS reports. OMV 8.2.7 names SMB `samba` (hardware run 1), so SMB's
+  settings were unreachable and `name=smb` was refused. The settings allow-list is now keyed on `samba`, `smb` (and
+  `rsync`) are accepted as other names for the same service, names still match ignoring case, and the tool's
+  description and the README say `samba`. The `Services.getStatus` fixtures name SMB `samba`. Assumption
+  `O-SERVICES-STATUS` is corrected to what the NAS did and is `hardware-verified` for that; the new code waits for a
+  re-run of HARDWARE_VALIDATION.md step 5 ([#39](https://github.com/SDNick484/mcp-server-omv/issues/39)).
+- The pending module names. OMV 8.2.7 sends `dirtyModules` as `[]` when nothing is pending and as an object of module
+  name to description while something is (hardware run 1), and the tools read only a list, so they dropped the names.
+  `client.dirty_modules` now reads a list or the object's keys (never a description, and only names that look like a
+  module), for `omv_get_pending_changes`, `omv_revert_changes`'s `dropped_modules`, the create tools' and `omv_rpc`'s
+  `pending`, and `omv_get_status`'s `dirty_modules`. The omv8 `System.getInformation` fixture is now a NAS with changes
+  pending in that shape, and the test NAS that stages changes answers with it on OMV 8. Assumption `O-INFO-FIELDS` is
+  corrected to what the NAS did and is `hardware-verified` for that; `O-DIRTY-MODULES` says the object shape and stays
+  `simulator-only`; the new code waits for a re-run of HARDWARE_VALIDATION.md steps 2 and 7
+  ([#37](https://github.com/SDNick484/mcp-server-omv/issues/37)).
 - OMV answers every RPC error with code 0, not 404 (hardware run 1), so "not found" is now decided from OMV's message
   (`RPC service '<service>' not found.` or `The method '<method>' does not exist for the RPC service '<service>'.`,
   naming the call's own service and method); code 404 is still accepted, and a validation error or any other refusal

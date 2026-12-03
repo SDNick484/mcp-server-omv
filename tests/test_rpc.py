@@ -46,8 +46,10 @@ def writes_on(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OMV_ALLOW_WRITES", "1")
 
 
-def info_with(pending: list[str]) -> dict[str, Any]:
-    return {"version": "7.7.24-7 (Sandworm)", "configDirty": bool(pending), "dirtyModules": pending}
+def info_with(pending: list[str], *, as_object: bool = False) -> dict[str, Any]:
+    """System.getInformation with these dirty modules: a list, or the object of name to description OMV 8 sends."""
+    modules: Any = {name: "" for name in pending} if as_object and pending else pending
+    return {"version": "7.7.24-7 (Sandworm)", "configDirty": bool(pending), "dirtyModules": modules}
 
 
 # --- reads --------------------------------------------------------------------------------------
@@ -200,6 +202,15 @@ async def test_a_write_with_writes_on_is_staged_and_never_applied(fake_runner, w
     assert "omv_get_pending_changes" in answer["detail"] and "nothing was applied" in answer["detail"]
     assert fake_runner.calls == [("ShareMgmt", "set", params), ("System", "getInformation", {})]
     assert not [c for c in fake_runner.calls if c[0] == "Config"]  # never applies, never reverts
+
+
+@pytest.mark.parametrize("as_object", [False, True])
+async def test_a_write_names_pending_modules_as_a_list_or_as_omv_8s_object(fake_runner, writes_on, as_object):
+    fake_runner.answer("SMB", "setShare", {"uuid": "6d1b0b0c-0000-4000-8000-000000000002"})
+    pending = ["avahi", "samba", "sharedfolders", "systemd"]
+    fake_runner.answer("System", "getInformation", info_with(pending, as_object=as_object))
+    error, answer = await rpc_call("SMB", "setShare", {"enable": True})
+    assert not error and answer["outcome"] == "staged" and answer["pending"] == pending
 
 
 async def test_a_write_with_nothing_pending_says_so(fake_runner, writes_on):
@@ -480,7 +491,9 @@ async def test_each_method_is_split_as_omv_rpc_would_treat_it(fake_runner):
     assert services["Exec"]["read"] == [] and services["Exec"]["write"] == []
     assert services["LogFile"]["read"] == [] and "getList" in services["LogFile"]["refused"]
     assert "getList" in services["Rsync"]["refused"] and "getModuleList" in services["Rsyncd"]["refused"]
-    assert "umount" in services["FileSystemMgmt"]["refused"] and "setSettings" in services["Apt"]["refused"]
+    assert (
+        "umountByDir" in services["FileSystemMgmt"]["refused"] and "setSoftwareSettings" in services["Apt"]["refused"]
+    )
     for name in services:
         writes = set(services[name]["write"])
         assert not writes or name in policy.RPC_WRITES, name
