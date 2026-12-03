@@ -317,8 +317,9 @@ async def omv_list_disks(
     Each disk's device is what omv_get_disk_health takes for the full SMART picture. system_disk marks the one
     holding the operating system; raid_member a disk inside a RAID array. smart_status is SMART's overall verdict
     as OMV words it ("GOOD" when healthy) and smart_monitored whether OMV's SMART monitoring is on for the disk;
-    a disk SMART does not list has neither. smart_unavailable is true for a disk SMART has no data on (a virtual
-    disk, for example): its smart_status, often BAD_STATUS, is then not a verdict, so do not call the disk
+    a disk SMART does not list has neither. smart_unavailable is true for a disk SMART seems to have no data on
+    (no temperature, monitoring off, and a non-GOOD status, as on a virtual disk): its smart_status, often
+    BAD_STATUS, is then probably not a verdict, so check that disk with omv_get_disk_health before calling it
     failing. The serial is masked to its last four characters unless
     include_serial is true; ask for it only when the person needs to match a physical label. Filesystems and
     their free space are in omv_list_filesystems, not here.
@@ -339,8 +340,8 @@ async def omv_list_disks(
     if unavailable:
         notes.append(
             f"SMART is not available for {unavailable} of these disks (smart_unavailable is true): SMART gave no "
-            "temperature and monitoring is off, so their smart_status is OMV's word for no data, not a verdict on "
-            "the disk. omv_get_disk_health says more."
+            "temperature and monitoring is off, so their smart_status is probably OMV's word for no data, not a "
+            "verdict on the disk. omv_get_disk_health confirms it for each disk."
         )
     if notes:
         result["notes"] = notes
