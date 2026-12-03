@@ -23,6 +23,7 @@ import omv_mcp.toolsets.shares  # noqa: F401
 import omv_mcp.toolsets.smart  # noqa: F401
 import omv_mcp.toolsets.status  # noqa: F401
 import omv_mcp.toolsets.storage  # noqa: F401
+import omv_mcp.toolsets.updates  # noqa: F401
 
 from .app import mcp
 from .tools import trim_tools

@@ -6,7 +6,8 @@ passed through: each service has an explicit allow-list of keys below, because t
 (``extraoptions``), host names, and for some services secrets. A key not on the list is dropped.
 
 ``omv_list_updates`` is ``Apt.enumerateUpgraded``. It lists, it does not refresh the package index and it does not
-install: installing is not in v1, and refreshing is a background job (``omv_start_job``, kind ``refresh_updates``).
+install: installing is ``omv_install_updates`` (``toolsets/updates.py``), and refreshing is a background job
+(``omv_start_job``, kind ``refresh_updates``).
 """
 
 from __future__ import annotations
@@ -282,8 +283,8 @@ async def omv_list_updates(
 
     count is every upgradable package, packages is the first `limit` of them by name, and truncated says if some are
     left out. The list is as of the NAS's last package index refresh, which this tool does not do; the hint says how
-    to refresh it. Nothing is installed or changed, and installing updates is not offered by this server: the person
-    does that in the OpenMediaVault web interface. Read only.
+    to refresh it. Nothing is installed or changed; omv_install_updates installs them, after the person has seen this
+    list. Read only.
     """
     client = get_client()
     if not await client.has_service("Apt"):

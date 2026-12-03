@@ -9,10 +9,10 @@ only thing it can run there is `omv-rpc`.
 
 > **Status: v1 feature-complete, run once on a real NAS.** Every tool below exists. The first hardware run
 > (2026-12-01 and 2026-12-02: one OpenMediaVault NAS in a virtual machine, OMV 8.2.7 and then 8.8.1) checked the 31
-> OMV details the code then depended on (see [Verification status](#verification-status)). With the 9 added since
-> for the tools that came after v1, 11 of the 40 held (6 of them after the claim was corrected), 0 did not, and
-> 29 are not confirmed yet, mostly because that NAS had no md plugin, no SMART data, one NFS export, and no
-> external drive, and the 9 new ones came after the run. Five did not hold at first; they are filed as
+> OMV details the code then depended on (see [Verification status](#verification-status)). With the 11 added since
+> for the tools that came after v1, 11 of the 42 held (6 of them after the claim was corrected), 0 did not, and
+> 31 are not confirmed yet, mostly because that NAS had no md plugin, no SMART data, one NFS export, and no
+> external drive, and the 11 new ones came after the run. Five did not hold at first; they are filed as
 > issues [#36](https://github.com/SDNick484/mcp-server-omv/issues/36) to
 > [#40](https://github.com/SDNick484/mcp-server-omv/issues/40), are fixed in the code, and wait for a hardware
 > re-check, and two of them (`O-NFS-SET` and `O-CATALOG`) are back to not confirmed. Of the run's other findings,
@@ -50,6 +50,8 @@ Three layers, and one limit you should know before you create the NAS account.
    know, is a write and needs `OMV_ALLOW_WRITES=1`. A deny list refuses, in every mode, what v1 does not offer
    (commands, packages, accounts and keys, destroying data, taking the NAS offline, `extraoptions`) and the reads
    that return secrets. The one exception is NFS's subtree choice (see [NFS share options](#nfs-share-options)).
+   Package upgrades (`Apt.upgrade` and `Apt.install`) are granted to `omv_install_updates` alone, with writes on;
+   the deny list still refuses them to `omv_rpc` and every other tool.
 3. **Authorization tiers** for remote callers: `read`, `everyday`, and `costly`, from the shared `remote.py`
    (see [Who may call what](#who-may-call-what)).
 
@@ -364,6 +366,7 @@ in `config.json` is the variable's name without `OMV_`, in lower case (`ssh_user
 | `omv_list_groups` | The groups the web interface lists (not system groups): name, gid, members, and comment. Read only |
 | `omv_list_rsync_jobs` | The NAS's rsync jobs: uuid, enabled, type (local, push, pull), source and destination (a shared folder by name, or a remote end with its `user@host` masked unless `show_remote`), the schedule in words, the comment, the rsync options from OMV's check boxes, `deletes_at_destination`, and `extra_options_set`; never a password or the extra options themselves |
 | `omv_run_rsync_job` | Run one existing rsync job now, chosen by uuid or comment (exact or ignoring case), as a background job; refuses a disabled job unless `run_disabled`, and refuses while rsync changes are pending. Needs writes on |
+| `omv_install_updates` | Install the pending package upgrades, every one (OMV's Install updates) or only the named ones `omv_list_updates` lists, as a job followed to its end or returned as a job id; says `reboot_required` once it has ended; refuses when nothing is upgradable; cannot be stopped. Needs `OMV_ALLOW_WRITES=1`, and a person confirms it |
 
 ### Changing shares: stage, review, apply
 
@@ -448,6 +451,19 @@ administrator set up is the same kind of action as running an existing SMART sch
   a person confirms it, because a job with `--delete` removes files at its destination. It waits up to 10 seconds,
   so a job that fails at once says so, and otherwise returns the job id. OMV refuses to run a job while rsync changes
   are pending, and so does this server, before it sends anything. Dry run says which job it would run.
+#### Installing updates
+
+`omv_install_updates` installs what `omv_list_updates` lists, as a job of kind `install_updates`. Without
+`packages` it calls `Apt.upgrade`, which is OMV's own Install updates button: `apt-get dist-upgrade` for every
+upgradable package, keeping the old configuration files. With `packages` it calls `Apt.install` for exactly those
+names, each of which must be upgradable now (any other name is refused, with the list). It needs
+`OMV_ALLOW_WRITES=1`, refuses when nothing is upgradable, and is `costly`: over HTTP the person confirms it first.
+Dry run says which packages it would cover and sends nothing. It waits up to a minute, then returns the job id;
+once the job has ended, its answer (and `omv_get_job`'s) adds `reboot_required`, read from the NAS at that moment.
+`omv_stop_job` refuses it, since an interrupted upgrade can leave packages half configured. An upgrade of
+`openmediavault` or a plugin restarts OMV's engine while the job runs, so this server can lose sight of the job and
+report it `lost` (or `failed`) while apt carries on; the answer says so, and `omv_list_updates` and
+`omv_get_status` then show how it ended.
 
 ### The escape hatch: `omv_rpc`
 
@@ -553,6 +569,7 @@ token, if you admit one, gets only `MCP_AUTOMATION_TIERS`. The tiers are `read`,
 | `omv_list_groups` | `read` |
 | `omv_list_rsync_jobs` | `read` |
 | `omv_run_rsync_job` | `costly` |
+| `omv_install_updates` | `costly` |
 
 ## Troubleshooting
 
@@ -610,6 +627,7 @@ What the tests cover:
 | `test_changes.py` | `omv_get_pending_changes`, `omv_apply_changes` (nothing pending refuses, the job followed to its end, a failure reported with pending left as OMV says, a run that outlasts the wait, confirmation over MCP), and `omv_revert_changes` with its on-disk caveat |
 | `test_rpc.py` | `omv_rpc` against the call policy: reads with writes off, writes refused before anything is sent, every deny group, sensitive read, plugin-service read, off-list write, `Exec`, and `Config` apply and revert refused with writes on, redacted results, the staged shape, hostile names, the size cap, the tier by arguments, and `omv_list_methods` labelling each method by the policy |
 | `test_instructions.py` | The server instructions say the four things (status first, the NAS layer and not the hypervisor, show pending before apply, prefer curated tools), name only real tools, stay generic and short; the README tool table equals `TOOL_NAMES`, its tier table equals the tools' tiers, and it has no dash characters and no address outside the documentation ranges |
+| `test_updates.py` | `omv_install_updates`: writes off and dry run send nothing, nothing upgradable and a name that is not upgradable refused, every package (`Apt.upgrade`) or the subset sent exactly (`Apt.install`), the `costly` tier, the job's origin, `reboot_required` here and in `omv_get_job`, a lost job after an `openmediavault` upgrade, no stopping it, and `omv_rpc` still refused |
 | `test_catalog.py` | The catalog's lines are well formed, and every method a curated tool calls (found by scanning `src/omv_mcp/` and the fixtures) is in it for OMV 7 and 8 |
 | `test_accounts.py` | `omv_list_users` and `omv_list_groups` for OMV 7 and 8: the allow-lists (SSH keys, e-mail addresses, and password fields never appear; `ssh_keys` counts the keys), the primary group and `ssh_login`, empty lists and malformed rows, and `omv_rpc` refusing every `UserMgmt` read, with writes on and off |
 
@@ -666,6 +684,8 @@ issue that changes the code; the rest are read in the OMV source only, and a not
 | `O-SMART-SCHEDULE-RUN` | low | simulator-only |
 | `O-RSYNC-FIELDS` | medium | simulator-only |
 | `O-RSYNC-EXECUTE` | medium | simulator-only |
+| `O-APT-UPGRADE` | medium | simulator-only |
+| `O-APT-UPGRADE-RESTART` | low | simulator-only |
 
 `test_assumptions.py` fails if this table and `assumptions.py` disagree.
 
@@ -675,7 +695,6 @@ Next: re-run on a NAS the checks that the fixes for issues #36 to #40 wait for, 
 hardware run found (#41 to #44), finish the checks it could not
 ([HARDWARE_VALIDATION.md](https://github.com/SDNick484/mcp-server-omv/blob/main/HARDWARE_VALIDATION.md)), then release 0.1.0. After that, the `later` issues, all refused by the deny list until then:
 
-- [#17](https://github.com/SDNick484/mcp-server-omv/issues/17) Install updates
 - [#18](https://github.com/SDNick484/mcp-server-omv/issues/18) A NAS-side allow-list wrapper for `omv-rpc`, which would make the account a real limit
 
 ## License

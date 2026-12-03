@@ -97,3 +97,7 @@ list against the files.
 | `omv8/Rsync.getList.json` | hand-built, OMV 8.8.1 source; the same three rsync jobs, the pull's minute a list as OMV 8's data model allows |
 | `omv7/Rsync.execute.json` | hand-built, OMV 7.7.24 source; the status file of an rsync job run |
 | `omv8/Rsync.execute.json` | hand-built, OMV 8.8.1 source; the status file of an rsync job run |
+| `omv7/Apt.upgrade.json` | hand-built, OMV 7.7.24 source; the status file of an upgrade of every package |
+| `omv7/Apt.install.json` | hand-built, OMV 7.7.24 source; the status file of an install of named packages |
+| `omv8/Apt.upgrade.json` | hand-built, OMV 8.8.1 source; the status file of an upgrade of every package |
+| `omv8/Apt.install.json` | hand-built, OMV 8.8.1 source; the status file of an install of named packages |
