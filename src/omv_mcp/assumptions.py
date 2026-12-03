@@ -274,7 +274,9 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "O-NFS-LIST",
         "`NFS.getShareList` (paged, `{total, data}`) returns one object per NFS share with `uuid`, "
         "`sharedfolderref` (a shared folder's uuid), `sharedfoldername`, `mntentref`, `client`, `options`, "
-        "`extraoptions`, and `comment`. `NFS.getSettings` has a boolean `enable` that says whether the NFS service "
+        "`extraoptions`, and `comment`; `options` and `extraoptions` are comma-separated option words, each with an "
+        "optional `=value`, and the two together are what the share exports (the list tools show only the known "
+        "words in them). `NFS.getSettings` has a boolean `enable` that says whether the NFS service "
         "is switched on. A shared folder may have several NFS shares, one per client.",
         "openmediavault source, rpc/nfs.inc and the NFS share model (7.x and master); field names as in "
         "`NFS.setShare` (docs/plans/v1.md section 3), `sharedfoldername` from the list columns, not checked",
@@ -551,7 +553,8 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "uuid as both `uuid` and `mntentref` creates an NFS share: OMV makes the bind mount under its export "
         "directory itself and fills `mntentref` in. `extraoptions` must be a non-empty comma-separated list of option "
         "words, each with an optional `=value` (an empty value is refused). OMV writes the share into /etc/exports "
-        "as `<client>(fsid=<uuid>,<options>,<extraoptions>)`, both fields as given, and also turns its NFSv4 "
+        "as `<client>(fsid=<uuid>,<options>,<extraoptions>)`, both fields as given (so a listed share's option words "
+        "are those of both fields together), and also turns its NFSv4 "
         "pseudo-root `insecure` for a client whose share has `insecure` in `extraoptions`. `client` takes one host "
         "name, address, or CIDR network.",
         "openmediavault source (7.x at 7.7.24 and master at 8.8.1): rpc/nfs.inc setShare, as read for "
