@@ -130,6 +130,10 @@ One bullet per file or area, so a task adds its own line and touches no other.
   `enumerateAllGroups`) and `omv_list_groups` (`getGroupList`), read only, always `Origin.ACCOUNTS`, the only origin
   granted `UserMgmt` reads (the deny list refuses them to every other, `omv_rpc` included); each row is an allow-list:
   `ssh_keys` is a count, and keys, e-mail addresses, and password fields never leave. `tests/test_accounts.py`
+- `src/omv_mcp/toolsets/rsync.py`: `omv_list_rsync_jobs` (`Rsync.getList` with `Origin.RSYNC`, the only origin granted it;
+  allow-listed fields only, remote `user@host` masked unless `show_remote`, never a password or `extraoptions` text) and
+  `omv_run_rsync_job` (`costly`; one existing job by uuid or comment, `Rsync.execute` through `jobs.run_job` with
+  `Origin.RSYNC`, waits `RUN_WAIT`); list and run only, never create, change, or delete. `tests/test_rsync.py`
 
 ## What changes together with a tool
 
@@ -192,7 +196,7 @@ authored as `Nick Andrade <SDNick484@users.noreply.github.com>`.
 Every v1 tool exists (see `TOOL_NAMES`), with the SSH runner, the call policy, the Alpine service, and the release
 workflow. Hardware run 1 (2026-12-01 and 2026-12-02, one OMV NAS in a virtual machine, OMV 8.2.7 then 8.8.1, all 11
 steps of HARDWARE_VALIDATION.md) is recorded there and in `assumptions.py`: 11 assumptions `hardware-verified`, 0
-`hardware-contradicted`, and 27 still `simulator-only` (a note on each says which part was seen). Trust a claim only as
+`hardware-contradicted`, and 29 still `simulator-only` (a note on each says which part was seen). Trust a claim only as
 far as its status says. Since the run, #36 is fixed (errors are code 0, so `client.is_not_found` decides "not found"
 from OMV's message), #37 (`dirtyModules` is an object while changes are pending, read by `client.dirty_modules`), and
 #39 (SMB is named `samba`; `services.ALIASES` maps `smb`), and #40 (five catalog lines OMV does not register are

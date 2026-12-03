@@ -20,6 +20,7 @@ one depends only on the ones before it, and each names the assumptions it confir
 | 12 | the plugin list: `Plugin.enumeratePlugins` fields and `omv_list_plugins` | no |
 | 13 | users and groups, read only | no |
 | 14 | creating a SMART test schedule with `omv_create_smart_schedule`, then running a test from it | **yes**, needs `OMV_ALLOW_WRITES=1`, and a disk with SMART data; a self-test runs on the disk |
+| 16 | rsync jobs: list them, and run one local job made for the check | **yes**: the job copies files, and needs `OMV_ALLOW_WRITES=1` |
 
 Plan on about two hours of your own time, and more if the NAS has something pending or apt is unhappy (run 1 had
 both). OMV 7 and OMV 8 are validated separately, so a run covers one major; a second NAS (or the same one after an
@@ -1330,6 +1331,30 @@ omv Smart getScheduleList '{"start":0,"limit":100}'
 
 Save this as `smart-schedule-check.py` outside the repository and run it with the repository's venv and
 `OMV_ALLOW_WRITES=1` (no apply happens in it):
+## 16. Rsync jobs: list them, and run one (RUNS RSYNC ON THE NAS)
+
+Needs steps 1, 7, and 8 to have passed (step 7 for pending changes, step 8 for jobs). This step reads the NAS's rsync
+jobs and runs one. Running a job runs rsync as root with that job's options, so use a job you made for this: in the
+web interface (Services, Rsync, Jobs), create a **local** job from a small shared folder to an empty scratch shared
+folder, with **Delete** unchecked, a comment such as `hw-check`, and leave it **disabled**; apply. If the NAS has an
+rsync job to another host, leave it as it is: it is only listed here, never run.
+
+First by hand, printing field names and types and never values (the list carries each job's password):
+
+```sh
+ssh -o BatchMode=yes -i ~/.ssh/omv-mcp omv-mcp@nas.example.com -- \
+  "sudo -n /usr/sbin/omv-rpc -u admin Rsync getList '{\"start\":0,\"limit\":25}'" \
+  | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["total"]); [print(sorted((k, type(v).__name__) for k, v in r.items())) for r in d["data"]]'
+```
+
+Expected: the job count, then per job the keys `uuid`, `enable`, `comment`, `type`, `mode`, `src` and `dest`
+(objects), `srcname`, `destname`, `minute`, `everynminute`, `hour`, `everynhour`, `dayofmonth`, `everyndayofmonth`,
+`month`, `dayofweek`, the `option...` booleans, `extraoptions`, `password`, `authentication`, `sshport`, and
+`sshcertificateref`. Record any key that is missing or extra, and the types.
+
+Then through the server (save as `rsync-check.py` outside the repository and run it with the repository's venv; one
+process, since jobs are kept in memory). `omv_run_rsync_job` is `costly`, so, as in step 7, the script shows its
+confirmation sentence and asks you to type `yes`:
 
 ```python
 import json, sys, anyio
@@ -1389,6 +1414,67 @@ can run before), and the tool's detail already says to apply first; if it cannot
 is a bug in this tool, not in the claim.
 
 Confirms: **O-SMART-SCHEDULE-SET**, **O-SMART-SCHEDULE-RUN**.
+from mcp.types import ElicitResult
+from omv_mcp import server
+
+
+async def confirm(context, params):
+    print(params.message)
+    return ElicitResult(action="accept", content={"confirm": input("Type yes to confirm: ").strip() == "yes"})
+
+
+async def main(args):
+    async with Client(server.mcp, elicitation_callback=confirm) as c:
+        listed = (await c.call_tool("omv_list_rsync_jobs", {})).structured_content
+        print(json.dumps(listed, indent=2))
+        if not args:
+            return
+        run = await c.call_tool("omv_run_rsync_job", args)
+        print(json.dumps(run.structured_content, indent=2) if not run.is_error else run.content[0].text)
+        result = run.structured_content or {}
+        for _ in range(90):
+            if result.get("outcome") != "running":
+                break
+            await anyio.sleep(2)
+            result = (await c.call_tool("omv_get_job", {"job_id": result["job"]})).structured_content
+            result["outcome"] = result["state"]
+        print(json.dumps(result, indent=2))
+
+
+anyio.run(main, json.loads(sys.argv[1]) if len(sys.argv) > 1 else {})
+```
+
+```sh
+export OMV_HOST=nas.example.com OMV_SSH_KEY=~/.ssh/omv-mcp
+python rsync-check.py
+python rsync-check.py '{"job": "hw-check"}'
+OMV_ALLOW_WRITES=1 python rsync-check.py '{"job": "hw-check"}'
+OMV_ALLOW_WRITES=1 python rsync-check.py '{"job": "hw-check", "run_disabled": true}'
+OMV_ALLOW_WRITES=1 python rsync-check.py '{"job": "HW-CHECK", "run_disabled": true}'
+OMV_ALLOW_WRITES=1 python rsync-check.py '{"job": "hw-chec"}'
+```
+
+Type `yes` at each prompt; the sentence should say the job runs rsync as root and that `--delete` removes files at
+the destination. Then make a change to the job in the
+web interface (its comment, say) and do **not** apply it, and run the fourth line again; then apply or revert.
+
+Expected: the list shows each job with `type` `local`, `push`, or `pull`, the shared folders by name, a remote end
+(if any) with `user@host` masked, the schedule in words matching the web interface's, the comment, `options` matching
+the job's check boxes, `deletes_at_destination` false for `hw-check`, and `extra_options_set`. No password, no extra
+options text, and no `/tmp/bgstatus` path appears anywhere. With writes off the run is refused in one sentence naming
+`OMV_ALLOW_WRITES=1`. With writes on, `hw-check` is refused as disabled; with `run_disabled` it runs and ends
+`succeeded` (within 10 seconds, or `running` and then `succeeded` through `omv_get_job`), rsync's lines are in
+`lines`, and the scratch folder now holds the copy. `HW-CHECK` finds the same job; `hw-chec` is refused and names the
+jobs by uuid. With the unapplied change, the run is refused before anything is sent, saying the rsync changes are not
+applied. Afterwards delete the job and the scratch folder's copy in the web interface, and apply.
+
+If a field is named or shaped otherwise, the schedule in words does not match the web interface's, or a remote
+address is not one of the three forms, **O-RSYNC-FIELDS** is contradicted: record the shape, never the values. If
+`Rsync.execute` answers with anything but a `/tmp/bgstatus...` string, does not run a disabled job, or OMV's dirty
+module is not named `rsync` (step 7's `omv_get_pending_changes` shows the name after the comment change), **O-RSYNC-EXECUTE** is
+contradicted.
+
+Confirms: **O-RSYNC-FIELDS**, **O-RSYNC-EXECUTE**.
 
 ---
 
@@ -1473,6 +1559,11 @@ the code fits the real answers. The one fixture changed is `omv8/System.noop.jso
    Then read and copy it as in steps 2 to 4. The write calls (`ShareMgmt.set`, `SMB.setShare`, `NFS.setShare`,
    `Config.applyChangesBg`, `Config.revertChanges`) and the job calls (`Apt.update`, `Exec.*`,
    `Smart.executeScheduledTest`) stay hand-built: the dump cannot make them, and their `_source` says so.
+   `Rsync.getList` (step 16) is not in `DUMP_CALLS` either: the dump reads as an ordinary tool, and the policy
+   refuses the job list to everything but the rsync tools, because it carries each job's password. Capture it by
+   hand as above; the scrubber drops the `password` values, but replace every remote address (`src.uri`,
+   `dest.uri`, `srcname`, and `destname` of a remote end) and every comment with placeholders such as
+   `backup@offsite.example.com` before it goes anywhere. `Rsync.execute` stays hand-built like the other job calls.
 
 ---
 
@@ -1522,6 +1613,8 @@ registry's note says what was seen); `#n` is the issue that changes the code. St
 | `O-SSH-GROUP` | 13 | medium | not run (added after run 1) | `AllowGroups root _ssh`: SSH login is membership in `_ssh` |
 | `O-SMART-SCHEDULE-SET` | 14 | low | not run: no disk with SMART data; `simulator-only` | `Smart.setScheduledTest` fields, the new-object uuid, the type letters, and the fixed time; staged and not applied. Needs a disk with SMART data |
 | `O-SMART-SCHEDULE-RUN` | 14 | low | not run; `simulator-only` | `Smart.executeScheduledTest` runs a schedule that is staged and not applied, enabled or not. Needs a disk with SMART data |
+| `O-RSYNC-FIELDS` | 16 | medium | not run (added after run 1) | `Rsync.getList` fields, the cron fields and their every-N flags, and the three remote address forms. A remote job is needed for the address half |
+| `O-RSYNC-EXECUTE` | 16 | medium | not run (added after run 1) | `Rsync.execute {uuid}` as a job, a disabled job included, and its refusal while the `rsync` module is dirty |
 
 ## What to send back if something fails
 
