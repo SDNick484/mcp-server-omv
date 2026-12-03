@@ -196,3 +196,15 @@ def test_ci_runs_the_smoke_test_in_an_alpine_job():
     job = re.search(r"^  alpine:\n((?:    .*\n|\n)+)", text, re.M)
     assert job, "ci.yml has no alpine job"
     assert "python:3.12-alpine sh deploy/alpine/smoke-test.sh" in job.group(1)
+
+
+def test_ci_audit_job_scans_runtime_dependencies_without_an_ignore_list():
+    text = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    job = re.search(r"^  audit:\n((?:    .*\n|\n)+)", text, re.M)
+    assert job, "ci.yml has no audit job"
+    body = job.group(1)
+    assert "timeout-minutes:" in body
+    assert 'python -m venv "$RUNNER_TEMP/runtime"' in body
+    assert '"$RUNNER_TEMP/runtime/bin/pip" install .\n' in body  # runtime dependencies only, no extras
+    assert 'pip-audit" --path' in body
+    assert "--ignore-vuln" not in text and "--ignore" not in body
