@@ -123,6 +123,10 @@ One bullet per file or area, so a task adds its own line and touches no other.
   method per line in `_DATA` (`8` or `7` for one major only, `memory` when not from the plan's source listing). A
   task whose tool calls a method not listed there adds its line; `tests/test_rpc.py` and `tests/test_catalog.py`
   (which scans `src/omv_mcp/` and the fixtures for the methods tools call)
+- `src/omv_mcp/toolsets/accounts.py`: `omv_list_users` (`UserMgmt.getUserList`, primary group names from
+  `enumerateAllGroups`) and `omv_list_groups` (`getGroupList`), read only, always `Origin.ACCOUNTS`, the only origin
+  granted `UserMgmt` reads (the deny list refuses them to every other, `omv_rpc` included); each row is an allow-list:
+  `ssh_keys` is a count, and keys, e-mail addresses, and password fields never leave. `tests/test_accounts.py`
 
 ## What changes together with a tool
 
@@ -185,7 +189,7 @@ authored as `Nick Andrade <SDNick484@users.noreply.github.com>`.
 Every v1 tool exists (see `TOOL_NAMES`), with the SSH runner, the call policy, the Alpine service, and the release
 workflow. Hardware run 1 (2026-12-01 and 2026-12-02, one OMV NAS in a virtual machine, OMV 8.2.7 then 8.8.1, all 11
 steps of HARDWARE_VALIDATION.md) is recorded there and in `assumptions.py`: 11 assumptions `hardware-verified`, 0
-`hardware-contradicted`, and 21 still `simulator-only` (a note on each says which part was seen). Trust a claim only as
+`hardware-contradicted`, and 25 still `simulator-only` (a note on each says which part was seen). Trust a claim only as
 far as its status says. Since the run, #36 is fixed (errors are code 0, so `client.is_not_found` decides "not found"
 from OMV's message), #37 (`dirtyModules` is an object while changes are pending, read by `client.dirty_modules`), and
 #39 (SMB is named `samba`; `services.ALIASES` maps `smb`), and #40 (five catalog lines OMV does not register are

@@ -38,6 +38,8 @@ TOOL_NAMES = {
     "omv_revert_changes",
     "omv_rpc",
     "omv_list_methods",
+    "omv_list_users",
+    "omv_list_groups",
 }
 
 # This server has no power-off tier (the shared remote.py knows it, but nothing here powers a device off).

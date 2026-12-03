@@ -85,3 +85,9 @@ list against the files.
 | `omv8/NFS.setShare.json` | hand-built, OMV 8.8.1 source; the stored object of a new NFS share, with what `omv_create_nfs_share` sends by default (`ro`, `subtree_check`) |
 | `omv8/Config.applyChangesBg.json` | hand-built, OMV 8.8.1 source; the status file of an apply |
 | `omv8/Config.revertChanges.json` | hand-built, OMV 8.8.1 source; a revert returns nothing |
+| `omv7/UserMgmt.getUserList.json` | hand-built, OMV 7.7.24 source; the non-system users of `nas`: alex (in `_ssh`, two SSH keys, an e-mail address), jordan, and mediabox |
+| `omv7/UserMgmt.getGroupList.json` | hand-built, OMV 7.7.24 source; the non-system groups of `nas`: media and backup |
+| `omv7/UserMgmt.enumerateAllGroups.json` | hand-built, OMV 7.7.24 source; every group of `nas` (a few system groups, `users` and `_ssh` among them, and media and backup) |
+| `omv8/UserMgmt.getUserList.json` | hand-built, OMV 8.8.1 source; the non-system users of `nas`: alex (in `_ssh`, two SSH keys, an e-mail address), jordan, and mediabox |
+| `omv8/UserMgmt.getGroupList.json` | hand-built, OMV 8.8.1 source; the non-system groups of `nas`: media and backup |
+| `omv8/UserMgmt.enumerateAllGroups.json` | hand-built, OMV 8.8.1 source; every group of `nas` (a few system groups, `users` and `_ssh` among them, and media and backup) |

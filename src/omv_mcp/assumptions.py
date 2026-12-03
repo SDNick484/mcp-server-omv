@@ -702,6 +702,47 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
             "installed plugin, ideally one with an upgrade waiting."
         ),
     ),
+    Assumption(
+        "O-USER-LIST",
+        "`UserMgmt.getUserList` and `UserMgmt.getGroupList` take `{start, limit}` and answer `{total, data}` with "
+        "exactly the non-system users and groups (ids inside the range login.defs gives normal accounts), the ones "
+        "the web interface's Users and Groups pages show; root and the daemons' accounts are not among them. "
+        "`UserMgmt.enumerateAllGroups` answers a bare list of every group, system ones included, each with `name` "
+        "and `gid`.",
+        "openmediavault source, rpc/usermgmt.inc getUserList, getGroupList, and enumerateAllGroups (7.x at 7.7.24 and "
+        "master at 8.8.1), read for issue #14; the system boundary depends on the NAS's login.defs",
+        "medium",
+        status="simulator-only",
+    ),
+    Assumption(
+        "O-USER-FIELDS",
+        "Each row of `UserMgmt.getUserList` has `name`, `uid`, `gid` (the primary group), `comment`, `dir`, `shell`, "
+        "`groups` (group names, the primary group included), and `system`, plus from OMV's database `email`, "
+        "`disallowusermod`, and `sshpubkeys`, a list of public key strings that is empty when the user has none. "
+        "No row carries a password or a password hash.",
+        "openmediavault source, rpc/usermgmt.inc getUserList and system/user.inc getAssoc (7.x at 7.7.24 and master "
+        "at 8.8.1), read for issue #14",
+        "medium",
+        status="simulator-only",
+    ),
+    Assumption(
+        "O-GROUP-FIELDS",
+        "Each row of `UserMgmt.getGroupList` has `name`, `gid`, `members` (user names), and `system`, and `comment` "
+        "when OMV's database holds the group (a group made outside OMV may have none).",
+        "openmediavault source, rpc/usermgmt.inc getGroupList and system/group.inc getAssoc (7.x at 7.7.24 and master "
+        "at 8.8.1), read for issue #14",
+        "medium",
+        status="simulator-only",
+    ),
+    Assumption(
+        "O-SSH-GROUP",
+        "OMV's SSH server admits only root and the members of the group `_ssh` (`AllowGroups root _ssh` in the "
+        "sshd_config OMV writes), so a user may log in over SSH exactly when in `_ssh` and the SSH service is on.",
+        "openmediavault source, srv/salt/omv/deploy/ssh/files/sshd_config.j2 (7.x at 7.7.24 and master at 8.8.1), "
+        "read for issue #14; OMV_SSHD_ALLOWGROUPS can change the list on a NAS",
+        "medium",
+        status="simulator-only",
+    ),
 )
 
 # by_id, not a dict comprehension: a repeated id fails at import instead of silently dropping an entry.

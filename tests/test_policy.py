@@ -46,7 +46,7 @@ def allowed(service: str, method: str, params: dict[str, Any] | None = None, *, 
         ("Foo", "hasThing"),
         ("Foo", "listThings"),
         ("Cron", "getList"),  # a read of a service whose writes are denied
-        ("UserMgmt", "getUserList"),
+        ("UserMgmt", "getSettings"),  # getUserList returns keys and e-mail: only the account tools (#14)
         ("Network", "getGeneralSettings"),
     ],
 )

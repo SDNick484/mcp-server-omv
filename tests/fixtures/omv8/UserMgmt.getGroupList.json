@@ -1,0 +1,26 @@
+{
+  "_source": "Hand-built from the openmediavault master at 8.8.1 source (rpc/usermgmt.inc getGroupList, system/group.inc getAssoc): the non-system groups of nas, media and backup. A made-up NAS named nas. Replace with a hardware recording (HARDWARE_VALIDATION.md step 13).",
+  "total": 2,
+  "data": [
+    {
+      "name": "backup",
+      "gid": 1001,
+      "members": [
+        "alex"
+      ],
+      "system": false,
+      "comment": "May write the backups folder"
+    },
+    {
+      "name": "media",
+      "gid": 1000,
+      "members": [
+        "alex",
+        "jordan",
+        "mediabox"
+      ],
+      "system": false,
+      "comment": ""
+    }
+  ]
+}
