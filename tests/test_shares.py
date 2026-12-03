@@ -472,7 +472,9 @@ async def test_find_filesystem_by_label_or_device(fake_runner, query):
 async def test_find_filesystem_refuses_what_is_not_a_label_or_device(fake_runner, query):
     with pytest.raises(OmvError, match="No mounted filesystem has that label or device file") as raised:
         await shares.find_filesystem(client_for(fake_runner), query)
-    assert query.strip() not in str(raised.value) or not query.strip()  # the message never echoes it
+    assert "omv_list_filesystems" in str(raised.value)
+    # The query is not echoed; the message names the real labels (not the query) as quoted names.
+    assert f"'{query.strip()}'" not in str(raised.value) or not query.strip()
 
 
 async def test_find_filesystem_with_a_shared_label_asks_for_the_device(fake_runner):

@@ -28,6 +28,7 @@ from pydantic import Field
 from ..app import get_client, get_settings, mcp
 from ..client import OmvClient
 from ..errors import OmvError, OmvRpcError
+from ..lookup import suggest
 from ..remote import tier
 from ..tools import ACT, READ_ONLY
 from .changes import StageResult, pending_after, record_staged, stage_check
@@ -135,6 +136,39 @@ def _rows(rows: list[Any]) -> list[dict[str, Any]]:
     return [row for row in rows if isinstance(row, dict)]
 
 
+# --- naming the closest names when a lookup misses --------------------------------------------------
+NAME_SHOWN = 64  # characters of a name an error message shows before "..."
+NAMES_SHOWN = 5  # names an error message lists
+WANTED_LIMIT = 200  # characters of the asked-for name compared with the candidates
+
+
+def _shown(name: str) -> str:
+    """A name from the NAS as an error message may carry it: cut to ``NAME_SHOWN`` characters, then ``repr()``.
+
+    ``repr`` quotes the name and escapes every control and other non-printable character (a newline becomes ``\\n``),
+    so no raw character from the NAS reaches the message and a name cannot end its own quotes.
+    """
+    return repr(name if len(name) <= NAME_SHOWN else name[:NAME_SHOWN] + "...")
+
+
+def _closest_names(plural: str, wanted: str, names: list[str], *, also: Mapping[str, str] | None = None) -> str:
+    """The sentence that follows a miss: the names closest to ``wanted``, else the first few, else that there are none.
+
+    ``plural`` is "shared folders" or "mounted filesystems". ``also`` maps another string a name can be asked for by
+    (a device file) to the name to show. Every name is shown by ``_shown`` and framed as a name.
+    """
+    if not names:
+        return f"This NAS has no {plural} yet."
+    by_text = {**(also or {}), **{name: name for name in names}}
+    close = list(dict.fromkeys(by_text[t] for t in suggest(wanted[:WANTED_LIMIT], list(by_text), limit=NAMES_SHOWN)))
+    if close:
+        return f"{plural.capitalize()} with similar names: {', '.join(_shown(n) for n in close[:NAMES_SHOWN])}."
+    first = sorted(names, key=lambda n: (n.casefold(), n))[:NAMES_SHOWN]
+    more = len(names) - len(first)
+    tail = f", and {more} more" if more else ""
+    return f"{plural.capitalize()} on this NAS: {', '.join(_shown(n) for n in first)}{tail}."
+
+
 # --- shared folder lookups (reused by the write side) -------------------------------------------
 async def list_shared_folder_rows(client: OmvClient) -> list[dict[str, Any]]:
     """Every shared folder as OMV describes it (``ShareMgmt.getList``), the rows that are objects.
@@ -155,10 +189,19 @@ def find_shared_folder(rows: list[dict[str, Any]], name: str) -> dict[str, Any] 
 
 
 async def require_shared_folder(client: OmvClient, name: str) -> dict[str, Any]:
-    """The shared folder called ``name``, or an ``OmvError`` that points at ``omv_list_shared_folders``."""
-    row = find_shared_folder(await list_shared_folder_rows(client), name)
+    """The shared folder called ``name``, or an ``OmvError`` that points at ``omv_list_shared_folders``.
+
+    A miss never resolves to a near match (a write needs an unambiguous target); the error only names the closest
+    folders, as quoted, cut, escaped names (``_shown``).
+    """
+    rows = await list_shared_folder_rows(client)
+    row = find_shared_folder(rows, name)
     if row is None:
-        raise OmvError("There is no shared folder with that name. omv_list_shared_folders shows the ones that exist.")
+        folders = list(dict.fromkeys(r["name"] for r in rows if isinstance(r.get("name"), str)))
+        raise OmvError(
+            "There is no shared folder with that name. "
+            f"{_closest_names('shared folders', name, folders)} omv_list_shared_folders shows the ones that exist."
+        )
     return row
 
 
@@ -207,13 +250,19 @@ async def list_filesystems(client: OmvClient) -> list[Filesystem]:
 async def find_filesystem(client: OmvClient, query: str) -> Filesystem:
     """The one mounted filesystem whose label or device file is ``query``.
 
-    Raises ``OmvError`` when none matches, or when several have that label (the device file tells them apart). The
-    messages carry no text from the NAS.
+    Raises ``OmvError`` when none matches, or when several have that label (the device file tells them apart). A miss
+    never resolves to a near match; its message names the closest labels as quoted, cut, escaped names (``_shown``),
+    and the other message carries no text from the NAS.
     """
-    matches = [fs for fs in await list_filesystems(client) if fs.matches(query)]
+    filesystems = await list_filesystems(client)
+    matches = [fs for fs in filesystems if fs.matches(query)]
     if not matches:
+        labels = list(dict.fromkeys(fs.label for fs in filesystems if fs.label))
+        by_device = {device: fs.label for fs in filesystems if fs.label for device in fs.devices}  # shown as the label
         raise OmvError(
-            "No mounted filesystem has that label or device file. omv_list_filesystems shows the ones that exist."
+            "No mounted filesystem has that label or device file. "
+            f"{_closest_names('mounted filesystems', query, labels, also=by_device)} "
+            "omv_list_filesystems shows the ones that exist."
         )
     if len(matches) > 1:
         raise OmvError("More than one mounted filesystem has that label. Use the device file instead.")
