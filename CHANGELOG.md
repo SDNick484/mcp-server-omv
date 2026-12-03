@@ -41,9 +41,8 @@
 
 ### Known issues
 
-- What run 1 found wrong, each filed as an issue and not yet fixed: `omv_get_disk_health` reports a disk without SMART
-  data as failing ([#41](https://github.com/SDNick484/mcp-server-omv/issues/41)), and the storage and share fixtures differ from a
-  real NAS ([#42](https://github.com/SDNick484/mcp-server-omv/issues/42)).
+- What run 1 found wrong, filed as an issue and not yet fixed: the storage and share fixtures differ from a real NAS
+  ([#42](https://github.com/SDNick484/mcp-server-omv/issues/42)).
 
 ### Fixed
 

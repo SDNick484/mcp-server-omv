@@ -16,10 +16,10 @@ only thing it can run there is `omv-rpc`.
 > [#40](https://github.com/SDNick484/mcp-server-omv/issues/40), are fixed in the code, and wait for a hardware
 > re-check, and two of them (`O-NFS-SET` and `O-CATALOG`) are back to not confirmed. Of the run's other findings,
 > [#41](https://github.com/SDNick484/mcp-server-omv/issues/41) to
-> [#44](https://github.com/SDNick484/mcp-server-omv/issues/44), #43 and #44 are fixed (`omv_list_updates` shows the
-> installed version, and `omv_create_shared_folder` answers `unchanged` for an identical folder) and wait for a hardware
-> re-check, and the rest are not fixed yet, so today `omv_get_disk_health` reports a disk without SMART data as failing.
-> Each detail of how OMV answers is a named assumption, and
+> [#44](https://github.com/SDNick484/mcp-server-omv/issues/44), #41, #43, and #44 are fixed (the SMART tools say when a
+> disk has no SMART data instead of reporting it as failing, `omv_list_updates` shows the installed version, and
+> `omv_create_shared_folder` answers `unchanged` for an identical folder) and wait for a hardware re-check, and #42 (the
+> fixtures still differ from a real NAS) needs fixtures recorded on one. Each detail of how OMV answers is a named assumption, and
 > [HARDWARE_VALIDATION.md](https://github.com/SDNick484/mcp-server-omv/blob/main/HARDWARE_VALIDATION.md) is the
 > checklist and the record of that run. If you have a NAS, a
 > [hardware report](https://github.com/SDNick484/mcp-server-omv/issues/new?template=hardware_report.yml) of what
@@ -340,7 +340,7 @@ in `config.json` is the variable's name without `OMV_`, in lower case (`ssh_user
 | `omv_list_updates` | The upgradable packages with their installed (OMV's `oldversion`) and candidate versions, and the count, as of the NAS's last package index refresh. Read only: it neither refreshes the index nor installs anything |
 | `omv_list_shared_folders` | The shared folders: name, filesystem, relative and absolute path, comment, and the SMB and NFS shares that reference each one |
 | `omv_list_shares` | The SMB and NFS shares with the settings that decide who can reach them (enabled, guest access, read-only, browseable, NFS client and OMV's `options` field; extra options are never shown), and whether each service is installed and enabled; an absent or disabled service is stated, not an error |
-| `omv_list_disks` | The physical disks: model, size, serial (masked unless asked), temperature, and SMART's overall verdict; `smart_unavailable` marks a disk SMART has no data on, whose status is no verdict |
+| `omv_list_disks` | The physical disks: model, size, serial (masked unless asked), temperature, and SMART's overall verdict; `smart_unavailable` marks a disk SMART seems to have no data on, whose status is probably no verdict (`omv_get_disk_health` confirms) |
 | `omv_get_disk_health` | One disk's SMART information, attributes, and self-test log, with the concerns in plain sentences; says SMART is not available (a note, not a concern) for a disk it cannot read; refuses a device the disk list does not have |
 | `omv_list_filesystems` | Filesystems with label, type, mount point, size, used, available, percent, and mounted; an external drive shows up here with its usage |
 | `omv_list_raid_arrays` | Software RAID arrays with level, size, state, and members; says `available: false` and why when the md plugin is not installed |
