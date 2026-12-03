@@ -248,12 +248,13 @@ def _text(value: Any) -> str | None:
 
 
 def _package(row: Any) -> Package | None:
-    # ASSUMPTION O-APT-LIST: each row of Apt.enumerateUpgraded has a name and a version (the candidate), and may
-    # have installedversion
+    # ASSUMPTION O-APT-LIST: each row of Apt.enumerateUpgraded has a name and a version (the candidate); the
+    # installed version is oldversion (seen on 8.2.7), or installedversion (the source's name, not seen)
     if not isinstance(row, dict) or _text(row.get("name")) is None:
         return None
     package: Package = {"name": row["name"]}
-    candidate, installed = _text(row.get("version")), _text(row.get("installedversion"))
+    candidate = _text(row.get("version"))
+    installed = _text(row.get("oldversion")) or _text(row.get("installedversion"))
     if candidate is not None:
         package["candidate_version"] = candidate
     if installed is not None:

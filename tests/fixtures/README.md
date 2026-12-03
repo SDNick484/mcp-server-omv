@@ -15,7 +15,6 @@ Fixtures are hand-built from the OpenMediaVault source until a hardware run repl
 The first hardware run recorded none (HARDWARE_VALIDATION.md, "Replacing the hand-built fixtures"). It did show
 where these files differ from a real OMV 8 NAS, and the issues below re-record or fix them, each in its own PR:
 
-- `Apt.enumerateUpgraded`: the installed version is `oldversion` (#43).
 - `DiskMgmt`, `Smart`, and `FileSystemMgmt` rows: `devicefile` is a by-id path, there is no `devicemodel`,
   `temperature` is a string, and `used` is a human string (#42). `ShareMgmt.getList` rows have no `mode` (#44).
 
@@ -34,7 +33,7 @@ list against the files.
 | `omv7/NFS.getSettings.json` | hand-built, OMV 7.7.24 source; a capability probe, NFS present |
 | `omv7/Rsyncd.getSettings.json` | hand-built, OMV 7.7.24 source; a capability probe, rsync server present and disabled |
 | `omv7/Smart.getList.json` | hand-built, OMV 7.7.24 source; a capability probe, the four disks of `nas` |
-| `omv7/Apt.enumerateUpgraded.json` | hand-built, OMV 7.7.24 source; a capability probe, three upgradable packages |
+| `omv7/Apt.enumerateUpgraded.json` | hand-built, OMV 7.7.24 source, rows shaped as OMV 8.2.7 sent them (`oldversion` is the installed version, #43); a capability probe, three upgradable packages |
 | `omv8/System.getInformation.json` | hand-built, OMV 8.8.1 source; the NAS `nas` (system disk, two data disks, one external NVMe drive), with changes pending: `dirtyModules` the object OMV 8.2.7 sent in hardware run 1 |
 | `omv8/Plugin.enumeratePlugins.json` | hand-built, OMV 8.8.1 source; the md plugin is absent here |
 | `omv8/SMB.getSettings.json` | hand-built, OMV 8.8.1 source; a capability probe, SMB present |

@@ -43,9 +43,8 @@
 
 - What run 1 found wrong, each filed as an issue and not yet fixed: `omv_get_disk_health` reports a disk without SMART
   data as failing ([#41](https://github.com/SDNick484/mcp-server-omv/issues/41)); the storage and share fixtures differ from a
-  real NAS ([#42](https://github.com/SDNick484/mcp-server-omv/issues/42)); `omv_list_updates` never shows the installed version
-  ([#43](https://github.com/SDNick484/mcp-server-omv/issues/43)); and `omv_create_shared_folder` never answers `unchanged`
-  ([#44](https://github.com/SDNick484/mcp-server-omv/issues/44)).
+  real NAS ([#42](https://github.com/SDNick484/mcp-server-omv/issues/42)); and `omv_create_shared_folder` never answers
+  `unchanged` ([#44](https://github.com/SDNick484/mcp-server-omv/issues/44)).
 
 ### Fixed
 
@@ -93,3 +92,4 @@
   `O-404-MISSING` is corrected to what the NAS did and is `hardware-verified` for that; the new code waits for a re-run
   of HARDWARE_VALIDATION.md step 2 ([#36](https://github.com/SDNick484/mcp-server-omv/issues/36)).
 - The NAS account steps (README, HARDWARE_VALIDATION.md) add the account to the `_ssh` group, which OMV's SSH daemon requires (`AllowGroups`); found on a real NAS, where the login was refused without it. The "refused the SSH login" error and the troubleshooting row now name it.
+- `omv_list_updates` shows the installed version. OMV 8.2.7 sends it as `oldversion` on each `Apt.enumerateUpgraded` row (hardware run 1; for the `openmediavault` package it matched the NAS's own version string), and the tool read only `installedversion`, so `installed_version` was never filled in. It now reads `oldversion` first and falls back to `installedversion`, ignoring an empty or non-text value. The OMV 7 fixture has the `oldversion` shape, and the tests keep one `installedversion`-only case. Assumption `O-APT-LIST` names both fields and stays `simulator-only`; the owner must re-run HARDWARE_VALIDATION.md step 5 ([#43](https://github.com/SDNick484/mcp-server-omv/issues/43)).

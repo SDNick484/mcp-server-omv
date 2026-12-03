@@ -260,11 +260,14 @@ async def test_updates_list_the_upgradable_packages_and_the_count(fake_runner):
     answer = await ok("omv_list_updates")
     assert answer["count"] == 3 and answer["truncated"] is False
     assert [p["name"] for p in answer["packages"]] == ["libssl3", "linux-image-amd64", "openssl"]
-    assert answer["packages"][0] == {"name": "libssl3", "candidate_version": "3.0.17-1~deb12u2"}
-    assert "installed_version" not in answer["packages"][0]  # the fixture has no installed version
+    assert answer["packages"][0] == {
+        "name": "libssl3",
+        "candidate_version": "3.0.17-1~deb12u2",
+        "installed_version": "3.0.15-1~deb12u1",  # OMV's oldversion
+    }
 
 
-async def test_updates_report_the_installed_version_when_omv_sends_it(fake_runner):
+async def test_updates_report_the_installed_version_from_installedversion_when_there_is_no_oldversion(fake_runner):
     fake_runner.answer(
         "Apt",
         "enumerateUpgraded",
@@ -274,6 +277,24 @@ async def test_updates_report_the_installed_version_when_omv_sends_it(fake_runne
     assert answer["packages"] == [
         {"name": "curl", "candidate_version": "8"},
         {"name": "openssl", "candidate_version": "3.0.17-1", "installed_version": "3.0.15-1"},
+    ]
+
+
+async def test_updates_prefer_oldversion_over_installedversion_and_skip_an_empty_one(fake_runner):
+    fake_runner.answer(
+        "Apt",
+        "enumerateUpgraded",
+        [
+            {"name": "a", "version": "2", "oldversion": "1", "installedversion": "0"},
+            {"name": "b", "version": "2", "oldversion": "", "installedversion": "1"},
+            {"name": "c", "version": "2", "oldversion": 7},
+        ],
+    )
+    answer = await ok("omv_list_updates")
+    assert answer["packages"] == [
+        {"name": "a", "candidate_version": "2", "installed_version": "1"},
+        {"name": "b", "candidate_version": "2", "installed_version": "1"},
+        {"name": "c", "candidate_version": "2"},
     ]
 
 
