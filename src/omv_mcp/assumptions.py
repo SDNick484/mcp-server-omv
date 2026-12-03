@@ -684,6 +684,24 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
             "a NAS, the corrected catalog compared again (HARDWARE_VALIDATION.md step 6), and OMV 7."
         ),
     ),
+    Assumption(
+        "O-PLUGIN-FIELDS",
+        "Each row of `Plugin.enumeratePlugins` has a `name` (the package) and an `installed` flag (both seen on 8.2.7, "
+        "see O-PLUGIN-LIST), and may have `version` (taken as the version in the repository), the installed version "
+        "as `oldversion` (as in `Apt.enumerateUpgraded`) or `installedversion`, a one-line `shortdescription`, and "
+        "`repository` or `section`. omv_list_plugins reads only those, leaves out any that is missing or not text, "
+        "and reports `upgrade_available` only for an installed plugin whose two versions are both known and differ. "
+        "What `version` means for an installed plugin (the repository's or the installed one) is not known.",
+        "openmediavault source, rpc/plugin.inc (7.x and master), as remembered; the field names other than `name` "
+        "and `installed` are not checked, and `oldversion` is a guess that follows Apt's rows",
+        "low",
+        status="simulator-only",
+        note=(
+            "Not run. Hardware run 1, step 2, recorded only `name` and a boolean `installed` on each row (see "
+            "O-PLUGIN-LIST). HARDWARE_VALIDATION.md step 12 records the other fields on a NAS with at least one "
+            "installed plugin, ideally one with an upgrade waiting."
+        ),
+    ),
 )
 
 # by_id, not a dict comprehension: a repeated id fails at import instead of silently dropping an entry.

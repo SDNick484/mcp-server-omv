@@ -1,5 +1,5 @@
 {
-  "_source": "Hand-built from the openmediavault source (master, 8.8.1): Plugin.enumeratePlugins; the shape is unverified (O-PLUGIN-LIST). A made-up NAS named nas. Replace with a hardware recording (HARDWARE_VALIDATION.md step 2).",
+  "_source": "Hand-built from the openmediavault source (master, 8.8.1): Plugin.enumeratePlugins; the shape is unverified (O-PLUGIN-LIST). A made-up NAS named nas. Extended: rows added for omv_list_plugins: an installed plugin with a newer version (oldversion is a guess that follows Apt.enumerateUpgraded) and a row with only a name and an installed flag (O-PLUGIN-FIELDS). Replace with a hardware recording (HARDWARE_VALIDATION.md step 2).",
   "_result": [
     {
       "name": "openmediavault-compose",
@@ -7,6 +7,10 @@
       "installed": true,
       "shortdescription": "Docker compose plugin",
       "repository": "openmediavault"
+    },
+    {
+      "name": "openmediavault-diskstats",
+      "installed": false
     },
     {
       "name": "openmediavault-md",
@@ -34,6 +38,14 @@
       "version": "8.0-1",
       "installed": false,
       "shortdescription": "Web based terminal",
+      "repository": "openmediavault"
+    },
+    {
+      "name": "openmediavault-wireguard",
+      "version": "8.0.3-1",
+      "oldversion": "8.0.2-1",
+      "installed": true,
+      "shortdescription": "WireGuard VPN",
       "repository": "openmediavault"
     }
   ]

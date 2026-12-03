@@ -104,6 +104,7 @@ One bullet per file or area, so a task adds its own line and touches no other.
   service is stated, never an error), and the reusable lookups `find_shared_folder` / `require_shared_folder` (by name)
   and `find_filesystem` (by label or device file, from `ShareMgmt.getCandidates`). NAS text stays in data fields.
   `tests/test_shares.py`
+- `src/omv_mcp/toolsets/plugins.py`: `omv_list_plugins` (`Plugin.enumeratePlugins`, read only; every field from an allow-list, `installed_only`; install, remove, and upload stay in the deny list; assumption `O-PLUGIN-FIELDS`). `tests/test_plugins.py`
 - `src/omv_mcp/jobs.py`: background jobs: the job table (`get_table()`, one per client, so a restart starts empty)
   and one follower task per job (`spawn_task`) polling `Exec.getOutput` only, never `Exec.isRunning`. Other tools use
   `run_job(kind_label, service, method, params, origin=..., target=...)` (the starting call uses `origin`, the
@@ -184,7 +185,7 @@ authored as `Nick Andrade <SDNick484@users.noreply.github.com>`.
 Every v1 tool exists (see `TOOL_NAMES`), with the SSH runner, the call policy, the Alpine service, and the release
 workflow. Hardware run 1 (2026-12-01 and 2026-12-02, one OMV NAS in a virtual machine, OMV 8.2.7 then 8.8.1, all 11
 steps of HARDWARE_VALIDATION.md) is recorded there and in `assumptions.py`: 11 assumptions `hardware-verified`, 0
-`hardware-contradicted`, and 20 still `simulator-only` (a note on each says which part was seen). Trust a claim only as
+`hardware-contradicted`, and 21 still `simulator-only` (a note on each says which part was seen). Trust a claim only as
 far as its status says. Since the run, #36 is fixed (errors are code 0, so `client.is_not_found` decides "not found"
 from OMV's message), #37 (`dirtyModules` is an object while changes are pending, read by `client.dirty_modules`), and
 #39 (SMB is named `samba`; `services.ALIASES` maps `smb`), and #40 (five catalog lines OMV does not register are
