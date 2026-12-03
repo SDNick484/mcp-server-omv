@@ -114,7 +114,7 @@ async def _scheduled_test(target: str | None, test: str | None) -> tuple[str, st
     which = f"{test} test" if test else "test"
     raise OmvError(
         f"No scheduled {which} matches {target}, and OMV can only run a SMART test that is scheduled; create the "
-        f"schedule in the web interface first. Scheduled tests on this NAS: {_listing(usable)}."
+        f"schedule with omv_create_smart_schedule first. Scheduled tests on this NAS: {_listing(usable)}."
     )
 
 

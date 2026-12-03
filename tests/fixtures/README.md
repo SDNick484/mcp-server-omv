@@ -78,11 +78,13 @@ list against the files.
 | `omv7/ShareMgmt.set.json` | hand-built, OMV 7.7.24 source; the stored object of a new shared folder |
 | `omv7/SMB.setShare.json` | hand-built, OMV 7.7.24 source; the stored object of a new SMB share with this server's defaults |
 | `omv7/NFS.setShare.json` | hand-built, OMV 7.7.24 source; the stored object of a new NFS share, with what `omv_create_nfs_share` sends by default (`ro`, `subtree_check`) |
+| `omv7/Smart.setScheduledTest.json` | hand-built, OMV 7.7.24; the stored object of a new SMART schedule, a disabled short test of `/dev/sda` (not read in the source) |
 | `omv7/Config.applyChangesBg.json` | hand-built, OMV 7.7.24 source; the status file of an apply |
 | `omv7/Config.revertChanges.json` | hand-built, OMV 7.7.24 source; a revert returns nothing |
 | `omv8/ShareMgmt.set.json` | hand-built, OMV 8.8.1 source; the stored object of a new shared folder |
 | `omv8/SMB.setShare.json` | hand-built, OMV 8.8.1 source; the stored object of a new SMB share with this server's defaults |
 | `omv8/NFS.setShare.json` | hand-built, OMV 8.8.1 source; the stored object of a new NFS share, with what `omv_create_nfs_share` sends by default (`ro`, `subtree_check`) |
+| `omv8/Smart.setScheduledTest.json` | hand-built, OMV 8.8.1; the stored object of a new SMART schedule, a disabled short test of `/dev/sda` (not read in the source) |
 | `omv8/Config.applyChangesBg.json` | hand-built, OMV 8.8.1 source; the status file of an apply |
 | `omv8/Config.revertChanges.json` | hand-built, OMV 8.8.1 source; a revert returns nothing |
 | `omv7/UserMgmt.getUserList.json` | hand-built, OMV 7.7.24 source; the non-system users of `nas`: alex (in `_ssh`, two SSH keys, an e-mail address), jordan, and mediabox |

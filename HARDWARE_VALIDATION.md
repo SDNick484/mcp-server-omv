@@ -19,6 +19,7 @@ one depends only on the ones before it, and each names the assumptions it confir
 | 10 and 11 | the Alpine service, then the remote endpoint behind Cloudflare Access | no |
 | 12 | the plugin list: `Plugin.enumeratePlugins` fields and `omv_list_plugins` | no |
 | 13 | users and groups, read only | no |
+| 14 | creating a SMART test schedule with `omv_create_smart_schedule`, then running a test from it | **yes**, needs `OMV_ALLOW_WRITES=1`, and a disk with SMART data; a self-test runs on the disk |
 
 Plan on about two hours of your own time, and more if the NAS has something pending or apt is unhappy (run 1 had
 both). OMV 7 and OMV 8 are validated separately, so a run covers one major; a second NAS (or the same one after an
@@ -1298,6 +1299,96 @@ lacks one of the fields above, or `sshpubkeys` is not a list of strings, or a ro
 note the line.
 
 Confirms: **O-USER-LIST**, **O-USER-FIELDS**, **O-GROUP-FIELDS**, **O-SSH-GROUP**.
+## 14. Creating a SMART test schedule and running a test from it (CHANGES THE NAS)
+
+**This step changes the NAS.** It needs `OMV_ALLOW_WRITES=1`, steps 3 and 8 to have passed, and **a disk that has SMART
+data** (a virtual disk has none: `omv_list_disks` marks it `smart_unavailable`, and the tool refuses it, which is the
+first thing to check below). It stages one disabled schedule, runs a short self-test from it (the test only reads
+the disk), and removes the schedule by hand afterward, because there is no delete tool. The web interface must show
+no pending-changes banner before you start: an apply applies everything pending. `<disk>` is a disk
+`omv_list_disks` shows with SMART data, and one you do not mind testing.
+
+```sh
+export OMV_HOST=nas.example.com OMV_SSH_KEY=~/.ssh/omv-mcp
+mcp-server-omv call omv_create_smart_schedule disk=<disk> test=short
+OMV_ALLOW_WRITES=1 OMV_DRY_RUN=1 mcp-server-omv call omv_create_smart_schedule disk=<disk> test=short
+```
+
+Expected: the first is refused in one sentence naming `OMV_ALLOW_WRITES=1`; the second answers `outcome: "dry_run"`,
+says "disabled short SMART test schedule", and the web interface (Storage, S.M.A.R.T., Scheduled tests) shows
+nothing new. On a disk without SMART data, with writes on, the call is refused with "SMART has no data for".
+
+Then the staged write, with the schedule list read by hand before and after (the shell function is the one of step 8;
+jobs and the staged-change list are in memory, so the rest runs in one process, as `jobs-check.py` does in step 8 and
+as the script below does):
+
+```sh
+omv() { ssh -o BatchMode=yes -i ~/.ssh/omv-mcp omv-mcp@nas.example.com -- \
+  "sudo -n /usr/sbin/omv-rpc -u admin $1 $2 '$3'"; echo " (exit $?)"; }
+omv Smart getScheduleList '{"start":0,"limit":100}'
+```
+
+Save this as `smart-schedule-check.py` outside the repository and run it with the repository's venv and
+`OMV_ALLOW_WRITES=1` (no apply happens in it):
+
+```python
+import json, sys, anyio
+from mcp import Client
+from omv_mcp import server
+
+
+async def show(c, tool, **args):
+    result = await c.call_tool(tool, args)
+    print(tool, "->", json.dumps(result.structured_content or [b.text for b in result.content], indent=2))
+    return result
+
+
+async def main(disk):
+    async with Client(server.mcp) as c:
+        await show(c, "omv_create_smart_schedule", disk=disk, test="short", comment="mcp-test")
+        await show(c, "omv_create_smart_schedule", disk=disk, test="short")  # refused: a duplicate
+        await show(c, "omv_get_pending_changes")
+        started = await show(c, "omv_start_job", kind="smart_test", target=disk, test="short")  # before any apply
+        sc = started.structured_content
+        if sc and "job" in sc:
+            for _ in range(30):
+                await anyio.sleep(2)
+                state = (await c.call_tool("omv_get_job", {"job_id": sc["job"]})).structured_content
+                if state["state"] != "running":
+                    break
+            print(json.dumps(state, indent=2))
+
+
+anyio.run(main, sys.argv[1])
+```
+
+```sh
+OMV_ALLOW_WRITES=1 python smart-schedule-check.py <disk>
+omv Smart getScheduleList '{"start":0,"limit":100}'
+```
+
+Expected: the first call answers `outcome: "staged"` with `pending: ["smart"]`; the second is refused ("already has a
+scheduled short test"); `omv_get_pending_changes` shows `smart` and one `omv_create_smart_schedule` line; the by-hand
+list afterward has a new row for `<disk>` with `type` `S`, `enable` false, `hour` `3`, `dayofmonth` `1`, `month` `1`,
+`dayofweek` `*`, and the comment `mcp-test`, with or without the apply (the configuration database is written at
+once, the apply only deploys it). The `smart_test` call before any apply is the point of **O-SMART-SCHEDULE-RUN**:
+it either starts (`outcome: "started"`, the job ends `succeeded`, and a few minutes later the disk's self-test log
+shows a short test run at that time) or fails, in which case record OMV's error and the `lines`. If it failed, run the
+apply (`OMV_ALLOW_WRITES=1 mcp-server-omv call omv_apply_changes`, or the web interface's Apply) and repeat the
+`omv_start_job` line: that is the fallback the tool's text names.
+
+Finish by removing the schedule: in the web interface, Storage, S.M.A.R.T., Scheduled tests, delete the `mcp-test`
+row and apply, then check that the by-hand list no longer has it and the banner is gone.
+
+If `Smart.setScheduledTest` refuses a field, or the new row lacks one of `devicefile`, `type`, `enable`, `hour`,
+`dayofmonth`, `month`, `dayofweek`, or `comment`, **O-SMART-SCHEDULE-SET** is contradicted: keep OMV's error or row.
+If the set call applied anything on its own (no `smart` in the dirty modules, or the schedule's cron entry exists on
+the NAS before an apply), that is a second finding for **O-SET-MARKS-DIRTY**. If `omv_start_job` cannot run the staged
+schedule before the apply but can after it, **O-SMART-SCHEDULE-RUN** is contradicted as written (the claim is that it
+can run before), and the tool's detail already says to apply first; if it cannot run it after the apply either, that
+is a bug in this tool, not in the claim.
+
+Confirms: **O-SMART-SCHEDULE-SET**, **O-SMART-SCHEDULE-RUN**.
 
 ---
 
@@ -1429,6 +1520,8 @@ registry's note says what was seen); `#n` is the issue that changes the code. St
 | `O-USER-FIELDS` | 13 | medium | not run (added after run 1) | `getUserList` row fields, `sshpubkeys` a list of key strings, no password field |
 | `O-GROUP-FIELDS` | 13 | medium | not run (added after run 1) | `getGroupList` row fields; `comment` only for groups OMV made |
 | `O-SSH-GROUP` | 13 | medium | not run (added after run 1) | `AllowGroups root _ssh`: SSH login is membership in `_ssh` |
+| `O-SMART-SCHEDULE-SET` | 14 | low | not run: no disk with SMART data; `simulator-only` | `Smart.setScheduledTest` fields, the new-object uuid, the type letters, and the fixed time; staged and not applied. Needs a disk with SMART data |
+| `O-SMART-SCHEDULE-RUN` | 14 | low | not run; `simulator-only` | `Smart.executeScheduledTest` runs a schedule that is staged and not applied, enabled or not. Needs a disk with SMART data |
 
 ## What to send back if something fails
 

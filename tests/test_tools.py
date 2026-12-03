@@ -34,6 +34,7 @@ TOOL_NAMES = {
     "omv_create_shared_folder",
     "omv_create_smb_share",
     "omv_create_nfs_share",
+    "omv_create_smart_schedule",
     "omv_apply_changes",
     "omv_revert_changes",
     "omv_rpc",

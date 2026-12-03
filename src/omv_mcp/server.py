@@ -19,6 +19,7 @@ import omv_mcp.toolsets.plugins  # noqa: F401
 import omv_mcp.toolsets.rpc  # noqa: F401
 import omv_mcp.toolsets.services  # noqa: F401
 import omv_mcp.toolsets.shares  # noqa: F401
+import omv_mcp.toolsets.smart  # noqa: F401
 import omv_mcp.toolsets.status  # noqa: F401
 import omv_mcp.toolsets.storage  # noqa: F401
 

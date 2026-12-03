@@ -1,0 +1,12 @@
+{
+  "_source": "Hand-built, from the rows of Smart.getScheduleList in this directory (7.x, 7.7.24, not read in the source): Smart.setScheduledTest for a new schedule answers with the stored object, its new uuid filled in, and the fields omv_create_smart_schedule sends for a disabled short test of /dev/sda (O-SMART-SCHEDULE-SET). Replace with a hardware recording (HARDWARE_VALIDATION.md step 14).",
+  "uuid": "2f1c7a52-6f0e-4d0b-9a51-0c6b8a1e5a04",
+  "enable": false,
+  "devicefile": "/dev/sda",
+  "type": "S",
+  "hour": "3",
+  "dayofmonth": "1",
+  "month": "1",
+  "dayofweek": "*",
+  "comment": ""
+}

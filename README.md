@@ -9,10 +9,10 @@ only thing it can run there is `omv-rpc`.
 
 > **Status: v1 feature-complete, run once on a real NAS.** Every tool below exists. The first hardware run
 > (2026-12-01 and 2026-12-02: one OpenMediaVault NAS in a virtual machine, OMV 8.2.7 and then 8.8.1) checked the 31
-> OMV details the code then depended on (see [Verification status](#verification-status)). With the 5 added since
-> for plugins, users, and groups, 11 of the 36 held (6 of them after the claim was corrected), 0 did not, and 25 are
-> not confirmed yet, mostly because that NAS had no md plugin, no SMART data, one NFS export, and no external drive,
-> and the 5 new ones came after the run. Five did not hold at first; they are filed as
+> OMV details the code then depended on (see [Verification status](#verification-status)). With the 7 added since
+> for the tools that came after v1, 11 of the 38 held (6 of them after the claim was corrected), 0 did not, and
+> 27 are not confirmed yet, mostly because that NAS had no md plugin, no SMART data, one NFS export, and no
+> external drive, and the 7 new ones came after the run. Five did not hold at first; they are filed as
 > issues [#36](https://github.com/SDNick484/mcp-server-omv/issues/36) to
 > [#40](https://github.com/SDNick484/mcp-server-omv/issues/40), are fixed in the code, and wait for a hardware
 > re-check, and two of them (`O-NFS-SET` and `O-CATALOG`) are back to not confirmed. Of the run's other findings,
@@ -346,13 +346,14 @@ in `config.json` is the variable's name without `OMV_`, in lower case (`ssh_user
 | `omv_get_disk_health` | One disk's SMART information, attributes, and self-test log, with the concerns in plain sentences; says SMART is not available (a note, not a concern) for a disk it cannot read; refuses a device the disk list does not have |
 | `omv_list_filesystems` | Filesystems with label, type, mount point, size, used, available, percent, and mounted; an external drive shows up here with its usage |
 | `omv_list_raid_arrays` | Software RAID arrays with level, size, state, and members; says `available: false` and why when the md plugin is not installed |
-| `omv_start_job` | Start a background job on the NAS and follow it: `refresh_updates` (the package index, works with writes off) or `smart_test` (one of the NAS's scheduled SMART self-tests, chosen by disk and type; needs writes on). Returns a job id; at most 4 jobs at once, one per kind and target |
+| `omv_start_job` | Start a background job on the NAS and follow it: `refresh_updates` (the package index, works with writes off) or `smart_test` (one of the NAS's scheduled SMART self-tests, chosen by disk and type, after `omv_create_smart_schedule` if the disk has none; needs writes on). Returns a job id; at most 4 jobs at once, one per kind and target |
 | `omv_get_job` | A job's state (running, succeeded, failed, stopped, or lost) and its last 200 output lines, or every job this server run started |
 | `omv_stop_job` | Stop a running job (SIGTERM on the NAS) and keep its last output |
 | `omv_get_pending_changes` | What is staged and not applied: whether the configuration is dirty, the dirty modules, and one line per change this server staged since the last apply or revert |
 | `omv_create_shared_folder` | Create a shared folder on a mounted filesystem chosen by label or device file, with an optional relative path, comment, and mode; OMV creates the directory at once, the configuration change is staged |
 | `omv_create_smb_share` | Share a shared folder over SMB with guest access, read-only, browseable, and a comment; every other setting is a fixed default (see below), never extra options. Staged |
 | `omv_create_nfs_share` | Export a shared folder over NFS to one host, address, or CIDR network, read-only by default, with options from a fixed list (see NFS share options below). Staged |
+| `omv_create_smart_schedule` | Create a SMART self-test schedule (short, long, conveyance, or offline) for a disk SMART can read, switched off unless asked, at a fixed time (03:00 on 1 January), so `omv_start_job` can run a test on that disk; refuses a duplicate schedule. Staged |
 | `omv_apply_changes` | Apply every pending change (OMV's Apply) as a job and follow it to its end, or return the job id while it runs; refuses when nothing is pending |
 | `omv_revert_changes` | Drop every pending change (OMV's Revert) and say what was dropped; directories already created on disk stay |
 | `omv_rpc` | The escape hatch: calls one OMV RPC method through the call policy, narrower than the tools. Reads only on core services (`RPC_READS`; plugin services are refused); writes only on SMB, NFS, ShareMgmt, Smart, and Rsyncd (`RPC_WRITES`), only with `OMV_ALLOW_WRITES=1`, staged and never applied; the deny list, sensitive reads, `Exec`, and `Config` apply and revert refused in every mode. OMV's answer comes back under `result`, with secret-looking values redacted; a read over 64 KB is refused with a hint to page it |
@@ -414,7 +415,8 @@ file name never leaves the server). Two kinds exist: `refresh_updates` refreshes
 `omv_list_updates` sees new versions, and works with writes off, since it changes no configuration; `smart_test`
 runs one of the NAS's *scheduled* SMART self-tests now, chosen by `target` (the disk) and, when a disk has several,
 `test`, and needs writes on. OMV can only run a test that has a schedule, so an unmatched request is refused with
-the list of scheduled tests; creating a schedule is not in v1 ([#19](https://github.com/SDNick484/mcp-server-omv/issues/19)).
+the list of scheduled tests, and `omv_create_smart_schedule` creates one (switched off, so it never fires by itself;
+it is staged like a share, and if `smart_test` cannot start the new test before it is applied, apply first).
 `omv_get_job` shows a job's state (`running`, `succeeded`, `failed`, `stopped`, or `lost`) and its last 200 output
 lines, or lists every job of this server run; `omv_stop_job` sends SIGTERM to the job on the NAS. At most 4 jobs
 run at once, one per kind and target. Jobs live in memory: after a restart an old id is `lost`, and stopping the
@@ -515,6 +517,7 @@ token, if you admit one, gets only `MCP_AUTOMATION_TIERS`. The tiers are `read`,
 | `omv_create_shared_folder` | `everyday` |
 | `omv_create_smb_share` | `everyday` |
 | `omv_create_nfs_share` | `everyday` |
+| `omv_create_smart_schedule` | `everyday` |
 | `omv_apply_changes` | `costly` |
 | `omv_revert_changes` | `everyday` |
 | `omv_rpc` | `read` for a read, `everyday` for anything else (decided from the arguments by the call policy) |
@@ -630,6 +633,8 @@ issue that changes the code; the rest are read in the OMV source only, and a not
 | `O-USER-FIELDS` | medium | simulator-only |
 | `O-GROUP-FIELDS` | medium | simulator-only |
 | `O-SSH-GROUP` | medium | simulator-only |
+| `O-SMART-SCHEDULE-SET` | low | simulator-only |
+| `O-SMART-SCHEDULE-RUN` | low | simulator-only |
 
 `test_assumptions.py` fails if this table and `assumptions.py` disagree.
 
@@ -642,7 +647,6 @@ hardware run found (#41 to #44), finish the checks it could not
 - [#15](https://github.com/SDNick484/mcp-server-omv/issues/15) Rsync and backup jobs
 - [#17](https://github.com/SDNick484/mcp-server-omv/issues/17) Install updates
 - [#18](https://github.com/SDNick484/mcp-server-omv/issues/18) A NAS-side allow-list wrapper for `omv-rpc`, which would make the account a real limit
-- [#19](https://github.com/SDNick484/mcp-server-omv/issues/19) Create SMART test schedules and run a test on demand
 
 ## License
 

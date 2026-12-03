@@ -43,6 +43,8 @@ DUMP_CALLS: tuple[tuple[str, str, Mapping[str, Any]], ...] = (
     ("System", "noop", {}),
     ("System", "getInformation", {}),
     ("Plugin", "enumeratePlugins", {}),
+    ("DiskMgmt", "enumerateDevices", {}),
+    ("Smart", "getScheduleList", {"start": 0, "limit": 100}),
     *((spec.name, spec.probe_method, spec.probe_params) for spec in OPTIONAL_SERVICES),
 )
 
