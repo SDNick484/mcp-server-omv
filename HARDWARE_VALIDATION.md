@@ -424,6 +424,7 @@ Expected: `omv_list_shared_folders` has one entry per folder in the web interfac
 and NFS share appears under the folder it exports, an SMB entry's `enabled` matches the share's checkbox, and a
 folder with no share has both lists empty. `omv_list_shares` has `available: true` and the right `enabled` for each
 service, and each share's `guest`, `read_only`, `browseable`, NFS `client`, and `options` match the web interface.
+For each NFS share, `export_options` lists the known words of the share's `options` and `extraoptions` from the `NFS getShareList` output above, in that order, and nothing else: a share saved by the web form shows `ro` or `rw`, then `subtree_check` and `insecure` (OMV's defaults for `extraoptions`), and `other_options_set` is `false`; if you gave the share another option (`no_root_squash`, `anonuid=1000`, `fsid=...`), the known words appear, `other_options_set` is `true`, and no text of an unknown word appears anywhere in the result. A share with `no_root_squash` or `insecure` has the matching sentence in `concerns`. Also compare with the share's line in `/etc/exports` on the NAS: the words after the `fsid=` entry should be exactly `options` then `extraoptions`.
 Optional, and not read-only: it switches SMB off for a few minutes, so skip it on a NAS people are using. Turn
 SMB off in the web interface (Services, SMB/CIFS, Settings, clear Enabled, Save, then Apply), run `omv_list_shares`
 again, and expect `enabled: false` with a `detail` that says the service is installed but disabled, and the shares
@@ -431,6 +432,7 @@ still listed. Then switch it back on and Apply, and confirm `omv_list_shares` sa
 also run `omv_list_shares` on a NAS where the NFS plugin is absent: expect `available: false`, a `detail` that says
 so, and no error.
 
+If `options` and `extraoptions` are not comma-separated option words that match the `/etc/exports` line, **O-NFS-LIST** and **O-NFS-SET** are contradicted.
 If a field above is missing or has another name, **O-SHARE-FIELDS**, **O-SMB-LIST**, or **O-NFS-LIST** is
 contradicted (name the field and keep the output). If `getCandidates` descriptions do not start with the label (or,
 for an unlabelled filesystem, with the device file) and name the device file, **O-SHARE-FIELDS** is contradicted: the

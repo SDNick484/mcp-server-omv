@@ -338,8 +338,8 @@ in `config.json` is the variable's name without `OMV_`, in lower case (`ssh_user
 | `omv_get_status` | Start here: whether a NAS is configured and reachable, its OpenMediaVault version, host name, uptime, load, memory, pending changes, reboot and update counts, which plugins and optional services it has, whether writes and dry run are on, and configuration problems |
 | `omv_list_services` | The NAS's services (SMB, NFS, SSH, the rsync server, and the rest) with enabled and running; name one (ssh, samba, nfs, rsyncd; OMV names SMB `samba`, and `smb` finds it too) for its key settings, from a fixed allow-list that never includes free-text options or secrets |
 | `omv_list_updates` | The upgradable packages with their installed (OMV's `oldversion`) and candidate versions, and the count, as of the NAS's last package index refresh. Read only: it neither refreshes the index nor installs anything |
-| `omv_list_shared_folders` | The shared folders: name, filesystem, relative and absolute path, comment, and the SMB and NFS shares that reference each one |
-| `omv_list_shares` | The SMB and NFS shares with the settings that decide who can reach them (enabled, guest access, read-only, browseable, NFS client and OMV's `options` field; extra options are never shown), and whether each service is installed and enabled; an absent or disabled service is stated, not an error |
+| `omv_list_shared_folders` | The shared folders: name, filesystem, relative and absolute path, comment, and the SMB and NFS shares that reference each one (an NFS entry has the client, OMV's `options`, and `export_options`, `other_options_set`, and `concerns`, as under NFS share options below) |
+| `omv_list_shares` | The SMB and NFS shares with the settings that decide who can reach them (enabled, guest access, read-only, browseable, NFS client, OMV's `options` field, and `export_options`, the known option words from `options` and `extraoptions` together, with `other_options_set` and `concerns`; see NFS share options below), and whether each service is installed and enabled; an absent or disabled service is stated, not an error |
 | `omv_list_disks` | The physical disks: model, size, serial (masked unless asked), temperature, and SMART's overall verdict; `smart_unavailable` marks a disk SMART seems to have no data on, whose status is probably no verdict (`omv_get_disk_health` confirms) |
 | `omv_get_disk_health` | One disk's SMART information, attributes, and self-test log, with the concerns in plain sentences; says SMART is not available (a note, not a concern) for a disk it cannot read; refuses a device the disk list does not have |
 | `omv_list_filesystems` | Filesystems with label, type, mount point, size, used, available, percent, and mounted; an external drive shows up here with its usage |
@@ -450,8 +450,20 @@ own methods.
 **The one exception to "never extra options".** The call policy refuses a non-empty `extraoptions` everywhere,
 except that the curated NFS tool may send exactly `subtree_check` or `no_subtree_check` to `NFS.setShare`
 (`policy.EXTRAOPTIONS`). No argument can set it, `omv_rpc` gets no such exception, and SMB's stays empty. OMV's web
-form fills it with `subtree_check,insecure` by default; this tool does not. `omv_list_shares` shows only OMV's
-`options` field, so the subtree choice does not show there. No NAS has run this yet (HARDWARE_VALIDATION.md step 7).
+form fills it with `subtree_check,insecure` by default; this tool does not. No NAS has run this yet
+(HARDWARE_VALIDATION.md step 7).
+
+**What the list tools show.** `omv_list_shares` and `omv_list_shared_folders` never return `extraoptions` as text. Each
+NFS entry still has `options` as OMV sent it, and also:
+
+| Field | Meaning |
+| ----- | ------- |
+| `export_options` | A list: the words of `options` then `extraoptions`, comma-separated, in OMV's order, each once, and only the known ones. A word is listed when it is exactly (case-sensitive) one of `ro`, `rw`, `sync`, `async`, `secure`, `insecure`, `subtree_check`, `no_subtree_check`, `wdelay`, `no_wdelay`, `hide`, `nohide`, `crossmnt`, `root_squash`, `no_root_squash`, `all_squash`, `no_all_squash`, `insecure_locks`, `no_auth_nlm`, `secure_locks`, or `auth_nlm`; or `anonuid=N` or `anongid=N` where `N` is one to ten ASCII digits. So a share made in OMV's web form lists `ro`, `subtree_check`, and `insecure`, and one made by `omv_create_nfs_share` lists its subtree choice |
+| `other_options_set` | `true` when anything else was set (an unknown word, a value on a word that takes none, `fsid=`, `sec=`, a non-numeric `anonuid`, whitespace, an empty word, a different case, or more than 64 words). What it was is never returned: the model learns that something is configured, not what |
+| `concerns` | Present only when there is something to say: this server's own fixed sentences, never NAS text, for `no_root_squash`, `insecure`, and `all_squash` together with `anonuid=0` |
+
+Both fields are absent when OMV sent neither `options` nor `extraoptions` as text. The words are the same whether they
+sit in `options` or `extraoptions`, as OMV writes them together into `/etc/exports` (`O-NFS-SET`, `O-NFS-LIST`).
 
 ### SMB share defaults
 

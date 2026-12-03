@@ -38,6 +38,7 @@
   one rule (UP047, PEP 695 type parameters) for the synced `tasks.py`, which still serves siblings on 3.11.
 - CI's `wheel-smoke` job may now wait up to an hour for a runner, since its timeout also counts time in the queue and
   two macOS jobs were cancelled without ever starting; each of its steps is limited to 5 minutes.
+- `omv_list_shares` and `omv_list_shared_folders` now show what an NFS share really exports (issue #51). Each NFS entry gains `export_options`, the known option words (the exports(5) list in the README's "NFS share options", plus `anonuid=N` and `anongid=N` with ASCII digits only) from `options` and `extraoptions` together in OMV's order; `other_options_set`, true when anything else is configured, which is never returned; and `concerns`, this server's own fixed sentences for `no_root_squash`, `insecure`, and `all_squash` with `anonuid=0`. `extraoptions` is still never returned as text, and the SMB side is unchanged. A share made in OMV's web form lists `ro`, `subtree_check`, and `insecure`; one made by `omv_create_nfs_share` lists its subtree choice. Assumptions `O-NFS-LIST` and `O-NFS-SET` (claim text only), checked by HARDWARE_VALIDATION.md step 4.
 
 ### Known issues
 
