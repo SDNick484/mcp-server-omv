@@ -134,6 +134,8 @@ SENSITIVE = [
 @pytest.mark.parametrize("writes", [False, True])
 @pytest.mark.parametrize("origin", ALL_ORIGINS)
 def test_sensitive_reads_are_denied_in_every_mode(service, method, writes, origin):
+    if origin is Origin.RSYNC and (service, method) in RSYNC_GRANTED:
+        return  # the rsync tools' grants (issue #15), tested at the end
     decision = check(service, method, {}, writes, origin=origin)
     assert not decision.allowed and decision.kind == "denied"
     assert decision.group in ("sensitive", "accounts"), decision.group  # CertificateMgmt is in both
@@ -341,6 +343,8 @@ def test_every_entry_of_section_4_is_denied_with_writes_on(group, service, metho
     decision = check(service, method, {}, True, origin=origin)
     if origin is Origin.JOBS and service == "Exec" or origin is Origin.CHANGES and method in APPLY:
         return  # the grants, tested above
+    if origin is Origin.RSYNC and (service, method) in RSYNC_GRANTED:
+        return  # the rsync tools' grants (issue #15), tested at the end
     assert not decision.allowed and decision.kind == "denied", decision
     assert decision.group == group, (decision.group, group)
     if group in NOT_IN_V1:
@@ -397,6 +401,8 @@ def test_each_finding_is_refused_to_omv_rpc_and_curated_calls_still_work(finding
 @pytest.mark.parametrize("finding, service, method, _curated", [f for f in FINDINGS if f[0] not in (5, 6)])
 @pytest.mark.parametrize("origin", ALL_ORIGINS)
 def test_findings_on_the_deny_list_are_refused_to_every_origin(finding, service, method, _curated, origin):
+    if origin is Origin.RSYNC and (service, method) in RSYNC_GRANTED:
+        return  # the rsync tools' grants (issue #15), tested at the end
     decision = check(service, method, {}, True, origin=origin)
     assert not decision.allowed and decision.group in ("sensitive", "destruction", "packages"), (finding, decision)
 
@@ -752,3 +758,51 @@ async def test_a_refused_call_raises_even_without_a_nas_configured():
     with pytest.raises(OmvDenied, match="not in v1"):
         await client.call("System", "reboot")
     assert runner.calls == []
+
+
+# --- issue #15: the rsync job tools ----------------------------------------------------------------
+RSYNC_GRANTS = [("getList", False), ("execute", True)]
+RSYNC_GRANTED = {("Rsync", method) for method, _ in RSYNC_GRANTS}
+
+
+def test_the_rsync_tools_have_exactly_two_grants():
+    assert {(g.service, g.method, g.needs_writes) for g in GRANTS if g.origin is Origin.RSYNC} == {
+        ("Rsync", "getList", False),
+        ("Rsync", "execute", True),
+    }
+
+
+@pytest.mark.parametrize("method, needs_writes", RSYNC_GRANTS)
+def test_the_rsync_tools_may_list_jobs_and_run_one(method, needs_writes):
+    on = check("Rsync", method, {"uuid": "x"}, True, origin=Origin.RSYNC)
+    assert on.allowed and on.kind == "granted"
+    off = check("Rsync", method, {"uuid": "x"}, False, origin=Origin.RSYNC)
+    assert off.allowed is not needs_writes
+    if needs_writes:
+        assert "OMV_ALLOW_WRITES=1" in off.reason
+
+
+@pytest.mark.parametrize("method, _needs_writes", RSYNC_GRANTS)
+@pytest.mark.parametrize("origin", [o for o in ALL_ORIGINS if o is not Origin.RSYNC])
+@pytest.mark.parametrize("writes", [False, True])
+def test_no_other_origin_has_the_rsync_grants(method, _needs_writes, origin, writes):
+    assert not [g for g in GRANTS if g.origin is origin and g.service == "Rsync"]
+    decision = check("Rsync", method, {"uuid": "x"}, writes, origin=origin)
+    assert not decision.allowed and decision.kind == "denied" and decision.group in ("command", "sensitive")
+
+
+@pytest.mark.parametrize("method", ["get", "set", "delete", "getlist", "Execute", "GETLIST"])
+def test_the_rsync_tools_get_nothing_else_of_rsync(method):
+    assert not allowed("Rsync", method, {"uuid": "x"}, writes=True, origin=Origin.RSYNC)
+
+
+def test_the_rsync_grants_carry_no_extraoptions():
+    decision = check("Rsync", "execute", {"uuid": "x", "extraoptions": "--delete"}, True, origin=Origin.RSYNC)
+    assert not decision.allowed and decision.group == "extraoptions"
+
+
+def test_omv_rpc_still_cannot_list_or_run_rsync_jobs():
+    for method in ("getList", "get", "execute", "set", "delete"):
+        for writes in (False, True):
+            assert not allowed("Rsync", method, {"uuid": "x"}, writes=writes, origin=Origin.RPC), (method, writes)
+    assert "Rsync" not in RPC_READS and "Rsync" not in RPC_WRITES

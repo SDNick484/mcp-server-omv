@@ -73,6 +73,7 @@ class Origin(enum.Enum):
     JOBS = "tool:jobs"  # the background job tools (Task 8)
     CHANGES = "tool:changes"  # the pending-change tools (Task 6)
     ACCOUNTS = "tool:accounts"  # the account listing tools (issue #14): the only reader of UserMgmt
+    RSYNC = "tool:rsync"  # the rsync job tools (issue #15): list the jobs and run one, nothing else
 
 
 Kind = Literal["read", "write", "granted", "denied"]
@@ -261,6 +262,10 @@ GRANTS: tuple[Grant, ...] = (
     Grant(Origin.ACCOUNTS, "UserMgmt", "getUserList", needs_writes=False),
     Grant(Origin.ACCOUNTS, "UserMgmt", "getGroupList", needs_writes=False),
     Grant(Origin.ACCOUNTS, "UserMgmt", "enumerateAllGroups", needs_writes=False),  # gid to name, for primary groups
+    # Issue #15: the job list carries passwords and extra options, so only the rsync tools read it, through an
+    # allow-list; running a job the administrator configured runs rsync as root, so it needs writes on.
+    Grant(Origin.RSYNC, "Rsync", "getList", needs_writes=False),
+    Grant(Origin.RSYNC, "Rsync", "execute", needs_writes=True),
 )
 
 

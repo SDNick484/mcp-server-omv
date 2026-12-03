@@ -774,6 +774,33 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         status="simulator-only",
         note="",
     ),
+    Assumption(
+        "O-RSYNC-FIELDS",
+        "`Rsync.getList {start, limit}` returns `{total, data}` with one row per rsync job: `uuid`, `enable`, "
+        "`comment`, `type` (`local` or `remote`), `mode` (`push` or `pull`, for a remote job), `src` and `dest` "
+        "objects of `{sharedfolderref, uri}`, the cron fields `minute`, `hour`, `dayofmonth`, `month`, and "
+        "`dayofweek` (`*`, a number, or on OMV 8 a comma-separated list; `dayofweek` 1 to 7 is Monday to Sunday) "
+        "with `everynminute`, `everynhour`, and `everyndayofmonth` meaning every N, the boolean `option...` fields "
+        "for rsync's check boxes, `extraoptions`, `password`, and the SSH fields; and getList adds `srcname` and "
+        "`destname`, the shared folder's name for a folder end. A remote address is "
+        "`rsync://[user@]host[:port]/module[/path]`, `[user@]host::module[/path]`, or `[user@]host:path`.",
+        "openmediavault source, the data model conf.service.rsync.job and rpc/rsync.inc getList (7.x and master), read "
+        "for issue #15; the address forms are rsync's own (rsync(1)), and how the cron fields become the cron line is "
+        "not checked",
+        "medium",
+        status="simulator-only",
+    ),
+    Assumption(
+        "O-RSYNC-EXECUTE",
+        "`Rsync.execute {uuid}` runs the job's script (`rsync-<uuid>` in OMV's cron scripts directory, written for "
+        "every job, disabled ones included) as root in the background, and answers at once with the job's bare "
+        "/tmp/bgstatus status-file path (O-BG-FILENAME). It refuses while the `rsync` module is dirty (unapplied "
+        "changes), and a job that exits non-zero fails like any background job (O-EXEC-OUTPUT).",
+        "openmediavault source, rpc/rsync.inc execute (7.x and master) and srv/salt/omv/deploy/rsync (master), read "
+        "for issue #15; that the module is named `rsync` in dirtyModules is not checked",
+        "medium",
+        status="simulator-only",
+    ),
 )
 
 # by_id, not a dict comprehension: a repeated id fails at import instead of silently dropping an entry.

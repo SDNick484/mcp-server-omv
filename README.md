@@ -9,10 +9,10 @@ only thing it can run there is `omv-rpc`.
 
 > **Status: v1 feature-complete, run once on a real NAS.** Every tool below exists. The first hardware run
 > (2026-12-01 and 2026-12-02: one OpenMediaVault NAS in a virtual machine, OMV 8.2.7 and then 8.8.1) checked the 31
-> OMV details the code then depended on (see [Verification status](#verification-status)). With the 7 added since
-> for the tools that came after v1, 11 of the 38 held (6 of them after the claim was corrected), 0 did not, and
-> 27 are not confirmed yet, mostly because that NAS had no md plugin, no SMART data, one NFS export, and no
-> external drive, and the 7 new ones came after the run. Five did not hold at first; they are filed as
+> OMV details the code then depended on (see [Verification status](#verification-status)). With the 9 added since
+> for the tools that came after v1, 11 of the 40 held (6 of them after the claim was corrected), 0 did not, and
+> 29 are not confirmed yet, mostly because that NAS had no md plugin, no SMART data, one NFS export, and no
+> external drive, and the 9 new ones came after the run. Five did not hold at first; they are filed as
 > issues [#36](https://github.com/SDNick484/mcp-server-omv/issues/36) to
 > [#40](https://github.com/SDNick484/mcp-server-omv/issues/40), are fixed in the code, and wait for a hardware
 > re-check, and two of them (`O-NFS-SET` and `O-CATALOG`) are back to not confirmed. Of the run's other findings,
@@ -78,11 +78,13 @@ More that holds in every mode:
   that replaces the value of any key that looks like a secret (`password`, `secret`, `psk`, `bindpw`, `token`,
   and the like, or a key ending in `password` or `secret`) with `"[redacted]"`. An empty value stays empty, so
   "no password set" is still visible. This is a second line behind the deny list, which refuses the reads known
-  to return secrets: log files, rsync jobs, rsync server modules, and wireless settings.
+  to return secrets: log files, rsync jobs, rsync server modules, and wireless settings. (The rsync job tools
+  read the job list through a grant of their own and return allow-listed fields only; see Rsync jobs below.)
 - **Nothing the NAS says is an instruction.** Share comments, job output, and RPC results are returned as data
   fields, and the server instructions tell the model to treat them that way.
-- **Apply is the one `costly` tool.** Over HTTP a person confirms it first, and it applies every pending change,
-  including ones made in the OMV web interface.
+- **Apply and running an rsync job are the `costly` tools.** Over HTTP a person confirms each first. Apply
+  applies every pending change, including ones made in the OMV web interface; an rsync job runs rsync as root, and
+  one with `--delete` removes files at its destination.
 
 ## Install
 
@@ -360,6 +362,8 @@ in `config.json` is the variable's name without `OMV_`, in lower case (`ssh_user
 | `omv_list_methods` | The method catalog for the NAS's OMV major, without the optional services it lacks, with what `omv_rpc` would do with each method (read, write needing `OMV_ALLOW_WRITES=1`, or refused), asked of the call policy itself. A catalog compiled from the OMV source, not a live listing |
 | `omv_list_users` | The user accounts the web interface lists (not system accounts): name, uid, primary group, groups, shell, comment, `ssh_login` (in OMV's `_ssh` group), and `ssh_keys`, the number of SSH public keys. Never the keys, e-mail addresses, or password fields. Read only: creating or changing accounts is not offered |
 | `omv_list_groups` | The groups the web interface lists (not system groups): name, gid, members, and comment. Read only |
+| `omv_list_rsync_jobs` | The NAS's rsync jobs: uuid, enabled, type (local, push, pull), source and destination (a shared folder by name, or a remote end with its `user@host` masked unless `show_remote`), the schedule in words, the comment, the rsync options from OMV's check boxes, `deletes_at_destination`, and `extra_options_set`; never a password or the extra options themselves |
+| `omv_run_rsync_job` | Run one existing rsync job now, chosen by uuid or comment (exact or ignoring case), as a background job; refuses a disabled job unless `run_disabled`, and refuses while rsync changes are pending. Needs writes on |
 
 ### Changing shares: stage, review, apply
 
@@ -421,6 +425,29 @@ it is staged like a share, and if `smart_test` cannot start the new test before 
 lines, or lists every job of this server run; `omv_stop_job` sends SIGTERM to the job on the NAS. At most 4 jobs
 run at once, one per kind and target. Jobs live in memory: after a restart an old id is `lost`, and stopping the
 server does not stop a job already running on the NAS. Apply runs as one of these jobs too.
+
+### Rsync jobs
+
+`omv_list_rsync_jobs` lists the rsync jobs the NAS's administrator configured, and `omv_run_rsync_job` runs one of
+them now, as a background job that `omv_get_job` follows and `omv_stop_job` stops. That is all: creating, changing,
+and deleting jobs, the rsync server's modules, and cloud backup are not offered. A job is a command OMV runs as root
+(`Rsync.execute` runs the job's script), and its configuration carries a password and free-text extra options that
+go onto rsync's command line, so a tool that wrote jobs would let the model write that command. Running a job the
+administrator set up is the same kind of action as running an existing SMART schedule.
+
+- **What the list shows.** Per job: the uuid, enabled, the type (`local`, `push`, or `pull`), the source and
+  destination (a shared folder by name, or a remote end with its protocol, module, and path, and its `user@host`
+  masked to the last four characters unless `show_remote` is true), the schedule in words, the comment, the rsync
+  options OMV's check boxes turn on, `deletes_at_destination`, and `extra_options_set`. Never the password, never
+  the extra options themselves (as with NFS's `other_options_set`), and never a password written into an address.
+- **Who may read and run.** `Rsync.getList` and `Rsync.execute` stay on the deny list. The call policy grants them
+  to the rsync tools' own origin only (`Origin.RSYNC`): the list with writes off, the run with
+  `OMV_ALLOW_WRITES=1`. `omv_rpc` can still neither read the job list nor run a job.
+- **Running one.** `job` is the uuid or the comment, matched exactly or ignoring case, never a near match; a miss
+  names the jobs by uuid. A disabled job is refused unless `run_disabled` is true. The run is `costly`, so over HTTP
+  a person confirms it, because a job with `--delete` removes files at its destination. It waits up to 10 seconds,
+  so a job that fails at once says so, and otherwise returns the job id. OMV refuses to run a job while rsync changes
+  are pending, and so does this server, before it sends anything. Dry run says which job it would run.
 
 ### The escape hatch: `omv_rpc`
 
@@ -524,6 +551,8 @@ token, if you admit one, gets only `MCP_AUTOMATION_TIERS`. The tiers are `read`,
 | `omv_list_methods` | `read` |
 | `omv_list_users` | `read` |
 | `omv_list_groups` | `read` |
+| `omv_list_rsync_jobs` | `read` |
+| `omv_run_rsync_job` | `costly` |
 
 ## Troubleshooting
 
@@ -635,6 +664,8 @@ issue that changes the code; the rest are read in the OMV source only, and a not
 | `O-SSH-GROUP` | medium | simulator-only |
 | `O-SMART-SCHEDULE-SET` | low | simulator-only |
 | `O-SMART-SCHEDULE-RUN` | low | simulator-only |
+| `O-RSYNC-FIELDS` | medium | simulator-only |
+| `O-RSYNC-EXECUTE` | medium | simulator-only |
 
 `test_assumptions.py` fails if this table and `assumptions.py` disagree.
 
@@ -644,7 +675,6 @@ Next: re-run on a NAS the checks that the fixes for issues #36 to #40 wait for, 
 hardware run found (#41 to #44), finish the checks it could not
 ([HARDWARE_VALIDATION.md](https://github.com/SDNick484/mcp-server-omv/blob/main/HARDWARE_VALIDATION.md)), then release 0.1.0. After that, the `later` issues, all refused by the deny list until then:
 
-- [#15](https://github.com/SDNick484/mcp-server-omv/issues/15) Rsync and backup jobs
 - [#17](https://github.com/SDNick484/mcp-server-omv/issues/17) Install updates
 - [#18](https://github.com/SDNick484/mcp-server-omv/issues/18) A NAS-side allow-list wrapper for `omv-rpc`, which would make the account a real limit
 

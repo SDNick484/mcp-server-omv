@@ -93,3 +93,7 @@ list against the files.
 | `omv8/UserMgmt.getUserList.json` | hand-built, OMV 8.8.1 source; the non-system users of `nas`: alex (in `_ssh`, two SSH keys, an e-mail address), jordan, and mediabox |
 | `omv8/UserMgmt.getGroupList.json` | hand-built, OMV 8.8.1 source; the non-system groups of `nas`: media and backup |
 | `omv8/UserMgmt.enumerateAllGroups.json` | hand-built, OMV 8.8.1 source; every group of `nas` (a few system groups, `users` and `_ssh` among them, and media and backup) |
+| `omv7/Rsync.getList.json` | hand-built, OMV 7.7.24 source; three rsync jobs of `nas`: a local mirror with `--delete`, a push to an rsync daemon with a password and extra options, and a disabled pull over SSH |
+| `omv8/Rsync.getList.json` | hand-built, OMV 8.8.1 source; the same three rsync jobs, the pull's minute a list as OMV 8's data model allows |
+| `omv7/Rsync.execute.json` | hand-built, OMV 7.7.24 source; the status file of an rsync job run |
+| `omv8/Rsync.execute.json` | hand-built, OMV 8.8.1 source; the status file of an rsync job run |
