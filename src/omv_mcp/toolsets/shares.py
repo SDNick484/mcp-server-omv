@@ -664,8 +664,9 @@ async def omv_create_shared_folder(
     filesystem is the filesystem's label or device file (omv_list_filesystems). OMV creates the directory on disk
     right away; the configuration change is staged and is applied only by omv_apply_changes (pending lists what is
     waiting). Refuses a name that already exists, a relative_path with '..' or a leading '/', and a mode OMV does not
-    offer. Calling it again with exactly the same arguments as an existing folder returns outcome unchanged. Needs
-    OMV_ALLOW_WRITES=1.
+    offer. Calling it again with the same name, path, comment, and filesystem as an existing folder returns outcome
+    unchanged; the NAS does not report a folder's mode, so the mode is never compared (the detail says so when you
+    asked for one). Needs OMV_ALLOW_WRITES=1.
     """
     client = get_client()
     stage_check(client, "ShareMgmt", "set")
@@ -691,12 +692,16 @@ async def omv_create_shared_folder(
         if isinstance(row.get("name"), str) and row["name"].casefold() == name.casefold()
     ]
     if taken:
-        if len(taken) == 1 and taken[0].get("name") == name and _identical(taken[0], params, ()):
-            return {
-                "outcome": "unchanged",
-                "detail": f"The shared folder {name} already exists exactly as asked; nothing was sent.",
-                "pending": await pending_after(client),
-            }
+        # ASSUMPTION O-SHARE-FIELDS: ShareMgmt.getList rows have no ``mode``, so the mode cannot be compared.
+        if len(taken) == 1 and taken[0].get("name") == name and _identical(taken[0], params, ("mode",)):
+            detail = f"The shared folder {name} already exists exactly as asked; nothing was sent."
+            if mode is not None:
+                detail = (
+                    f"The shared folder {name} already exists with the same path, comment, and filesystem; nothing "
+                    "was sent. The NAS does not report a folder's mode, so the mode you asked for could not be "
+                    "compared with the existing folder's."
+                )
+            return {"outcome": "unchanged", "detail": detail, "pending": await pending_after(client)}
         raise OmvError(
             "A shared folder with that name already exists (names are compared ignoring case); choose another name, "
             "or use omv_list_shared_folders to see it."

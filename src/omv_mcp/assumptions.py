@@ -247,8 +247,8 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
             "`uuid` equals the `mntentref` of its folders. But getCandidates describes an unlabelled "
             "filesystem starting with its device file (`/dev/sdb1 [EXT4, ...]`), not a label, and every "
             "filesystem here is unlabelled, so the labelled form was not seen; the tool shows the device file "
-            "as the label. The list rows also have no `mode`, which omv_create_shared_folder compares (issue "
-            "#44). Fixtures to re-record: issue #42."
+            "as the label. The list rows also have no `mode` (issue #44); omv_create_shared_folder no longer "
+            "compares it. Fixtures to re-record: issue #42."
         ),
     ),
     Assumption(
@@ -501,7 +501,10 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "`fa4b1c66-ef79-11e5-87a0-0002b3a176b4` (OMV's uuid for a new object); `mntentref` is the `uuid` of a "
         "`ShareMgmt.getCandidates` entry, `reldirpath` is relative to that filesystem's mount point, and `mode` is "
         "one of `700`, `750`, `755`, `770`, `775` (the web interface's default), or `777`. OMV creates the directory "
-        "on disk during the call, before any apply. It refuses a name that is already taken.",
+        "on disk during the call, before any apply. It refuses a name that is already taken. A folder's `mode` is not "
+        "readable afterwards (`ShareMgmt.getList` has no `mode`), so `omv_create_shared_folder` answers `unchanged` "
+        "for an existing folder with the same name, path, comment, and filesystem, and says the mode was not "
+        "compared.",
         "openmediavault source, rpc/sharemgmt.inc set and the shared folder form (7.x at 7.7.24 and master at "
         "8.8.1), as read for docs/plans/v1.md section 3; the list of modes is from the web interface's form",
         "medium",
@@ -511,7 +514,8 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
             "getCandidates uuid as `mntentref`, a relative path, and mode 775 created a shared folder, and "
             "the directory on disk during the call, before any apply (mode 2775, root:users, seen on the NAS "
             "by the owner). Not seen: other modes, and OMV itself refusing a taken name (the server's own "
-            "check answered first, see issue #44)."
+            "check answered first, see issue #44). The server no longer compares the mode for `unchanged` "
+            "(#44); that waits for a re-run of step 7.5."
         ),
     ),
     Assumption(

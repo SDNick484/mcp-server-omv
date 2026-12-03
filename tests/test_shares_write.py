@@ -55,6 +55,9 @@ class StagingNas(FakeRunner):
         self.rows: dict[str, list[dict[str, Any]]] = {
             name: load_fixture(FIXTURES / f"omv{major}" / f"{name}.json")["data"] for name in self.LISTS.values()
         }
+        # A real ShareMgmt.getList row has no ``mode`` (hardware run 1, issue #44), whatever the fixture says.
+        for row in self.rows["ShareMgmt.getList"]:
+            row.pop("mode", None)
         self._made = 0
 
     def dirty_modules(self) -> Any:
@@ -77,6 +80,7 @@ class StagingNas(FakeRunner):
             self._made += 1
             row = {**permit.params, "uuid": f"e5000000-0000-4000-8000-{self._made:012d}"}
             if key == ("ShareMgmt", "set"):
+                row.pop("mode")  # set takes a mode; getList never returns one
                 row |= {"device": "/dev/sdb1", "absdirpath": f"/srv/dev-disk-by-uuid-data1/{row['reldirpath']}"}
             self.rows[self.LISTS[key]].append(row)
             if self.MARKS[key] not in self.dirty:
@@ -462,6 +466,39 @@ async def test_the_same_shared_folder_again_is_unchanged(nas, writes_on):
         result = await call(c, "omv_create_shared_folder", **args)
         assert await staged_lines(c) == []
     assert result["outcome"] == "unchanged" and result["pending"] == []
+    assert nas.writes() == []
+
+
+async def test_an_existing_folder_without_a_mode_field_is_unchanged(nas, writes_on):
+    # Rows like the real ones: no ``mode`` at all. The default mode was asked for by leaving it out.
+    assert all("mode" not in row for row in nas.rows["ShareMgmt.getList"])
+    args = {"name": "media", "filesystem": "data1", "relative_path": "media", "comment": "Movies and music"}
+    async with Client(server.mcp) as c:
+        result = await call(c, "omv_create_shared_folder", **args)
+    assert result["outcome"] == "unchanged"
+    assert "exactly as asked" in result["detail"] and "mode" not in result["detail"]
+    assert nas.writes() == []
+
+
+async def test_an_existing_folder_with_another_mode_asked_says_the_mode_was_not_compared(nas, writes_on):
+    args = {"name": "media", "filesystem": "data1", "relative_path": "media", "comment": "Movies and music"}
+    async with Client(server.mcp) as c:
+        result = await call(c, "omv_create_shared_folder", **args, mode="700")
+    assert result["outcome"] == "unchanged"
+    assert "could not be compared" in result["detail"]
+    assert nas.writes() == []
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"relative_path": "elsewhere"}, {"comment": "Something else"}, {"filesystem": "data2"}],
+    ids=["path", "comment", "filesystem"],
+)
+async def test_an_existing_folder_that_differs_in_what_the_list_shows_is_refused(nas, writes_on, change):
+    args = {"name": "media", "filesystem": "data1", "relative_path": "media", "comment": "Movies and music"} | change
+    async with Client(server.mcp) as c:
+        text = await refused(c, "omv_create_shared_folder", **args)
+    assert "already exists" in text
     assert nas.writes() == []
 
 
