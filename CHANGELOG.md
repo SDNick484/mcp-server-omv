@@ -43,9 +43,8 @@
 
 - What run 1 found wrong, each filed as an issue and not yet fixed: `omv_get_disk_health` reports a disk without SMART
   data as failing ([#41](https://github.com/SDNick484/mcp-server-omv/issues/41)); the storage and share fixtures differ from a
-  real NAS ([#42](https://github.com/SDNick484/mcp-server-omv/issues/42)); `omv_list_updates` never shows the installed version
-  ([#43](https://github.com/SDNick484/mcp-server-omv/issues/43)); and `omv_create_shared_folder` never answers `unchanged`
-  ([#44](https://github.com/SDNick484/mcp-server-omv/issues/44)).
+  real NAS ([#42](https://github.com/SDNick484/mcp-server-omv/issues/42)); and `omv_create_shared_folder` never answers
+  `unchanged` ([#44](https://github.com/SDNick484/mcp-server-omv/issues/44)).
 
 ### Fixed
 
