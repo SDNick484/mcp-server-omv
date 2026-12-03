@@ -211,9 +211,9 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
     Assumption(
         "O-APT-LIST",
         "`Apt.enumerateUpgraded` (no params) answers the upgradable packages as a list (or an object with the list "
-        "under `data`), each with a `name` and a `version` (the version an upgrade installs), and perhaps an "
-        "`installedversion`. The list is as of the last package index refresh, and omv_list_updates leaves out a "
-        "version that is missing.",
+        "under `data`), each with a `name` and a `version` (the version an upgrade installs), and the installed "
+        "version as `oldversion` (or, as the source names it, `installedversion`). The list is as of the last "
+        "package index refresh, and omv_list_updates leaves out a version that is missing.",
         "openmediavault source, rpc/apt.inc (7.x at 7.7.24 and master at 8.8.1), as read for docs/plans/v1.md "
         "section 3, which marks the element fields unverified",
         "low",
@@ -221,7 +221,9 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         note=(
             "Partial. Hardware run 1, steps 5 and 8. On 8.2.7 a bare list of 155 rows, each with `name` and "
             "`version` (the upgrade target) and no `installedversion`: the installed version arrives as "
-            "`oldversion`, so omv_list_updates never shows installed_version (issue #43). The raw list, "
+            "`oldversion` (for `openmediavault` it matched the NAS's own version string). omv_list_updates now "
+            "reads `oldversion`, then `installedversion`, to fill installed_version (issue #43); that code has not "
+            "been re-run on a NAS (HARDWARE_VALIDATION.md step 5). The raw list, "
             "omv_list_updates, and omv_get_status agreed on the count. After the step 8 refresh on 8.8.1 the "
             'list stayed at 8 rows, so "as of the last package index refresh" was not seen to change '
             "anything. Needs a refresh that changes the list."

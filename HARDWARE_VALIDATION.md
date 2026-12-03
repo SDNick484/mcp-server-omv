@@ -468,7 +468,7 @@ Expected: `Services.getStatus` accepts the parameters and prints `total` and `da
 names are not all lower case, and SMB is `samba`). `SSH.get` prints an
 object with `enable`, `port`, `permitrootlogin`, `tcpforwarding`, `compression`, `passwordauthentication`, and
 `pubkeyauthentication` (and `extraoptions`). `Apt.enumerateUpgraded` prints a list whose entries have a `name` and a
-`version`, and perhaps `installedversion`; it is empty when nothing is upgradable.
+`version`, and the installed version as `oldversion` (on OMV 8.2.7); it is empty when nothing is upgradable.
 
 Then the server's view:
 
@@ -490,8 +490,8 @@ and `extra_options_set` true exactly when the service has extra options (`name=s
 answer, the service named `samba`); none of them shows `extraoptions`,
 `serverstring`, or a host name. If a name is not the one the NAS uses (the rsync server may be `rsync`), the error
 lists the names it does report: note them. `omv_list_updates` prints `count` equal to the web interface's update count
-and `omv_get_status`'s `updates_available`, packages with `candidate_version` (and `installed_version` if OMV sends
-it), `truncated` false, and a hint naming `omv_start_job`. With `limit=2`, `packages` holds two and `truncated` is
+and `omv_get_status`'s `updates_available`, packages with `candidate_version` and `installed_version` (OMV's
+`oldversion`; for the `openmediavault` package it equals the NAS's own version string), `truncated` false, and a hint naming `omv_start_job`. With `limit=2`, `packages` holds two and `truncated` is
 true when there are more. Nothing in this step changes the NAS.
 
 If `Services.getStatus` fails for those parameters, or its entries lack `name`, `enabled`, or `running`, or a
@@ -517,6 +517,10 @@ Confirms: **O-SERVICES-STATUS**, **O-APT-LIST**.
 
 **2026-12-02:** issue #39 (SMB is `samba`) fixed in PR #48: `name=samba` and `name=smb` both show SMB's settings.
 Hardware re-check pending: run this step again, on 8.8.1 as well as 8.2.7.
+
+**2026-12-02:** issue #43 fixed: `omv_list_updates` now fills `installed_version` from `oldversion` (then `installedversion`).
+Hardware re-check pending: in this step's `omv_list_updates` output, every package should show `installed_version`, and the
+`openmediavault` package's should equal `omv_get_status`'s version.
 
 ---
 
@@ -1281,7 +1285,7 @@ registry's note says what was seen); `#n` is the issue that changes the code. St
 | `O-SMB-LIST` | 4 | medium | verified; SMB off not seen | `SMB.getShareList` fields and `SMB.getSettings` `enable` |
 | `O-NFS-LIST` | 4 | medium | partial: one export only; `simulator-only` | `NFS.getShareList` fields and `NFS.getSettings` `enable`. Needs the NFS plugin and a share |
 | `O-SERVICES-STATUS` | 5 | medium | contradicted: SMB is `samba` (#39) | `Services.getStatus` rows and the settings keys the allow-lists read (claim corrected; code fixed for #39, re-check pending) |
-| `O-APT-LIST` | 5 | low | partial: `oldversion`, not `installedversion` (#43); `simulator-only` | `Apt.enumerateUpgraded` entries: `name`, `version`, maybe `installedversion`. Needs at least one upgradable package |
+| `O-APT-LIST` | 5 | low | partial: `oldversion`, not `installedversion` (#43, read now, not re-run); `simulator-only` | `Apt.enumerateUpgraded` entries: `name`, `version`, maybe `installedversion`. Needs at least one upgradable package |
 | `O-CATALOG` | 6 | low | contradicted: 8 methods of services the NAS has are not registered (#40) | every catalog line names a method the NAS registers (five lines removed and the script fixed for #40, re-check pending) |
 | `O-SHARE-SET` | 7 | medium | partial: mode 775 only; `simulator-only` | `ShareMgmt.set` fields, the new-object uuid, the modes, and the directory created at call time |
 | `O-SMB-SET-DEFAULTS` | 7 | medium | partial: defaults accepted and read back; meanings unchecked; `simulator-only` | `SMB.setShare`'s required fields and what this server's fixed defaults mean |

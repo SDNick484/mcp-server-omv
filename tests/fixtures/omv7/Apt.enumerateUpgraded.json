@@ -1,17 +1,20 @@
 {
-  "_source": "Hand-built from the openmediavault source (7.x, 7.7.24): Apt.enumerateUpgraded; the element fields are unverified (O-APT-LIST, Task 7). A made-up NAS named nas. Replace with a hardware recording (HARDWARE_VALIDATION.md step 2).",
+  "_source": "Hand-built from the openmediavault source (7.x, 7.7.24): Apt.enumerateUpgraded; the element fields follow what OMV 8.2.7 sent on hardware run 1 (name, version, oldversion; O-APT-LIST, #43). A made-up NAS named nas. Replace with a hardware recording (HARDWARE_VALIDATION.md step 2).",
   "_result": [
     {
       "name": "openssl",
-      "version": "3.0.17-1~deb12u2"
+      "version": "3.0.17-1~deb12u2",
+      "oldversion": "3.0.15-1~deb12u1"
     },
     {
       "name": "libssl3",
-      "version": "3.0.17-1~deb12u2"
+      "version": "3.0.17-1~deb12u2",
+      "oldversion": "3.0.15-1~deb12u1"
     },
     {
       "name": "linux-image-amd64",
-      "version": "6.1.153-1"
+      "version": "6.1.153-1",
+      "oldversion": "6.1.148-1"
     }
   ]
 }
