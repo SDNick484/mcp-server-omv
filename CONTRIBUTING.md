@@ -21,6 +21,20 @@ OMV detail recorded as an assumption, and the lists that stay one entry per line
 their tests are shared with sibling servers and come from
 [mcp-server-shared](https://github.com/SDNick484/mcp-server-shared); change them there.
 
+The `audit` job in `.github/workflows/ci.yml` scans the runtime dependencies (`pip install .`, in a fresh venv) for
+known vulnerabilities with `pip-audit` and fails on any advisory. To run the same check locally, install the
+package and the audit tool in separate venvs and point `pip-audit` at the first one:
+
+```sh
+python -m venv ~/.venvs/omv-runtime && ~/.venvs/omv-runtime/bin/pip install .
+python -m venv ~/.venvs/omv-audit && ~/.venvs/omv-audit/bin/pip install ".[dev]"
+~/.venvs/omv-audit/bin/pip-audit --path "$(~/.venvs/omv-runtime/bin/python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
+```
+
+Nothing is ignored today. An `--ignore-vuln` entry needs the advisory id and a reason in the workflow, next to the
+command that uses it. The job runs on the weekly schedule too, so a new advisory fails on a Monday even when
+nothing changed here.
+
 This repository is public. Do not put a real host, address, account, or person in code, tests, docs, commit
 messages, or issues: use `nas.example.com`, `192.0.2.0/24`, and `user@example.com`.
 
