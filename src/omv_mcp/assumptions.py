@@ -314,7 +314,12 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "`Smart.getAttributes` with rows of `id`, `attrname`, `value`, `worst`, `treshold` (OMV's spelling), "
         "`whenfailed` (`-` when fine), and `rawvalue`, and `Smart.getSelfTestLogs` with rows of `num`, "
         "`description`, `status` (`Completed without error` when it passed), `remaining`, `lifetime`, and "
-        "`lbaoffirsterror`. omv_get_disk_health reads each defensively and notes a part that cannot be read.",
+        "`lbaoffirsterror`. omv_get_disk_health reads each defensively and notes a part that cannot be read. A disk "
+        "SMART cannot read is recognized from fields only: `smartsupportis` (or a `SMART support is:` line in "
+        "text) starting with `Unavailable`, or, when it says nothing, no attributes with `monitor` false and a "
+        "non-GOOD `overallstatus`; the tools then say SMART is not available and do not present that status as a "
+        "verdict. In `Smart.getList` a row with a non-GOOD status, `monitor` false, and no temperature is read the "
+        "same way.",
         "openmediavault source, rpc/smart.inc (7.x and master), as read for docs/plans/v1.md section 3, which "
         "names the methods and their `{devicefile}` parameter; the field names and the shape of getInformation "
         "are not checked",
@@ -326,8 +331,11 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
             '("0"), `overallstatus` BAD_STATUS on all three, and `monitor` false. `Smart.getInformation` '
             "answers an object (`smartsupportis` says SMART is unavailable) and accepts both the by-id path "
             "and the form getList returns; getAttributes and getSelfTestLogs answer empty lists, so their row "
-            "fields were not seen, and `GOOD` was never seen. omv_get_disk_health reports BAD_STATUS here as "
-            "a failing disk (issue #41)."
+            "fields were not seen, and `GOOD` was never seen. That OMV maps no SMART data to BAD_STATUS is the "
+            "likely cause and was not checked with `smartctl -H`. Since the run, omv_get_disk_health and "
+            "omv_list_disks say SMART is not available for such a disk instead of reporting a failing one "
+            "(issue #41); that has not been re-run on a NAS, and the wording of `smartsupportis` for a disk "
+            "that does have SMART was never seen."
         ),
     ),
     Assumption(

@@ -348,6 +348,14 @@ size, and sizes that are not bytes), and **O-MD-PLUGIN** for `MdMgmt` (including
 than device files or objects with `devicefile`, and the service existing without the plugin or being absent with
 it). Keep the output of the failing call.
 
+On a disk SMART cannot read (a virtual disk), `omv_get_disk_health` shows `smart_unavailable: true`, an empty
+`concerns`, and a first `notes` sentence saying SMART is not available for the device, with `smart_status` still shown
+as OMV words it (BAD_STATUS on run 1); it never says the disk is failing. `omv_list_disks` shows `smart_unavailable:
+true` on that disk and one note counting such disks. On a disk with working SMART, neither field appears. Also run
+`smartctl -H <dev>` on the NAS for one virtual disk and note whether it fails because the device has no SMART
+capability, which would confirm OMV maps that to BAD_STATUS. If a real SMART disk is available, check that its
+`smartsupportis` does not start with "Unavailable" and that it is not marked `smart_unavailable`.
+
 Confirms: **O-DISK-FIELDS**, **O-SMART-FIELDS**, **O-FS-FIELDS**, **O-MD-PLUGIN**.
 
 **Observed (2026-12-01, OMV 8.2.7-1, a virtual machine with QEMU virtual disks and no md plugin; run from an Alpine app host as the service account; the disks are QEMU virtual disks, so they have no SMART data).**

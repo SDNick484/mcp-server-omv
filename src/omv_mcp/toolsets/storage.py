@@ -36,6 +36,12 @@ _WATCHED_COUNTERS = (
 )
 _INFORMATION_TEXT_LIMIT = 8000
 _TEXT_KEYS = ("output", "text", "information")
+_SMART_SUPPORT_TEXT = re.compile(r"(?im)^[ \t]*smart support is:[ \t]*(\S+)")
+_GOOD_STATUSES = ("GOOD", "PASSED", "OK")
+SMART_UNAVAILABLE_NOTE = (
+    "SMART is not available for this device, so there is no SMART health verdict for it. smart_status is shown as "
+    "OMV reports it and is not evidence of a failing disk."
+)
 _SERIAL_LINE = re.compile(r"(?im)^([ \t]*(?:serial number|serial|lu wwn device id)[ \t]*:[ \t]*)(\S.*?)[ \t]*$")
 
 
@@ -53,6 +59,7 @@ class Disk(TypedDict):
     temperature_c: NotRequired[int]  # from SMART, in degrees Celsius
     smart_status: NotRequired[str]  # SMART's overall verdict as OMV words it, "GOOD" when healthy
     smart_monitored: NotRequired[bool]  # whether OMV's SMART monitoring is switched on for the disk
+    smart_unavailable: NotRequired[bool]  # true when SMART gave no data for the disk: smart_status is then no verdict
 
 
 class DiskList(TypedDict):
@@ -86,7 +93,8 @@ class DiskHealth(TypedDict):
     device: str
     model: NotRequired[str]
     size: NotRequired[Size]
-    smart_status: NotRequired[str]
+    smart_status: NotRequired[str]  # as OMV words it; no verdict at all when smart_unavailable is true
+    smart_unavailable: NotRequired[bool]  # true when SMART is not available for the disk (a note, not a concern)
     temperature_c: NotRequired[int]
     concerns: list[str]  # what looks wrong, one sentence each; empty when nothing does
     information: NotRequired[dict[str, str]]  # SMART's identity block (model, firmware, capacity, rotation rate, ...)
@@ -234,6 +242,41 @@ async def _smart_rows(client: OmvClient, notes: list[str]) -> list[dict[str, Any
         return None
 
 
+def _good(status: str | None) -> bool:
+    return status is not None and status.upper() in _GOOD_STATUSES
+
+
+def _no_smart_data(smart: Mapping[str, Any]) -> bool:
+    """Whether a ``Smart.getList`` row reads as a disk SMART has nothing on: a non-GOOD status, monitoring off, and
+    no temperature. A disk SMART can read has a temperature, so this is not a failing disk's row.
+
+    ASSUMPTION O-SMART-FIELDS: hardware run 1 saw this row (BAD_STATUS, monitor false, temperature "0") on every
+    disk of a NAS whose virtual disks have no SMART capability; real SMART disks were never seen.
+    """
+    status = _text(smart.get("overallstatus"))
+    temperature = _int(smart.get("temperature"))
+    return (
+        status is not None
+        and not _good(status)
+        and _flag(smart.get("monitor")) is False
+        and (temperature is None or temperature <= 0)
+    )
+
+
+def _support(fields: Mapping[str, str] | None, text: str | None) -> bool | None:
+    """What SMART's identity block says about SMART support: False when it says unavailable, True when it says
+    anything else, None when it does not say. Only the first word is read, never echoed.
+
+    ASSUMPTION O-SMART-FIELDS: hardware run 1 saw ``smartsupportis`` start with "Unavailable" on a disk without
+    SMART capability; the text form (a "SMART support is:" line) and the wording of an available disk were not seen.
+    """
+    for key, value in (fields or {}).items():
+        if key.lower().replace("_", "").replace("-", "") == "smartsupportis" and value.strip():
+            return not value.strip().lower().startswith("unavailable")
+    match = _SMART_SUPPORT_TEXT.search(text or "")
+    return not match.group(1).lower().startswith("unavailable") if match else None
+
+
 def _disk(row: Mapping[str, Any], smart: Mapping[str, Any] | None, include_serial: bool) -> Disk | None:
     device = _primary_device(row)
     if device is None:
@@ -255,6 +298,8 @@ def _disk(row: Mapping[str, Any], smart: Mapping[str, Any] | None, include_seria
             disk["temperature_c"] = temperature
         _put(disk, "smart_status", _text(smart.get("overallstatus")))
         _put(disk, "smart_monitored", _flag(smart.get("monitor")))
+        if _no_smart_data(smart):
+            disk["smart_unavailable"] = True
     return disk
 
 
@@ -272,7 +317,10 @@ async def omv_list_disks(
     Each disk's device is what omv_get_disk_health takes for the full SMART picture. system_disk marks the one
     holding the operating system; raid_member a disk inside a RAID array. smart_status is SMART's overall verdict
     as OMV words it ("GOOD" when healthy) and smart_monitored whether OMV's SMART monitoring is on for the disk;
-    a disk SMART does not list has neither. The serial is masked to its last four characters unless
+    a disk SMART does not list has neither. smart_unavailable is true for a disk SMART seems to have no data on
+    (no temperature, monitoring off, and a non-GOOD status, as on a virtual disk): its smart_status, often
+    BAD_STATUS, is then probably not a verdict, so check that disk with omv_get_disk_health before calling it
+    failing. The serial is masked to its last four characters unless
     include_serial is true; ask for it only when the person needs to match a physical label. Filesystems and
     their free space are in omv_list_filesystems, not here.
     """
@@ -288,6 +336,13 @@ async def omv_list_disks(
         if disk is not None:
             disks.append(disk)
     result: DiskList = {"count": len(disks), "disks": disks, "smart_available": smart_rows is not None}
+    unavailable = sum(1 for d in disks if d.get("smart_unavailable"))
+    if unavailable:
+        notes.append(
+            f"SMART is not available for {unavailable} of these disks (smart_unavailable is true): SMART gave no "
+            "temperature and monitoring is off, so their smart_status is probably OMV's word for no data, not a "
+            "verdict on the disk. omv_get_disk_health confirms it for each disk."
+        )
     if notes:
         result["notes"] = notes
     return result
@@ -413,10 +468,14 @@ async def omv_get_disk_health(
 
     device must be a disk omv_list_disks lists; anything else is refused. concerns says in plain sentences what
     looks wrong (a non-GOOD overall status, a failed attribute, a nonzero reallocated, pending, or uncorrectable
-    sector count, a failed self-test) and is empty when nothing does; start there. attributes are the SMART table:
-    value is normalized (higher is better, compare with threshold) and raw is the vendor's number. self_tests
-    lists the disk's own tests, most recent first. A disk SMART cannot read (some USB bridges) answers with what
-    it could and a note for each part that failed. Reading only: this never starts a self-test.
+    sector count, a failed self-test) and is empty when nothing does; start there. When SMART is not available
+    for the disk (its information says so, or it has no attributes and monitoring is off, as on a virtual disk),
+    smart_unavailable is true and notes says so: that is a note, not a concern, and smart_status (often
+    BAD_STATUS then) is OMV's raw word for it and no verdict, so do not call the disk failing.
+    attributes are the SMART table: value is normalized (higher is better, compare with threshold) and raw is
+    the vendor's number. self_tests lists the disk's own tests, most recent first. A disk SMART cannot
+    read (some USB bridges) answers with what it could and a note for each part that failed.
+    Reading only: this never starts a self-test.
     """
     client = get_client()
     rows = await _disk_rows(client)
@@ -471,8 +530,25 @@ async def omv_get_disk_health(
         # ASSUMPTION O-SMART-FIELDS: rows with num, description, status, remaining, lifetime, lbaoffirsterror
         health["self_tests"] = [_self_test(row) for row in _rows(raw_tests, "Smart.getSelfTestLogs")]
 
+    support = _support(health.get("information"), health.get("information_text"))
+    unavailable = support is False or (
+        support is None
+        and smart is not None
+        and raw_attributes is not None
+        and not health["attributes"]
+        and _flag(smart.get("monitor")) is False
+        and not _good(health.get("smart_status"))
+        and "smart_status" in health
+    )
+    if unavailable:
+        # ASSUMPTION O-SMART-FIELDS: unavailable, by smartsupportis or by no attributes with monitoring off
+        health["smart_unavailable"] = True
+        notes.insert(0, SMART_UNAVAILABLE_NOTE)
     health["concerns"] = _concerns(
-        health.get("smart_status"), health["attributes"], health["self_tests"], health.get("temperature_c")
+        None if unavailable else health.get("smart_status"),
+        health["attributes"],
+        health["self_tests"],
+        health.get("temperature_c"),
     )
     if notes:
         health["notes"] = notes

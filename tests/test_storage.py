@@ -275,6 +275,143 @@ async def test_disk_health_for_a_disk_smart_does_not_list(fake_runner):
     assert any("SMART does not list /dev/sdb" in n for n in out["notes"])
 
 
+# --- SMART unavailable (issue #41) -----------------------------------------------------------------
+UNAVAILABLE_TEXT = "Unavailable - device lacks SMART capability."
+
+
+def virtual_disk(fake, *, information: object | None = None) -> None:
+    """What hardware run 1 saw for a virtual disk: BAD_STATUS, monitoring off, no temperature, no attributes."""
+    fake.answer(
+        "Smart",
+        "getList",
+        {
+            "total": 1,
+            "data": [
+                {
+                    "devicefile": "/dev/sdb",
+                    "model": "QEMU HARDDISK",
+                    "temperature": "0",
+                    "overallstatus": "BAD_STATUS",
+                    "monitor": False,
+                }
+            ],
+        },
+    )
+    fake.answer(
+        "Smart",
+        "getInformation",
+        {"devicefile": "/dev/sdb", "smartsupportis": UNAVAILABLE_TEXT} if information is None else information,
+    )
+    fake.answer("Smart", "getAttributes", [])
+    fake.answer("Smart", "getSelfTestLogs", [])
+
+
+async def test_disk_health_of_a_disk_without_smart_is_a_note_not_a_concern(fake_runner):
+    virtual_disk(fake_runner)
+    out = await call("omv_get_disk_health", {"device": "/dev/sdb"})
+    assert out["smart_unavailable"] is True and out["concerns"] == []
+    assert out["smart_status"] == "BAD_STATUS"  # the raw word stays visible, as data
+    assert out["information"]["smartsupportis"] == UNAVAILABLE_TEXT
+    assert out["notes"][0].startswith("SMART is not available for this device")
+    assert "failing disk" in out["notes"][0]
+    assert UNAVAILABLE_TEXT not in " ".join(out["notes"])  # the note is ours, never the NAS's words
+    assert out["attributes"] == [] and out["self_tests"] == []
+
+
+async def test_disk_health_reads_unavailable_from_information_text(fake_runner):
+    virtual_disk(fake_runner, information={"output": "Model: X\nSMART support is: Unavailable - no capability\n"})
+    out = await call("omv_get_disk_health", {"device": "/dev/sdb"})
+    assert out["smart_unavailable"] is True and out["concerns"] == []
+    virtual_disk(fake_runner, information="SMART support is:     Unavailable - device lacks SMART capability.\n")
+    out = await call("omv_get_disk_health", {"device": "/dev/sdb"})
+    assert out["smart_unavailable"] is True and out["concerns"] == []
+
+
+async def test_disk_health_unavailable_without_a_support_line_needs_empty_attributes_and_monitoring_off(fake_runner):
+    virtual_disk(fake_runner, information={"devicefile": "/dev/sdb"})  # nothing about support
+    out = await call("omv_get_disk_health", {"device": "/dev/sdb"})
+    assert out["smart_unavailable"] is True and out["concerns"] == []
+
+
+async def test_disk_health_that_cannot_read_attributes_is_not_called_unavailable(fake_runner):
+    virtual_disk(fake_runner, information={"devicefile": "/dev/sdb"})
+    fake_runner.fail("Smart", "getAttributes", 500, "Failed to execute smartctl: exit 4")
+    out = await call("omv_get_disk_health", {"device": "/dev/sdb"})
+    assert "smart_unavailable" not in out
+    assert any("SMART's overall status is BAD_STATUS" in c for c in out["concerns"])
+
+
+async def test_disk_health_with_smart_available_and_a_bad_status_is_still_a_concern(fake_runner):
+    # SMART says it is available: an empty attribute table and monitoring off do not hide the verdict
+    virtual_disk(
+        fake_runner, information={"devicefile": "/dev/sdb", "smartsupportis": "Available - SMART support is: Enabled"}
+    )
+    out = await call("omv_get_disk_health", {"device": "/dev/sdb"})
+    assert "smart_unavailable" not in out
+    assert out["concerns"] == ["SMART's overall status is BAD_STATUS, not GOOD."]
+    assert "notes" not in out
+
+
+async def test_disk_health_with_monitoring_on_and_a_bad_status_is_still_a_concern(fake_runner):
+    virtual_disk(fake_runner, information={"devicefile": "/dev/sdb"})
+    fake_runner.answer(
+        "Smart",
+        "getList",
+        {
+            "total": 1,
+            "data": [{"devicefile": "/dev/sdb", "temperature": 40, "overallstatus": "BAD_STATUS", "monitor": True}],
+        },
+    )
+    out = await call("omv_get_disk_health", {"device": "/dev/sdb"})
+    assert "smart_unavailable" not in out
+    assert out["concerns"] == ["SMART's overall status is BAD_STATUS, not GOOD."]
+
+
+async def test_disk_health_good_with_monitoring_off_and_no_attributes_is_not_unavailable(fake_runner):
+    virtual_disk(fake_runner, information={"devicefile": "/dev/sdb"})
+    fake_runner.answer(
+        "Smart",
+        "getList",
+        {
+            "total": 1,
+            "data": [{"devicefile": "/dev/sdb", "temperature": 30, "overallstatus": "GOOD", "monitor": False}],
+        },
+    )
+    out = await call("omv_get_disk_health", {"device": "/dev/sdb"})
+    assert "smart_unavailable" not in out and out["concerns"] == []
+
+
+@BOTH
+async def test_a_healthy_smart_disk_is_never_marked_unavailable(fake_runner):
+    out = await call("omv_get_disk_health", {"device": "/dev/sdb"})
+    assert "smart_unavailable" not in out and out["concerns"] == [] and "notes" not in out
+    listed = await call("omv_list_disks")
+    assert all("smart_unavailable" not in d for d in listed["disks"]) and "notes" not in listed
+
+
+async def test_list_disks_marks_a_disk_smart_has_no_data_on(fake_runner):
+    virtual_disk(fake_runner)
+    out = await call("omv_list_disks")
+    sdb = next(d for d in out["disks"] if d["device"] == "/dev/sdb")
+    assert sdb["smart_unavailable"] is True and sdb["smart_status"] == "BAD_STATUS" and sdb["smart_monitored"] is False
+    assert all("smart_unavailable" not in d for d in out["disks"] if d["device"] != "/dev/sdb")
+    assert any("SMART is not available for 1 of these disks" in n for n in out["notes"])
+
+
+async def test_list_disks_with_a_bad_status_and_a_temperature_is_not_marked(fake_runner):
+    fake_runner.answer(
+        "Smart",
+        "getList",
+        {
+            "total": 1,
+            "data": [{"devicefile": "/dev/sdb", "temperature": 41, "overallstatus": "BAD_STATUS", "monitor": False}],
+        },
+    )
+    out = await call("omv_list_disks")
+    sdb = next(d for d in out["disks"] if d["device"] == "/dev/sdb")
+    assert sdb["smart_status"] == "BAD_STATUS" and "smart_unavailable" not in sdb and "notes" not in out
+
+
 # --- omv_list_filesystems --------------------------------------------------------------------------
 @BOTH
 async def test_list_filesystems_has_the_external_drive_with_its_usage(fake_runner):
