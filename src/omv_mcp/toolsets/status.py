@@ -149,6 +149,9 @@ def _capabilities_info(caps: Capabilities) -> CapabilitiesInfo:
 async def omv_get_status() -> Status:
     """Start here. Says whether a NAS is configured and reachable, what it is, and what this server may do.
 
+    Use it when asked "is the NAS up?", "what version is it running?", or "can you change things?"; call it first in
+    any session.
+
     Reports the OpenMediaVault version and major (7 or 8), host name, uptime, load, memory, whether configuration
     changes are staged and waiting to be applied (pending_changes, dirty_modules), whether a reboot is needed, how
     many package updates are waiting, and capabilities: the installed plugins and which optional services this NAS

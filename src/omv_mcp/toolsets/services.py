@@ -207,6 +207,9 @@ async def omv_list_services(
 ) -> ServiceList:
     """List the NAS's services (SMB, NFS, SSH, the rsync server, and whatever else OpenMediaVault runs).
 
+    Use it when asked "is Samba running?", "is SSH on?", or "which services are enabled?"; for the shares
+    themselves, omv_list_shares.
+
     Each has a name, a title, enabled (switched on in OMV's configuration), and running (the daemon is up now). A
     service that is enabled but not running needs a look; one that was just enabled may be waiting for pending
     changes to be applied (omv_get_status says). Names are the NAS's own (SMB is samba). Give name to see one
@@ -273,6 +276,9 @@ async def omv_list_updates(
     ] = DEFAULT_PACKAGES,
 ) -> UpdateList:
     """List the packages the NAS could upgrade: name, the version installed now, the version an upgrade installs.
+
+    Use it when asked "are there updates?", "is the NAS up to date?", or "what would an upgrade install?"; to
+    refresh the list first, omv_start_job.
 
     count is every upgradable package, packages is the first `limit` of them by name, and truncated says if some are
     left out. The list is as of the NAS's last package index refresh, which this tool does not do; the hint says how

@@ -68,6 +68,14 @@ async def test_every_tool_has_title_description_and_annotations():
                 assert a.destructive_hint is False and a.idempotent_hint is not None, t.name
 
 
+async def test_every_tool_description_says_when_to_use_it():
+    # Every tool's docstring has a "Use it when ..." sentence in the words a person would use. It checks every
+    # registered tool, so a tool added later is held to it without a change here.
+    async with Client(server.mcp) as c:
+        for t in (await tools(c)).values():
+            assert "Use it when" in (t.description or ""), t.name
+
+
 async def test_every_tool_has_a_tier():
     # @tier(...) directly under @mcp.tool; the synced test_authorization.py checks the same through the shared helper.
     registered = {t.name: t for t in server.mcp._tool_manager.list_tools()}

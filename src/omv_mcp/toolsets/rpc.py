@@ -123,6 +123,9 @@ async def omv_rpc(
 ) -> RpcResult:
     """Call one OpenMediaVault RPC method directly. Prefer the other omv_ tools: use this only for what none covers.
 
+    Use it when asked for something no other omv_ tool covers, such as "show this OMV setting that has no
+    tool"; check omv_list_methods first.
+
     Call omv_list_methods first: it says, per method, whether omv_rpc reads it, writes it, or refuses it. Reads
     (get..., enumerate..., list..., is..., has...) work on core OMV services only; plugin services are refused.
     Writes work on a few services only (SMB, NFS, shared folders, SMART, the rsync server settings), only after the
@@ -203,6 +206,9 @@ async def omv_list_methods(
     ] = None,
 ) -> MethodCatalog:
     """List the OpenMediaVault RPC methods known for this NAS, for omv_rpc, grouped by service.
+
+    Use it when asked "which RPC methods can you call?" or before omv_rpc, to see whether a method is read, write,
+    or refused.
 
     This is a catalog compiled from the OMV source, not a live listing: OMV has no call that lists its methods,
     so a method here may be missing on a given NAS and one not here may exist. Optional services the NAS does not

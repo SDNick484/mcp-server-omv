@@ -154,7 +154,9 @@ fixture index. Add your line. Do not reflow, sort, or reorder anyone else's.
   naming the switch. Write tools stage changes and never apply them.
 - Every tool: name `omv_<verb>_<noun>`, a `title`, explicit `ToolAnnotations` from the shared `tools.py` presets
   (`open_world_hint` false), `@tier(...)` directly under `@mcp.tool`, arguments as `Annotated[T, Field(...)]`, a
-  `TypedDict` result, and a docstring written for the model. `tests/test_tools.py` enforces it.
+  `TypedDict` result, and a docstring written for the model: its first line says what the tool returns, then one
+  sentence starting "Use it when" gives two or three phrasings a person would use and names the better tool for a
+  nearby request; the SMB tools say "Samba" too. `tests/test_tools.py` enforces it.
 - Raise `OmvError` (a `ToolError`) for anything the model or person can act on, in one sentence.
 - **Don't invent OMV behavior.** Anything not confirmed on a real NAS is an `Assumption` (id `O-...`), cited as
   `# ASSUMPTION <id>` where code depends on it, listed in the README verification table, and tied to a
