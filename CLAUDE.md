@@ -118,6 +118,9 @@ One bullet per file or area, so a task adds its own line and touches no other.
   tools use (`stage_check`, `read_pending`, `StageResult`). The create tools are at the end of `toolsets/shares.py`
   (`SMB_DEFAULTS` is the README's SMB defaults table). `tests/test_shares_write.py` (its `StagingNas` fake keeps the
   dirty modules) and `tests/test_changes.py`
+- `src/omv_mcp/toolsets/smart.py`: `omv_create_smart_schedule` (`Smart.setScheduledTest`, staged through `shares._stage`; disabled by default at the
+  fixed time `SCHEDULE_TIME`; the disk comes from storage's `_find_disk` and must have SMART data; refuses a duplicate disk and type; assumptions
+  `O-SMART-SCHEDULE-SET` and `O-SMART-SCHEDULE-RUN`); `tests/test_smart_schedule.py` (its `SmartNas` fake keeps the schedule list and dirty modules)
 - `src/omv_mcp/toolsets/rpc.py`: `omv_rpc` (always `Origin.RPC`; tier from the arguments; OMV's answer under `result`,
   a 64 KB cap on reads) and `omv_list_methods`; `src/omv_mcp/catalog.py`: the method catalog per OMV major, one
   method per line in `_DATA` (`8` or `7` for one major only, `memory` when not from the plan's source listing). A
@@ -189,7 +192,7 @@ authored as `Nick Andrade <SDNick484@users.noreply.github.com>`.
 Every v1 tool exists (see `TOOL_NAMES`), with the SSH runner, the call policy, the Alpine service, and the release
 workflow. Hardware run 1 (2026-12-01 and 2026-12-02, one OMV NAS in a virtual machine, OMV 8.2.7 then 8.8.1, all 11
 steps of HARDWARE_VALIDATION.md) is recorded there and in `assumptions.py`: 11 assumptions `hardware-verified`, 0
-`hardware-contradicted`, and 25 still `simulator-only` (a note on each says which part was seen). Trust a claim only as
+`hardware-contradicted`, and 27 still `simulator-only` (a note on each says which part was seen). Trust a claim only as
 far as its status says. Since the run, #36 is fixed (errors are code 0, so `client.is_not_found` decides "not found"
 from OMV's message), #37 (`dirtyModules` is an object while changes are pending, read by `client.dirty_modules`), and
 #39 (SMB is named `samba`; `services.ALIASES` maps `smb`), and #40 (five catalog lines OMV does not register are

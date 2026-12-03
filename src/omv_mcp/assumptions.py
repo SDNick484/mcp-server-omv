@@ -743,6 +743,37 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "medium",
         status="simulator-only",
     ),
+    Assumption(
+        "O-SMART-SCHEDULE-SET",
+        "`Smart.setScheduledTest {uuid, enable, devicefile, type, hour, dayofmonth, month, dayofweek, comment}` with "
+        "the new-object uuid (`fa4b1c66-ef79-11e5-87a0-0002b3a176b4`) creates a SMART self-test schedule, staged "
+        "like any OMV change (it marks the `smart` module dirty and applies nothing). `type` is `S`, `L`, `C`, or "
+        "`O` as `Smart.getScheduleList` returns it; `hour`, `dayofmonth`, `month`, and `dayofweek` are strings "
+        "where `*` means every, and `enable` false keeps the schedule from firing by itself. `devicefile` is the "
+        "`devicefile` of a `Smart.getList` row, and a schedule's `devicefile` in `Smart.getScheduleList` is one of "
+        "the spellings OMV gives that disk. OMV does not refuse a second schedule of the same type on a disk "
+        "(`omv_create_smart_schedule` refuses it itself).",
+        "memory of the openmediavault source (rpc/smart.inc setScheduledTest and its rpc.smart.setscheduledtest "
+        "schema, 7.x and master), not re-read for this task; the field names follow the rows of the hand-built "
+        "`Smart.getScheduleList` fixtures (O-SMART-EXECUTE) and the cron-style time fields of OMV's scheduled-job "
+        "forms",
+        "low",
+        status="simulator-only",
+        note="",
+    ),
+    Assumption(
+        "O-SMART-SCHEDULE-RUN",
+        "`Smart.executeScheduledTest {uuid}` can run a schedule that `Smart.setScheduledTest` staged and "
+        "`Config.applyChangesBg` has not applied yet, and whether or not that schedule is enabled, because OMV "
+        "reads a scheduled test from its configuration database, which a set call writes at once; applying only "
+        "writes the cron files from it. If it cannot, `omv_start_job` fails or does not find the test, and the "
+        "fix is `omv_apply_changes` first (which `omv_create_smart_schedule`'s detail and docstring say).",
+        "reasoning from the openmediavault source (a set call writes the configuration database and marks the "
+        "module dirty; the apply deploys), not read in the execute method and not seen on a NAS",
+        "low",
+        status="simulator-only",
+        note="",
+    ),
 )
 
 # by_id, not a dict comprehension: a repeated id fails at import instead of silently dropping an entry.
