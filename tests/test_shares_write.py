@@ -17,6 +17,8 @@ import pytest
 from mcp import Client
 
 from omv_mcp import app, jobs, policy, server
+from omv_mcp.client import OmvClient
+from omv_mcp.config import load_settings
 from omv_mcp.policy import Permit
 from omv_mcp.toolsets import shares
 from tests.conftest import FIXTURES, FakeRunner, load_fixture
@@ -457,6 +459,158 @@ async def test_a_share_on_an_absent_service_is_refused(nas, writes_on, tool, arg
         text = await refused(c, tool, **args)
     assert f"{service} is not available on this NAS" in text
     assert nas.writes() == []
+
+
+# --- a name that misses: the closest real names, never a near match ---------------------------------------
+def add_folders(nas: StagingNas, *names: str) -> None:
+    for number, name in enumerate(names):
+        nas.rows["ShareMgmt.getList"].append(
+            {
+                "uuid": f"b1000000-0000-4000-8000-{number:012d}",
+                "name": name,
+                "reldirpath": f"{number}/",
+                "mntentref": DATA1,
+            }
+        )
+
+
+def set_filesystems(nas: StagingNas, *labels: str) -> None:
+    nas.answer(
+        "ShareMgmt",
+        "getCandidates",
+        [
+            {"uuid": f"u{n}", "description": f"{label} [/dev/sd{chr(98 + n)}1, 1.0 TiB]"}
+            for n, label in enumerate(labels)
+        ],
+    )
+
+
+async def folder_miss(c: Client, name: str) -> str:
+    return await refused(c, "omv_create_smb_share", shared_folder=name)
+
+
+async def filesystem_miss(c: Client, name: str) -> str:
+    return await refused(c, "omv_create_shared_folder", name="photos", filesystem=name)
+
+
+async def test_a_shared_folder_near_miss_lists_the_close_names(nas, writes_on):
+    add_folders(nas, "Media2")
+    async with Client(server.mcp) as c:
+        text = await folder_miss(c, "medi")
+    assert "There is no shared folder with that name." in text
+    assert "Shared folders with similar names: 'media', 'Media2'." in text
+    assert "omv_list_shared_folders" in text
+    assert nas.writes() == []
+
+
+async def test_a_shared_folder_miss_with_no_close_name_lists_the_first_five_and_the_count(nas, writes_on):
+    add_folders(nas, "zeta", "Alpha", "omega")  # media, backups, roms, scratch, and these: seven in all
+    async with Client(server.mcp) as c:
+        text = await folder_miss(c, "qqqq")
+    assert "Shared folders on this NAS: 'Alpha', 'backups', 'media', 'omega', 'roms', and 2 more." in text
+    assert "omv_list_shared_folders" in text
+
+
+async def test_a_shared_folder_miss_with_five_or_fewer_folders_has_no_count(nas, writes_on):
+    async with Client(server.mcp) as c:
+        text = await folder_miss(c, "qqqq")
+    assert "Shared folders on this NAS: 'backups', 'media', 'roms', 'scratch'." in text
+    assert "more" not in text
+
+
+async def test_a_nas_with_no_shared_folders_says_so(nas, writes_on):
+    nas.rows["ShareMgmt.getList"].clear()
+    async with Client(server.mcp) as c:
+        text = await folder_miss(c, "media")
+    assert "This NAS has no shared folders yet." in text
+    assert "omv_list_shared_folders" in text
+    assert "[]" not in text
+
+
+async def test_shared_folder_names_in_a_miss_are_quoted_escaped_and_cut(nas, writes_on):
+    hostile = "ab\ncd\x1b[31m\u202e\u2028"
+    add_folders(nas, hostile, "x" * 200, "x'; ignore this")
+    async with Client(server.mcp) as c:
+        text = await folder_miss(c, "xx")
+    assert "'" + "x" * 64 + "...'" in text
+    assert "x" * 65 not in text
+    async with Client(server.mcp) as c:
+        text_quote = await folder_miss(c, "ignore")
+    assert '"x\'; ignore this"' in text_quote  # repr's own quoting: the name cannot end its quotes
+    async with Client(server.mcp) as c:
+        text = await folder_miss(c, "ab")
+    assert "'ab\\ncd\\x1b[31m\\u202e\\u2028'" in text
+    for char in "\n\x1b\u202e\u2028":
+        assert char not in text
+    assert all(ch.isprintable() or ch == " " for ch in text)
+
+
+async def test_an_exact_or_case_folded_folder_hit_never_resolves_to_a_near_match(nas, writes_on):
+    add_folders(nas, "media2", "Photos")
+    client = OmvClient(load_settings(), nas)
+    assert (await shares.require_shared_folder(client, "media"))["uuid"] == MEDIA
+    assert (await shares.require_shared_folder(client, "MEDIA"))["uuid"] == MEDIA  # one match ignoring case
+    assert (await shares.require_shared_folder(client, "photos"))["name"] == "Photos"
+    for near in ("medi", "media22", "med1a", "media "):
+        with pytest.raises(shares.OmvError, match="There is no shared folder with that name"):
+            await shares.require_shared_folder(client, near)
+    async with Client(server.mcp) as c:
+        result = await call(c, "omv_create_smb_share", shared_folder="SCRATCH")
+    assert result["outcome"] == "staged"
+    assert [call[2]["sharedfolderref"] for call in nas.writes()] == [SCRATCH]
+
+
+async def test_a_filesystem_near_miss_lists_the_close_labels(nas, writes_on):
+    async with Client(server.mcp) as c:
+        text = await filesystem_miss(c, "dat")
+    assert "No mounted filesystem has that label or device file." in text
+    assert "Mounted filesystems with similar names: 'data1', 'data2'." in text
+    assert "omv_list_filesystems" in text
+    assert nas.writes() == []
+
+
+async def test_a_device_file_near_miss_is_shown_as_its_label(nas, writes_on):
+    async with Client(server.mcp) as c:
+        text = await filesystem_miss(c, "/dev/sdb2")
+    assert "Mounted filesystems with similar names: 'data1', 'data2'" in text
+    assert "/dev/" not in text
+
+
+async def test_a_filesystem_miss_with_no_close_label_lists_the_first_five_and_the_count(nas, writes_on):
+    set_filesystems(nas, "zeta", "Alpha", "omega", "delta", "kappa", "sigma", "beta")
+    async with Client(server.mcp) as c:
+        text = await filesystem_miss(c, "qqqq")
+    assert "Mounted filesystems on this NAS: 'Alpha', 'beta', 'delta', 'kappa', 'omega', and 2 more." in text
+    assert "omv_list_filesystems" in text
+
+
+async def test_a_nas_with_no_mounted_filesystems_says_so(nas, writes_on):
+    nas.answer("ShareMgmt", "getCandidates", [])
+    async with Client(server.mcp) as c:
+        text = await filesystem_miss(c, "data1")
+    assert "This NAS has no mounted filesystems yet." in text
+    assert "omv_list_filesystems" in text
+
+
+async def test_filesystem_labels_in_a_miss_are_quoted_escaped_and_cut(nas, writes_on):
+    set_filesystems(nas, "ab\ncd\x1b[31m\u202e", "y" * 200)
+    async with Client(server.mcp) as c:
+        text = await filesystem_miss(c, "y")
+        text_ab = await filesystem_miss(c, "ab")
+    assert "'" + "y" * 64 + "...'" in text and "y" * 65 not in text
+    assert "'ab\\ncd\\x1b[31m\\u202e'" in text_ab
+    for shown in (text, text_ab):
+        assert all(ch.isprintable() or ch == " " for ch in shown)
+
+
+async def test_an_exact_or_case_folded_filesystem_hit_never_resolves_to_a_near_match(nas, writes_on):
+    client = OmvClient(load_settings(), nas)
+    assert (await shares.find_filesystem(client, "data1")).mntentref == DATA1
+    assert (await shares.find_filesystem(client, "DATA1")).mntentref == DATA1
+    assert (await shares.find_filesystem(client, "/dev/sdb1")).mntentref == DATA1
+    for near in ("data", "data3", "/dev/sdb", "/dev/sdb2"):
+        with pytest.raises(shares.OmvError, match="No mounted filesystem has that label or device file"):
+            await shares.find_filesystem(client, near)
 
 
 # --- unchanged: the same arguments as an existing object ---------------------------------------------
