@@ -4,6 +4,7 @@
 
 ### Added
 
+- Continuous deployment with [ha-deploy](https://github.com/SDNick484/ha-deploy)'s release mode: `deploy/app.toml` (the manifest), `deploy/release/build.sh` (an unprivileged build of one release), and a CI `release` job (`deploy/release/rehearse.sh`) that runs a real adopt, deploy, and rollback in an Alpine container, with the SSH key, a setting, and a state file that must survive all three. `python -m omv_mcp` now runs the command line.
 - `omv_list_methods`: a `service` the catalog lacks now gets a note naming the services it does have, instead of an empty list.
 - `deploy/docker/`: an optional non-root container (`Dockerfile` with the system `ssh`, and the key, `known_hosts`, and `config.json` in the `/data` volume; `.dockerignore`), and a CI `docker` job that builds it and checks it serves (`smoke-test.sh`).
 - CI `audit` job: `pip-audit` scans the runtime dependencies (a fresh `pip install .` venv) for known vulnerabilities and fails on any advisory, with no ignore list. `pip-audit` is in the `dev` extra, so Dependabot bumps it; CONTRIBUTING.md says how to run the check locally.
@@ -33,6 +34,7 @@
 
 ### Changed
 
+- The Alpine service starts the server with `python -m omv_mcp` from the venv beside `run.sh`, and uses `/opt/mcp-server-omv/current` when it exists (release mode). A plain `install.sh` install behaves as before.
 - Hardware run 1, the first run on a real NAS (2026-12-01 and 2026-12-02: one OpenMediaVault NAS in a virtual machine, OMV
   8.2.7 for steps 1 to 9 and 8.8.1 after its owner upgraded it; all 11 steps of HARDWARE_VALIDATION.md). Of the 31 assumptions, 8
   are now `hardware-verified` (`O-RPC-CLI`, `O-RPC-ERROR`, `O-SUDO`, `O-VERSION-STRING`, `O-SMB-LIST`, `O-BG-FILENAME`,

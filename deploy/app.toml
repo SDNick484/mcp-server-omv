@@ -1,0 +1,32 @@
+# What ha-deploy's release mode needs to deploy this repo on every green merge to main
+# (https://github.com/SDNick484/ha-deploy, docs/contract.md). Nothing here is host specific: the
+# health URL and the pins this file must stay inside are in the deploy host's own registry.
+# deploy/release/rehearse.sh (the CI `release` job) runs a real adopt, deploy, and rollback with it.
+schema = 1
+service_user = "mcp-omv"
+services = ["mcp-server-omv"]
+# python3 and py3-pip build and run the venv. The server runs the system `ssh` (there is no SSH
+# library), so the client is a runtime dependency; ssh-keygen makes the key the NAS account trusts
+# (install.sh does it once).
+apk_packages = ["python3", "py3-pip", "openssh-client-default", "openssh-keygen"]
+# The service user's own directory: the SSH key the server logs in to the NAS with, known_hosts, and
+# config.json. Small, so it is snapshotted whole, and a rollback puts the key back as it was.
+data_dirs = ["/var/lib/mcp-server-omv"]
+build = ["sh", "deploy/release/build.sh"]
+health_timeout_s = 60
+# Changes to these alone don't change what runs, so they don't need a deploy.
+ignore_paths = [
+    ".dockerignore",
+    ".github",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "HARDWARE_VALIDATION.md",
+    "README.md",
+    "deploy/docker",
+    "docs",
+    "scripts",
+    "tests",
+]
+
+[init_scripts]
+mcp-server-omv = "deploy/alpine/mcp-server-omv.initd"
