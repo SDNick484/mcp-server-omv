@@ -73,7 +73,7 @@ def test_the_service_files_agree_on_names_and_paths():
     assert "PREFIX=/opt/mcp-server-omv" in install and "STATE=/var/lib/mcp-server-omv" in install
     assert "ETC=/etc/mcp-server-omv" in install
     assert '"$HERE/mcp-server-omv.initd" /etc/init.d/mcp-server-omv' in install
-    assert "/opt/mcp-server-omv/venv/bin/mcp-server-omv serve --http" in run
+    assert '"$here/venv/bin/python" -m omv_mcp serve --http' in run
     assert 'directory="/var/lib/mcp-server-omv"' in initd
     assert "/etc/mcp-server-omv/env" in run
     assert "openssh-client-default" in install

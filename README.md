@@ -313,6 +313,32 @@ set `OMV_ALLOW_WRITES=1` in the env file and `rc-service mcp-server-omv restart`
 `/healthz`, and one MCP call over HTTP). The service has run once against a real NAS, behind Cloudflare Access
 (HARDWARE_VALIDATION.md steps 10 and 11); the upgrade check was not run there.
 
+#### Deployed on every merge (optional)
+
+`deploy/app.toml` is the manifest for [ha-deploy](https://github.com/SDNick484/ha-deploy)'s release
+mode, which deploys every merge to `main` whose checks passed and puts the previous release back if
+the new one does not come up reporting its commit on `/healthz`. It builds each commit as an
+unprivileged user with `deploy/release/build.sh` (a venv and `run.sh`, nothing else), installs it as
+`/opt/mcp-server-omv/releases/<sha>`, and points `/opt/mcp-server-omv/current` at it. The OpenRC
+script uses `current` when it exists and the plain install otherwise, so one host can move from
+`install.sh` to release mode without a reinstall: the settings in `/etc/mcp-server-omv/env`, and the
+SSH key and `known_hosts` in `/var/lib/mcp-server-omv`, are never touched (the state directory is
+snapshotted before each deploy and put back on a rollback). On the deploy host, once:
+
+```sh
+# as root, after `sh deploy/alpine/install.sh` has been run at some point (user, key, settings, service)
+vim /etc/ha-deploy/projects.conf      # this server's line: mode=release repo=... user=mcp-omv health=...
+rc-service ha-deploy reload
+su -s /bin/sh deploy -c 'git -C /srv/mcp/mcp-server-omv pull --ff-only'
+su -s /bin/sh deploy -c 'ha-deploy adopt mcp-omv --sha "$(git -C /srv/mcp/mcp-server-omv rev-parse HEAD)"'
+rc-update add mcp-server-omv default
+```
+
+The CI `release` job (`deploy/release/rehearse.sh`) runs that adoption with the real deployer in an
+`alpine:3.24` container, with no NAS configured, then a deploy of a second commit, and a deploy of a
+commit that cannot start, which must end with the previous release running again. The settings, the
+SSH key, and a state file must come through all three unchanged.
+
 ### In a container (optional)
 
 `deploy/docker/Dockerfile` builds a non-root image (user 10001) that carries the system `ssh` the server runs.

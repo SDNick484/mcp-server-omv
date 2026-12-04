@@ -94,7 +94,7 @@ STEP='service user'
 # The process runs as the service user, not root. (busybox ps truncates user
 # names to 8 characters, so ask /proc for the owner of the server's process.)
 # shellcheck disable=SC2009
-pid=$(ps -o pid,args | grep '[m]cp-server-omv serve' | awk 'NR==1 {print $1}')
+pid=$(ps -o pid,args | grep '[o]mv_mcp serve --http' | awk 'NR==1 {print $1}')
 [ -n "$pid" ] && [ "$(stat -c %U "/proc/$pid")" = mcp-omv ]
 # run.sh gave it the settings the SSH client needs (the state directory, and a known_hosts file in it) and
 # the operator's env file was read. Only the service user may read its process's environment, so ask as it.

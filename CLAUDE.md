@@ -80,6 +80,13 @@ One bullet per file or area, so a task adds its own line and touches no other.
   `smoke-test.sh`, which CI's `alpine` job runs in `python:3.12-alpine`). User `mcp-omv`, port 8710, settings in
   `/etc/mcp-server-omv/env`, the SSH key and `known_hosts` in `/var/lib/mcp-server-omv`; an upgrade never
   overwrites any of them. `commit.sh` there is synced (see below)
+- `deploy/app.toml`, `deploy/release/`: continuous deployment through ha-deploy's release mode (its
+  `docs/contract.md` is the format). `build.sh` builds one release unprivileged into `$HADEPLOY_OUT`
+  (a `--copies` venv and `run.sh`); `rehearse.sh` (the CI `release` job) runs a real adopt, deploy, and
+  rollback, and checks the SSH key in the state directory comes through unchanged. The init script uses
+  `/opt/mcp-server-omv/current` when it exists. A release is built in one place and run from another, so
+  nothing in the service path may start the server through `venv/bin/mcp-server-omv`: use
+  `python -m omv_mcp` (`run.sh` does)
 - `.github/workflows/release.yml`: PyPI trusted publishing on a `v*` tag, after the tag, `__version__`, and
   CHANGELOG agree. See Releases
 - `scripts/smoke_stdio.py`: launches an installed server over stdio and checks the first exchange (CI's

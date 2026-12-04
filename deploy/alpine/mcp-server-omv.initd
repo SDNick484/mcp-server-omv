@@ -8,8 +8,14 @@ description="MCP server for OpenMediaVault, over Streamable HTTP"
 
 # supervise-daemon restarts the server if it exits (respawn_* below).
 supervisor="supervise-daemon"
-# run.sh loads /etc/mcp-server-omv/env, then execs `mcp-server-omv serve --http`.
-command="/opt/mcp-server-omv/run.sh"
+# run.sh loads /etc/mcp-server-omv/env, then execs `python -m omv_mcp serve --http`.
+# Under ha-deploy's release mode (deploy/app.toml) the code is the release that
+# /opt/mcp-server-omv/current points at; after a plain install.sh it is in /opt/mcp-server-omv itself.
+if [ -x /opt/mcp-server-omv/current/run.sh ]; then
+	command="/opt/mcp-server-omv/current/run.sh"
+else
+	command="/opt/mcp-server-omv/run.sh"
+fi
 command_user="mcp-omv:mcp-omv"
 directory="/var/lib/mcp-server-omv"
 output_log="/var/log/mcp-server-omv/server.log"
