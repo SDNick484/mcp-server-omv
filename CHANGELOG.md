@@ -116,3 +116,9 @@
   concern; the raw `smart_status` stays visible. A disk with SMART available and a non-GOOD status still gets its
   concern. Assumption `O-SMART-FIELDS` says how a disk is recognized and stays `simulator-only`; the owner re-checks
   HARDWARE_VALIDATION.md step 3 ([#41](https://github.com/SDNick484/mcp-server-omv/issues/41)).
+- `omv_stop_job` cancelled after it has sent SIGTERM (F11 from the 2026-12-15 security scan). A cancellation while it
+  waited for the follower or made its last read left the job `running` for good, holding its slot, and a second stop
+  failed. Everything after `Exec.stop` now runs under `try`/`finally`, which ends the job as `stopped`, and a follower
+  cancelled while its job is being stopped records that end before it re-raises. Shutdown still leaves a job that
+  nobody was stopping as it was. Tests cancel the stop at each await after `Exec.stop` and check that the job is
+  `stopped`, no longer counts against the limits, and answers a second stop without a second `Exec.stop`.

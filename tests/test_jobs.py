@@ -591,6 +591,108 @@ async def test_shutdown_is_bounded_even_when_a_follower_will_not_stop(hanging, m
     assert all(t.done() for t in stuck)
 
 
+async def test_shutdown_leaves_a_job_nobody_was_stopping_running(hanging):
+    async with Client(server.mcp) as c:
+        started = await call(c, "omv_start_job", kind="refresh_updates")
+        job = jobs.get_table().get(started["job"])
+        assert job is not None
+        with anyio.fail_after(5):
+            while not hanging.calls_to("Exec", "getOutput"):
+                await anyio.sleep(0.001)
+    assert job.task is not None and job.task.cancelled()  # the cancellation was not swallowed
+    # As before: this server stops following it, and records no end the NAS never reported.
+    assert job.state == "running" and job.finished_at is None
+    assert hanging.calls_to("Exec", "stop") == []
+
+
+async def test_a_follower_cancelled_while_its_job_is_being_stopped_ends_it_as_stopped(hanging):
+    async with Client(server.mcp):
+        stopping = await jobs.run_job("refresh_updates", "Apt", "update", target="a")
+        other = await jobs.run_job("refresh_updates", "Apt", "update", target="b")
+        with anyio.fail_after(5):
+            while len(hanging.calls_to("Exec", "getOutput")) < 2:
+                await anyio.sleep(0.001)
+        stopping._stopping = True  # a stop is under way: SIGTERM was sent and the follower is being cancelled
+    for job in (stopping, other):  # shutdown cancelled both followers, and neither swallowed it
+        assert job.task is not None and job.task.cancelled()
+    assert stopping.state == "stopped" and stopping.detail == jobs.STOPPED and stopping.finished_at is not None
+    assert other.state == "running"
+
+
+# --- a cancelled stop ------------------------------------------------------------------------------------
+class StopStallingRunner(FakeRunner):
+    """omv_stop_job never gets past one await after ``Exec.stop``, so the test can cancel it there.
+
+    While the job runs, ``Exec.getOutput`` never answers. ``where`` picks the await that stalls: ``follower``, the
+    follower ignores its first cancellation, so ``stop_task`` keeps waiting for it; ``last_read``, the follower stops
+    at once but the last ``getOutput`` after ``Exec.stop`` never answers. ``stalled`` is set once it is stuck there.
+    """
+
+    def __init__(self, where: str) -> None:
+        super().__init__()
+        self.where = where
+        self.stop_sent = False
+        self.stalled = asyncio.Event()
+
+    async def run(self, permit: Permit) -> Any:
+        if (permit.service, permit.method) == ("Exec", "stop"):
+            self.stop_sent = True
+        if (permit.service, permit.method) != ("Exec", "getOutput"):
+            return await super().run(permit)
+        self.calls.append((permit.service, permit.method, permit.params))
+        if self.stop_sent:  # the last read
+            self.stalled.set()
+            await asyncio.Event().wait()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            if self.where != "follower":
+                raise
+            self.stalled.set()
+            await asyncio.sleep(3600)  # until cancelled again
+        raise AssertionError("unreachable")
+
+
+@pytest.fixture
+def stalling(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> StopStallingRunner:
+    fake = StopStallingRunner(request.param)
+    monkeypatch.setenv("OMV_HOST", "nas.example.com")
+    monkeypatch.setattr(app, "make_runner", lambda _settings: fake)
+    return fake
+
+
+@pytest.mark.parametrize("stalling", ["follower", "last_read"], indirect=True)
+async def test_a_stop_cancelled_after_sigterm_still_ends_the_job_as_stopped(stalling):
+    async with Client(server.mcp) as c:
+        started = await call(c, "omv_start_job", kind="refresh_updates")
+        table = jobs.get_table()
+        job = table.get(started["job"])
+        assert job is not None
+        with anyio.fail_after(5):
+            while not stalling.calls_to("Exec", "getOutput"):
+                await anyio.sleep(0.001)
+        stopper = asyncio.create_task(jobs.stop_job(job.id))
+        with anyio.fail_after(5):
+            await stalling.stalled.wait()
+        stopper.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await stopper
+        assert job.state == "stopped" and job.detail == jobs.STOPPED and job.finished_at is not None
+        with anyio.fail_after(5):  # the follower is cancelled and ends too, without swallowing it
+            while job.task is None or not job.task.done():
+                await anyio.sleep(0.001)
+        assert job.task.cancelled()
+        # It no longer holds a slot: the same kind can start again, and it is not counted as running.
+        assert job not in table.running()
+        table.refuse_if_full("refresh_updates", None)
+        # A second stop answers with the recorded end, and sends nothing to the NAS.
+        again = await call(c, "omv_stop_job", job_id=job.id)
+    assert again["state"] == "stopped"
+    assert len(stalling.calls_to("Exec", "stop")) == 1
+    never_is_running(stalling)
+    no_status_file(again)
+
+
 # --- clean_line --------------------------------------------------------------------------------------------
 @pytest.mark.parametrize(
     ("raw", "clean"),
