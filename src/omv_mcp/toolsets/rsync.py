@@ -83,11 +83,11 @@ _CRON = re.compile(r"(?:\*|[0-9]{1,2})(?:,(?:\*|[0-9]{1,2}))*", re.ASCII)
 _RANGES = {"minute": (0, 59), "hour": (0, 23), "dayofmonth": (1, 31), "month": (1, 12), "dayofweek": (1, 7)}
 
 # The three ways rsync names the other end. ASSUMPTION O-RSYNC-FIELDS: a remote job's address is one of these.
-_DAEMON_URL = re.compile(
-    r"rsync://(?:(?P<user>[^@/]*)@)?(?P<host>[^/@]+)(?:/(?P<module>[^/]*)(?:/(?P<path>.*))?)?", re.S
-)
-_DAEMON = re.compile(r"(?:(?P<user>[^@/]*)@)?(?P<host>[^/:@]+)::(?P<module>[^/]*)(?:/(?P<path>.*))?", re.S)
-_SSH = re.compile(r"(?:(?P<user>[^@/]*)@)?(?P<host>[^/:@]+):(?P<path>(?!:).*)", re.S)
+# _DAEMON_URL reads what follows "rsync://". A user never holds ":": remote_endpoint takes a user:password apart
+# before any of these is tried, so a pattern can never fall back to reading a password as a host or a path.
+_DAEMON_URL = re.compile(r"(?:(?P<user>[^@/:]*)@)?(?P<host>[^/@]+)(?:/(?P<module>[^/]*)(?:/(?P<path>.*))?)?", re.S)
+_DAEMON = re.compile(r"(?:(?P<user>[^@/:]*)@)?(?P<host>[^/:@]+)::(?P<module>[^/]*)(?:/(?P<path>.*))?", re.S)
+_SSH = re.compile(r"(?:(?P<user>[^@/:]*)@)?(?P<host>[^/:@]+):(?P<path>(?!:).*)", re.S)
 
 
 # --- results -----------------------------------------------------------------------------------
@@ -178,13 +178,27 @@ def _uri(row: Mapping[str, Any], end: Literal["src", "dest"]) -> str | None:
 def remote_endpoint(uri: str, show_remote: bool) -> Endpoint:
     """A remote address as fields: the protocol, ``user@host`` (masked unless ``show_remote``), and the module and
     path. A password in the address (``user:password@host``) and a port are dropped, even with ``show_remote``.
-    An address in no form this server reads is ``unreadable``, with nothing of it shown."""
-    forms = ((_DAEMON_URL, "rsync"),) if uri.startswith("rsync://") else ((_DAEMON, "rsync"), (_SSH, "ssh"))
+    An address in no form this server reads is ``unreadable``, with nothing of it shown.
+
+    A password follows a ``:`` and ends at an ``@``, so it lies before the address's last ``@``: when no ``:``
+    comes before that ``@``, the address holds no password. When one does, that part is ``user:password``, and the
+    user is what comes before its first ``:``. If that part also holds a ``/`` or an ``@``, it cannot be told apart
+    from a port or a path (``host:/srv/a@b``), so the address is ``unreadable`` rather than guessed at."""
+    url = uri.startswith("rsync://")
+    rest = uri.removeprefix("rsync://")
+    userinfo, _, after = rest.rpartition("@")
+    user: str | None = None
+    if ":" in userinfo:
+        if "/" in userinfo or "@" in userinfo:
+            return {"unreadable": True}
+        user, rest = userinfo.split(":", 1)[0], after
+    forms = ((_DAEMON_URL, "rsync"),) if url else ((_DAEMON, "rsync"), (_SSH, "ssh"))
     for pattern, protocol in forms:
-        match = pattern.fullmatch(uri)
+        match = pattern.fullmatch(rest)
         if match is None:
             continue
-        user = (match["user"] or "").split(":", 1)[0]
+        if user is None:
+            user = match["user"] or ""
         host = match["host"]
         if protocol == "rsync" and pattern is _DAEMON_URL and not host.startswith("["):
             host = host.split(":", 1)[0]  # rsync://host:port/: the port is not shown

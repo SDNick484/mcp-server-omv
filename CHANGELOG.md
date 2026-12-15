@@ -122,3 +122,8 @@
   (`cli.HEALTH_PROBE_INTERVAL`), so health requests, which are answered before the Access check, cannot build a queue
   on the runner's one lock in front of tool calls. A probe that fails in any way counts as unhealthy for the interval
   and still releases the requests waiting for it. F8 from the 2026-12-15 security scan.
+- `omv_list_rsync_jobs` and `omv_run_rsync_job` never return a password written into a remote address, with
+  `show_remote` or without. A password holding a `/` or an `@` could be read as part of the host, module, or path.
+  The user part is now taken apart before the address is read: a user part with a `:` shows only the user, and
+  one that also holds a `/` or an `@` makes that end `unreadable`. Tests cover each address form with passwords
+  holding `/`, `@`, and `:` (F10 from the 2026-12-15 security scan).
