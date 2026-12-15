@@ -34,6 +34,7 @@
 
 ### Changed
 
+- CI's `wheel-smoke` job no longer runs on macOS: its hosted runners were so often unavailable that the job sat queued and was cancelled without running. It now runs on Linux and Windows only, and its timeout is back to 15 minutes, since the hour-long limit was only there for the macOS queue.
 - The Alpine service starts the server with `python -m omv_mcp` from the venv beside `run.sh`, and uses `/opt/mcp-server-omv/current` when it exists (release mode). A plain `install.sh` install behaves as before.
 - Hardware run 1, the first run on a real NAS (2026-12-01 and 2026-12-02: one OpenMediaVault NAS in a virtual machine, OMV
   8.2.7 for steps 1 to 9 and 8.8.1 after its owner upgraded it; all 11 steps of HARDWARE_VALIDATION.md). Of the 31 assumptions, 8
