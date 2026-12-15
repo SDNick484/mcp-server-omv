@@ -491,6 +491,9 @@ administrator set up is the same kind of action as running an existing SMART sch
   masked to the last four characters unless `show_remote` is true), the schedule in words, the comment, the rsync
   options OMV's check boxes turn on, `deletes_at_destination`, and `extra_options_set`. Never the password, never
   the extra options themselves (as with NFS's `other_options_set`), and never a password written into an address.
+  A password follows a `:` and comes before the address's last `@`, so when that part holds a `:`, only what
+  comes before its first `:` is shown as the user; when it also holds a `/` or an `@` (which a password, a port,
+  or a path could put there), the end is `unreadable` and nothing of it is shown, with `show_remote` or without.
 - **Who may read and run.** `Rsync.getList` and `Rsync.execute` stay on the deny list. The call policy grants them
   to the rsync tools' own origin only (`Origin.RSYNC`): the list with writes off, the run with
   `OMV_ALLOW_WRITES=1`. `omv_rpc` can still neither read the job list nor run a job.

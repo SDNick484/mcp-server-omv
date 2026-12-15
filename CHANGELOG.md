@@ -116,3 +116,8 @@
   concern; the raw `smart_status` stays visible. A disk with SMART available and a non-GOOD status still gets its
   concern. Assumption `O-SMART-FIELDS` says how a disk is recognized and stays `simulator-only`; the owner re-checks
   HARDWARE_VALIDATION.md step 3 ([#41](https://github.com/SDNick484/mcp-server-omv/issues/41)).
+- `omv_list_rsync_jobs` and `omv_run_rsync_job` never return a password written into a remote address, with
+  `show_remote` or without. A password holding a `/` or an `@` could be read as part of the host, module, or path.
+  The user part is now taken apart before the address is read: a user part with a `:` shows only the user, and
+  one that also holds a `/` or an `@` makes that end `unreadable`. Tests cover each address form with passwords
+  holding `/`, `@`, and `:` (F10 from the 2026-12-15 security scan).
