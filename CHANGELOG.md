@@ -60,6 +60,7 @@
 
 ### Fixed
 
+- `omv_rpc` writes are now held to the curated tools' own checks (call policy rule 8), so the escape hatch is no wider than the tools: no control character in any string of the params (keys included, any depth, reads too); `ShareMgmt.set` needs a `reldirpath` that `omv_create_shared_folder` would accept and may not move an existing folder; `NFS.setShare` needs a client of one host or network (never `*`) and options from `omv_create_nfs_share`'s vocabulary; SMB `hostsallow` and `hostsdeny` are hosts and networks only. The checks live in the new `validate.py`, shared with the curated tools. Every write `omv_rpc` makes is now listed by `omv_get_pending_changes` under `staged_by_this_server`, with secret-looking values redacted. F2, F4, and F6 from the 2026-12-15 security scan.
 - `omv_create_nfs_share` on OMV 8. OMV refuses an empty `NFS.setShare` `extraoptions` (hardware run 1, on 8.2.7; the
   data model's pattern, on 7.x and 8.x alike), and the tool always sent one. It now sends what OMV's own form puts in
   `options`, `ro` or `rw` (then `insecure` only when asked), and its subtree choice as `extraoptions`: `subtree_check`
@@ -116,6 +117,11 @@
   concern; the raw `smart_status` stays visible. A disk with SMART available and a non-GOOD status still gets its
   concern. Assumption `O-SMART-FIELDS` says how a disk is recognized and stays `simulator-only`; the owner re-checks
   HARDWARE_VALIDATION.md step 3 ([#41](https://github.com/SDNick484/mcp-server-omv/issues/41)).
+- `/healthz` no longer sends a `System.noop` to the NAS for every request while the NAS is known to be unreachable. The
+  probe is now single-flight: concurrent requests share one, and its answer stands for 30 seconds
+  (`cli.HEALTH_PROBE_INTERVAL`), so health requests, which are answered before the Access check, cannot build a queue
+  on the runner's one lock in front of tool calls. A probe that fails in any way counts as unhealthy for the interval
+  and still releases the requests waiting for it. F8 from the 2026-12-15 security scan.
 - `omv_list_rsync_jobs` and `omv_run_rsync_job` never return a password written into a remote address, with
   `show_remote` or without. A password holding a `/` or an `@` could be read as part of the host, module, or path.
   The user part is now taken apart before the address is read: a user part with a `:` shows only the user, and

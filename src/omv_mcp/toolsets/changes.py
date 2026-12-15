@@ -4,7 +4,8 @@ OMV stages a configuration change (``ShareMgmt.set``, ``SMB.setShare``, ``NFS.se
 services separately. This server does the same:
 
 1. A write tool (``toolsets/shares.py``) stages one change through ``stage_check`` and ``record_staged`` here, and
-   returns ``pending``, the modules OMV now reports as dirty.
+   returns ``pending``, the modules OMV now reports as dirty. ``omv_rpc`` records each write OMV accepted too, as
+   ``omv_rpc service=... method=... params=...`` (``toolsets/rpc.py``).
 2. ``omv_get_pending_changes`` returns ``{dirty, modules, staged_by_this_server}``. What is pending comes from
    ``System.getInformation`` (``configDirty`` and ``dirtyModules``, ASSUMPTION O-DIRTY-MODULES); ``Config.isDirty``
    is never called (the policy refuses every ``Config`` read). ``staged_by_this_server`` is this server's own
@@ -174,9 +175,9 @@ async def omv_get_pending_changes() -> PendingChanges:
 
     dirty says OMV has configuration changes waiting; modules names the parts of the configuration they touch (as
     OMV names them, such as samba or nfs). staged_by_this_server lists, one line each, the changes this server made
-    since the last apply or revert (the tool and the arguments it was called with); changes made in the web
-    interface, or before this server restarted, are pending too but are not in that list. Nothing here changes the
-    NAS.
+    since the last apply or revert (the tool and the arguments it was called with; for omv_rpc, the service, method,
+    and params it sent, with secret-looking values shown as "[redacted]"); changes made in the web interface, or
+    before this server restarted, are pending too but are not in that list. Nothing here changes the NAS.
     """
     client = get_client()
     pending = await read_pending(client)
