@@ -271,7 +271,8 @@ CF_ACCESS_TEAM_DOMAIN=example.cloudflareaccess.com CF_ACCESS_AUD=<aud tag> \
 ```
 
 `GET /healthz` and `GET /omv/mcp/healthz` answer 200 while the process is up, and 503 while the NAS is known to be
-unreachable. Every other request must carry a valid Access JWT (`Cf-Access-Jwt-Assertion`); the checks and the
+unreachable. While it is, they ask the NAS again at most once every 30 seconds, and requests that arrive meanwhile share
+that one answer, so polling them never queues calls in front of the tools. Every other request must carry a valid Access JWT (`Cf-Access-Jwt-Assertion`); the checks and the
 flags are documented in `src/omv_mcp/remote.py`.
 
 ### Remote access behind Cloudflare Access

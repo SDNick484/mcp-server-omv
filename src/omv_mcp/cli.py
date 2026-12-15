@@ -19,8 +19,13 @@ import json
 import logging
 import os
 import sys
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+import anyio
 
 from . import __version__, remote
 from .errors import OmvError
@@ -28,6 +33,8 @@ from .logsafe import setup_logging
 
 if TYPE_CHECKING:
     from .client import OmvClient
+
+log = logging.getLogger(__name__)
 
 
 def _setup_logging(args: argparse.Namespace, default: int = logging.INFO) -> None:
@@ -99,6 +106,26 @@ async def _cmd_doctor(args: argparse.Namespace) -> int:
 
 
 # --- serve --http ---------------------------------------------------------------------------
+HEALTH_PROBE_INTERVAL = 30.0  # seconds: at most one System.noop from /healthz this often while the NAS is away
+
+# The clock the probe interval is measured on; tests swap it instead of sleeping.
+_monotonic: Callable[[], float] = time.monotonic
+
+
+@dataclass
+class _HealthProbe:
+    """The one /healthz probe for one client: a lock so only one ``System.noop`` is in flight, and when the
+    last one finished. Built inside the running event loop, and again for a new client (a new server run)."""
+
+    client: OmvClient
+    lock: anyio.Lock = field(default_factory=anyio.Lock)
+    finished: float | None = None
+    healthy: bool = False
+
+
+_probe: _HealthProbe | None = None
+
+
 async def check_health() -> bool:
     """/healthz for `serve --http`: healthy unless the NAS is known to be unreachable.
 
@@ -107,19 +134,38 @@ async def check_health() -> bool:
     yet (nothing has called the NAS) or no NAS configured, the process being up is health enough. It never calls the
     NAS otherwise, so a monitor can poll it often.
 
+    The probe is single-flight and rate limited: /healthz is answered before the Access check, and every NAS call
+    waits on the runner's one lock, so a burst of requests must not queue a ``System.noop`` each in front of the
+    tool calls. Concurrent requests share one probe, and its answer stands for ``HEALTH_PROBE_INTERVAL`` seconds
+    after it finished; a probe that raised or was cancelled counts as unhealthy for that long too.
+
     It returns a bare bool on purpose: /healthz is answered before the Cloudflare Access check, so anything
     in its body (a host name, say) would be public.
     """
+    global _probe
     from . import app
 
     client = app.current_client()
     if client is None or client.reachable is not False:
         return True
-    try:
-        await client.call("System", "noop")
-    except OmvError:
-        return False
-    return True
+    if _probe is None or _probe.client is not client:
+        _probe = _HealthProbe(client)
+    probe = _probe
+    async with probe.lock:  # a request that arrives while a probe runs waits here for its answer
+        if probe.finished is not None and _monotonic() - probe.finished < HEALTH_PROBE_INTERVAL:
+            # A waiter gets the answer of the probe it waited for; a later request while the interval runs
+            # gets False once a tool call has failed again since.
+            return probe.healthy and client.reachable is not False
+        probe.healthy = False
+        try:
+            await client.call("System", "noop")
+            probe.healthy = True
+        except Exception as exc:  # any failure is unhealthy; the next probe waits out the interval all the same
+            if not isinstance(exc, OmvError):
+                log.warning("health probe failed: %s", type(exc).__name__)
+        finally:
+            probe.finished = _monotonic()
+        return probe.healthy
 
 
 # --- main ---------------------------------------------------------------------------------
