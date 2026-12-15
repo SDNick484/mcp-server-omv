@@ -127,3 +127,9 @@
   The user part is now taken apart before the address is read: a user part with a `:` shows only the user, and
   one that also holds a `/` or an `@` makes that end `unreadable`. Tests cover each address form with passwords
   holding `/`, `@`, and `:` (F10 from the 2026-12-15 security scan).
+- `omv_stop_job` cancelled after it has sent SIGTERM (F11 from the 2026-12-15 security scan). A cancellation while it
+  waited for the follower or made its last read left the job `running` for good, holding its slot, and a second stop
+  failed. Everything after `Exec.stop` now runs under `try`/`finally`, which ends the job as `stopped`, and a follower
+  cancelled while its job is being stopped records that end before it re-raises. Shutdown still leaves a job that
+  nobody was stopping as it was. Tests cancel the stop at each await after `Exec.stop` and check that the job is
+  `stopped`, no longer counts against the limits, and answers a second stop without a second `Exec.stop`.

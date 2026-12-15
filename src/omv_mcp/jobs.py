@@ -17,7 +17,10 @@ How a job is followed, and why:
   ``MAX_LINES`` kept) and is returned only in a job's ``lines``, never in ``detail``, which is always this server's
   own words.
 - ``Exec.stop {filename}`` sends the job SIGTERM (ASSUMPTION O-EXEC-STOP); the follower is then stopped with
-  ``tasks.stop_task``, and one last read picks up what the job printed on its way out.
+  ``tasks.stop_task``, and one last read picks up what the job printed on its way out. Once SIGTERM is sent the job
+  ends as ``stopped`` however the stop ends, a cancelled ``omv_stop_job`` included, so it never stays ``running``
+  with no follower, holding its slot. A follower cancelled while its job is being stopped records that end too; one
+  cancelled by shutdown while nothing was stopping its job leaves the job as it was.
 - At most ``MAX_RUNNING`` jobs run at once, and one per kind and target. Jobs live in memory: after a restart an
   old id answers ``lost``. On shutdown the lifespan (``app.py``) stops every follower through
   ``tasks.stop_background_tasks``; the jobs themselves keep running on the NAS.
@@ -72,6 +75,7 @@ POLL_INTERVAL = 2.0  # seconds between two Exec.getOutput calls
 TRANSPORT_RETRIES = 3  # SSH failures in a row before a job is given up as lost
 MAX_FOLLOW = 4 * 3600.0  # seconds a job is followed before it is given up as lost
 STOP_TIMEOUT = 5.0  # seconds omv_stop_job waits for the follower to wind down
+STOPPED = "Stopped by omv_stop_job: the job was sent SIGTERM. Its last output is in lines."
 
 JOB_ID = re.compile(r"job-[0-9a-f]{8}", re.ASCII)
 
@@ -276,19 +280,29 @@ class JobTable:
                 return  # it ended on its own just before, and the status file was already gone
             job._stopping = False
             raise
-        await stop_task(job.task, STOP_TIMEOUT, f"job {job.id} follower")
-        if not job.running:  # the follower saw it end before it was cancelled
-            return
+        # SIGTERM is sent. From here the job ends as stopped however this call ends: a cancelled omv_stop_job (or any
+        # error) between here and the last read must not leave it running with no follower, holding its slot.
+        follower = job.task
         try:
-            # One last read: the rest of the output, and (if it has exited) OMV deletes the status file.
-            last = await self.client.call(
-                "Exec", "getOutput", {"filename": job._filename, "pos": job._pos}, origin=Origin.JOBS
-            )
-            if isinstance(last, dict) and isinstance(last.get("output"), str):
-                job._add_output(last["output"])
-        except OmvError as exc:
-            log.debug("last read of stopped job %s failed: %s", job.id, exc)
-        job._end("stopped", "Stopped by omv_stop_job: the job was sent SIGTERM. Its last output is in lines.")
+            await stop_task(follower, STOP_TIMEOUT, f"job {job.id} follower")
+            if not job.running and not (follower is not None and follower.cancelled()):
+                return  # the follower saw it end before it was cancelled: the status file is gone, nothing to read
+            try:
+                # One last read: the rest of the output, and (if it has exited) OMV deletes the status file.
+                last = await self.client.call(
+                    "Exec", "getOutput", {"filename": job._filename, "pos": job._pos}, origin=Origin.JOBS
+                )
+                if isinstance(last, dict) and isinstance(last.get("output"), str):
+                    job._add_output(last["output"])
+                    job._flush()  # the follower may have recorded the end already, so _end below would not
+            except OmvError as exc:
+                log.debug("last read of stopped job %s failed: %s", job.id, exc)
+        finally:
+            # No await here: a cancelled caller would be interrupted again. A follower stop_task abandoned, or one this
+            # call was cancelled before stopping, is cancelled once more; it ends on its own once the job has ended.
+            if follower is not None and not follower.done():
+                follower.cancel()
+            job._end("stopped", STOPPED)
 
     # --- internals -----------------------------------------------------------------------------
     def _new_id(self) -> str:
@@ -311,11 +325,23 @@ class JobTable:
         return handle
 
     async def _follow(self, job: Job) -> None:
+        """Follow one job until it ends (``_poll``). Cancellation comes from omv_stop_job (``stop_task``) or from
+        shutdown (``stop_background_tasks``) and is never swallowed. A job being stopped is ended as stopped first, so
+        it cannot stay running with no follower even if the stop that cancelled this is itself cancelled; omv_stop_job
+        still makes its last read afterwards. Any other job is left as it is: shutdown leaves it running on the NAS."""
+        try:
+            await self._poll(job)
+        except asyncio.CancelledError:
+            if job._stopping:
+                job._end("stopped", STOPPED)
+            raise
+
+    async def _poll(self, job: Job) -> None:
         """Poll ``Exec.getOutput`` until the job ends. Records the end state; never raises for an OMV answer."""
         loop = asyncio.get_running_loop()
         give_up_at = loop.time() + MAX_FOLLOW
         failures = 0
-        # Cancellation (omv_stop_job, which records the end itself, or shutdown) is not caught: it ends the loop.
+        # Cancellation is not caught here: it ends the loop, and _follow decides what it means for the job.
         while job.running:
             try:
                 answer = await self.client.call(
@@ -381,7 +407,7 @@ class JobTable:
         if running:
             return True
         if job._stopping:
-            job._end("stopped", "Stopped by omv_stop_job: the job was sent SIGTERM. Its last output is in lines.")
+            job._end("stopped", STOPPED)
         else:
             job._end("succeeded", "The job finished without an error.")
         return False
