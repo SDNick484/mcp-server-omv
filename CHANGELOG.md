@@ -116,3 +116,8 @@
   concern; the raw `smart_status` stays visible. A disk with SMART available and a non-GOOD status still gets its
   concern. Assumption `O-SMART-FIELDS` says how a disk is recognized and stays `simulator-only`; the owner re-checks
   HARDWARE_VALIDATION.md step 3 ([#41](https://github.com/SDNick484/mcp-server-omv/issues/41)).
+- `/healthz` no longer sends a `System.noop` to the NAS for every request while the NAS is known to be unreachable. The
+  probe is now single-flight: concurrent requests share one, and its answer stands for 30 seconds
+  (`cli.HEALTH_PROBE_INTERVAL`), so health requests, which are answered before the Access check, cannot build a queue
+  on the runner's one lock in front of tool calls. A probe that fails in any way counts as unhealthy for the interval
+  and still releases the requests waiting for it. F8 from the 2026-12-15 security scan.

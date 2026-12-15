@@ -67,7 +67,8 @@ One bullet per file or area, so a task adds its own line and touches no other.
   the shared `registry.py`
 - `src/omv_mcp/cli.py`: `serve` (stdio, or `--http` through `remote.add_http_arguments(default_port=8710,
   default_path="/omv/mcp")`), `call`, `check`, `doctor`, `--version`; `check_health` is `/healthz` (a bare bool, answered before the
-  Access check; false only while the NAS is known to be unreachable)
+  Access check; false only while the NAS is known to be unreachable; its `System.noop` probe is single-flight and runs at most once
+  per `HEALTH_PROBE_INTERVAL`, measured on `_monotonic`, which tests swap)
 - **Shared with the siblings; the source of truth is mcp-server-shared. Do not edit these.**
   `src/omv_mcp/remote.py`, `logsafe.py`, `tasks.py`, `ratelimit.py`, `registry.py`, `lookup.py`, `tools.py`,
   `feedback.py`; `tests/test_remote.py`, `test_authorization.py`, `test_logsafe.py`, `test_tasks.py`,
