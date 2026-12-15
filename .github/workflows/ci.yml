@@ -43,23 +43,22 @@ jobs:
       - run: mypy
       - run: pytest
 
-  # The built wheel, installed on its own and launched over stdio the way Claude Desktop launches it, on the
-  # three systems people run Claude Desktop on. The test job runs from a source checkout on Linux only, so
-  # this is the one place a packaging slip or a macOS/Windows difference would show before a release.
+  # The built wheel, installed on its own and launched over stdio the way Claude Desktop launches it, on Linux
+  # and Windows. The test job runs from a source checkout on Linux only, so this is the one place a packaging slip
+  # or a Windows difference would show before a release. macOS is not in the matrix: its hosted runners were so
+  # often unavailable that the job sat queued and was cancelled without running.
   # No NAS is needed: with an empty config the status tool still answers (with a hint).
-  # The job timeout also counts the wait for a runner, and macOS runners are often short (twice in one day a
-  # job sat queued for its whole 15 minutes and was cancelled without running). So the job may wait up to an
-  # hour, and each step that does work has its own short limit: a real run takes well under a minute.
+  # Each step that does work has its own short limit: a real run takes well under a minute.
   wheel-smoke:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     defaults:
       run:
-        shell: bash  # Git Bash on Windows, so one script serves all three
+        shell: bash  # Git Bash on Windows, so one script serves both
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
