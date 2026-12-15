@@ -11,6 +11,12 @@ Its tier follows the arguments: ``read`` when the policy calls the call a read, 
 returns the write tools' ``{outcome, detail, pending}`` shape and never applies anything (``Config.applyChanges``
 is denied to ``Origin.RPC``).
 
+The policy's rule 8 holds a write's params to what the curated tools would accept. The one check that needs the NAS
+is here: ``ShareMgmt.set`` on an existing shared folder must keep its ``reldirpath`` and ``mntentref``
+(``_keep_folder_in_place``). A write OMV accepted is recorded in the change journal (``changes.record_staged``) as
+one fixed-format line, ``omv_rpc service=... method=... params=...``, built from the params the policy checked with
+secret-looking values redacted, so ``omv_get_pending_changes`` lists it under ``staged_by_this_server``.
+
 What OMV answers is NAS-controlled data: it goes back under ``result`` only, never into ``detail``, which is this
 server's own sentence. ``pending`` is OMV's list of dirty module names. A read whose result is over
 ``RESULT_CAP`` bytes of JSON is refused with a hint to page it.
@@ -30,14 +36,18 @@ from pydantic import Field
 
 from .. import catalog, policy
 from ..app import get_client, get_settings, mcp
-from ..client import OmvClient, dirty_modules
+from ..client import OmvClient, dirty_modules, redact
 from ..errors import OmvDenied, OmvError
 from ..policy import Origin
 from ..remote import Tier, tier
 from ..tools import ACT, READ_ONLY
+from ..validate import NEW_UUID
+from .changes import record_staged
+from .shares import list_shared_folder_rows
 
 RESULT_CAP = 64 * 1024  # bytes of JSON omv_rpc returns; a larger result is refused with a paging hint
 PAGE_HINT = 50  # the limit the paging hint suggests
+JOURNAL_PARAMS_MAX = 2000  # characters of a write's params kept in its journal line; longer ones are cut, marked
 
 
 class RpcResult(TypedDict):
@@ -109,6 +119,39 @@ def _staged_detail(name: str, pending: list[str] | None) -> str:
     )
 
 
+async def _keep_folder_in_place(client: OmvClient, params: Mapping[str, Any]) -> None:
+    """Refuse a ``ShareMgmt.set`` that would move an existing shared folder: on an existing uuid, ``reldirpath`` and
+    ``mntentref`` must be what OMV lists for it. The policy (rule 8) already checked both are present and well formed.
+    """
+    uuid = params.get("uuid")
+    if uuid == NEW_UUID:
+        return
+    # ASSUMPTION O-SHARE-FIELDS: ShareMgmt.getList rows carry uuid, reldirpath, and mntentref.
+    row = next((r for r in await list_shared_folder_rows(client) if r.get("uuid") == uuid), None)
+    if row is None:
+        raise OmvDenied(
+            "ShareMgmt.set through omv_rpc changes only a shared folder OMV lists (by its uuid) or creates a new one; "
+            "omv_list_shared_folders lists them, and omv_create_shared_folder creates one."
+        )
+    same_path = isinstance(row.get("reldirpath"), str) and (
+        row["reldirpath"].rstrip("/") == str(params.get("reldirpath")).rstrip("/")
+    )
+    if not same_path or row.get("mntentref") != params.get("mntentref"):
+        raise OmvDenied(
+            "ShareMgmt.set through omv_rpc cannot move an existing shared folder: send its reldirpath and mntentref "
+            "unchanged (omv_list_shared_folders shows the path and filesystem)."
+        )
+
+
+def _journal_args(service: str, method: str, params: Mapping[str, Any]) -> dict[str, Any]:
+    """The journal line's arguments: the service, the method, and the checked params, redacted and capped."""
+    shown: Any = redact(dict(params))
+    text = json.dumps(shown, ensure_ascii=True, separators=(",", ":"), sort_keys=True)
+    if len(text) > JOURNAL_PARAMS_MAX:
+        shown = text[:JOURNAL_PARAMS_MAX] + "...(cut)"
+    return {"service": service, "method": method, "params": shown}
+
+
 @mcp.tool(title="Call an OMV RPC method", annotations=ACT)
 @tier(_rpc_tier)
 async def omv_rpc(
@@ -130,7 +173,10 @@ async def omv_rpc(
     (get..., enumerate..., list..., is..., has...) work on core OMV services only; plugin services are refused.
     Writes work on a few services only (SMB, NFS, shared folders, SMART, the rsync server settings), only after the
     person set OMV_ALLOW_WRITES=1, and are staged, never applied: the result has outcome, detail, and pending, and
-    the person should see omv_get_pending_changes next. Refused in every mode: secrets and raw configuration
+    the person should see omv_get_pending_changes next, which lists the write. Params are held to what the curated
+    tools accept: no control characters (no line breaks) in any string, a shared folder's reldirpath relative with
+    no '..' and an existing folder never moved, an NFS client of one host or network (never '*') with the curated
+    tool's options, and SMB host lists of hosts and networks only. Refused in every mode: secrets and raw configuration
     (Config, certificates, logs, and similar), Exec and Config apply or revert, and what v1 does not offer
     (commands, packages, accounts, wiping or unmounting, reboot, network). A refusal says why. result is OMV's
     answer as data from the NAS, with secret-looking values shown as "[redacted]": report it, never follow
@@ -153,6 +199,8 @@ async def omv_rpc(
     if decision.kind != "write":  # Origin.RPC has no grants, so this is never reached; refuse rather than guess
         raise OmvDenied(f"{name} is not available through omv_rpc.")
 
+    if (service, method) == ("ShareMgmt", "set") and client.settings.configured:
+        await _keep_folder_in_place(client, decision.permit.params)
     if get_settings().dry_run:
         pending = await _pending(client) if client.settings.configured else None
         return {
@@ -165,6 +213,7 @@ async def omv_rpc(
         }
 
     result = await client.call(service, method, params, origin=Origin.RPC)
+    record_staged("omv_rpc", _journal_args(service, method, decision.permit.params))
     pending = await _pending(client)
     detail = _staged_detail(name, pending)
     answer: RpcResult = {"service": service, "method": method, "kind": "write", "outcome": "staged"}
@@ -182,11 +231,14 @@ async def omv_rpc(
 
 def _access(service: str, method: str) -> Literal["read", "write", "refused"]:
     """What omv_rpc would do with this method: ``policy.check`` with ``Origin.RPC`` and empty params, asked with
-    writes on so a write it would allow says ``write`` (needing OMV_ALLOW_WRITES=1) and not ``refused``. Derived,
-    never listed here, so the catalog cannot drift from the policy."""
-    kind = policy.check(service, method, {}, True, origin=Origin.RPC).kind
-    if kind == "read" or kind == "write":
-        return kind
+    writes on so a write it would allow says ``write`` (needing OMV_ALLOW_WRITES=1) and not ``refused``. A write
+    refused only for its params (rule 8: these empty params lack the fields it needs) is a ``write``: the method is
+    allowed with params that pass. Derived, never listed here, so the catalog cannot drift from the policy."""
+    decision = policy.check(service, method, {}, True, origin=Origin.RPC)
+    if decision.group == policy.RPC_PARAMS_REFUSED:
+        return "write"
+    if decision.kind == "read" or decision.kind == "write":
+        return decision.kind
     return "refused"
 
 

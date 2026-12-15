@@ -190,7 +190,13 @@ async def test_a_plugin_service_read_is_refused(fake_runner, monkeypatch, servic
 
 
 async def test_a_write_with_writes_on_is_staged_and_never_applied(fake_runner, writes_on):
-    params = {"uuid": "fa4b1c66-ef79-11e5-87a0-0002b3a176b4", "name": "roms", "comment": ""}
+    params = {
+        "uuid": "fa4b1c66-ef79-11e5-87a0-0002b3a176b4",
+        "name": "roms",
+        "reldirpath": "roms/",
+        "mntentref": "5c0e2b0a-3b5e-4a7a-9d0e-6a1f1c2d3e03",
+        "comment": "",
+    }
     fake_runner.answer("ShareMgmt", "set", {"uuid": "6d1b0b0c-0000-4000-8000-000000000001", "comment": INJECTION})
     fake_runner.answer("System", "getInformation", info_with(["sharedfolders", "samba"]))
     error, answer = await rpc_call("ShareMgmt", "set", params)
@@ -512,6 +518,9 @@ async def test_each_method_is_split_as_omv_rpc_would_treat_it(fake_runner):
         for kind in ("read", "write", "refused"):
             for method in entry[kind]:
                 decision = policy.check(entry["service"], method, {}, True, origin=Origin.RPC)
+                if decision.group == policy.RPC_PARAMS_REFUSED:  # rule 8: a write that needs fields {} lacks
+                    assert kind == "write", (entry["service"], method)
+                    continue
                 assert {"read": "read", "write": "write"}.get(decision.kind, "refused") == kind
 
 
@@ -568,3 +577,139 @@ async def test_an_unsupported_major_gets_the_nearest_catalog(fake_runner, versio
     assert not error, answer
     assert answer["omv_major"] == chosen
     assert any("catalog covers 7 and 8" in note for note in answer["notes"])
+
+
+# --- rule 8 through the tool, the shared folder move check, and the journal (2026-12-15 security scan) -------------
+NEW = "fa4b1c66-ef79-11e5-87a0-0002b3a176b4"
+MEDIA = "a1000000-0000-4000-8000-000000000001"  # tests/fixtures/omv7/ShareMgmt.getList.json
+MEDIA_FS = "5c0e2b0a-3b5e-4a7a-9d0e-6a1f1c2d3e01"
+OTHER_FS = "5c0e2b0a-3b5e-4a7a-9d0e-6a1f1c2d3e02"
+
+
+def folder(uuid: str = NEW, reldirpath: str = "photos/", mntentref: str = MEDIA_FS, **more: Any) -> dict[str, Any]:
+    return {"uuid": uuid, "name": "photos", "reldirpath": reldirpath, "mntentref": mntentref, "comment": ""} | more
+
+
+async def session_calls(*calls: tuple[str, dict[str, Any]]) -> list[tuple[bool, Any]]:
+    """Several tool calls in one MCP session, so they share one server run (and one change journal)."""
+    out: list[tuple[bool, Any]] = []
+    async with Client(server.mcp) as c:
+        for name, args in calls:
+            result = await c.call_tool(name, args)
+            if result.is_error:
+                out.append((True, " ".join(getattr(block, "text", "") for block in result.content)))
+            else:
+                out.append((False, result.structured_content))
+    return out
+
+
+@pytest.mark.parametrize(
+    "service, method, params",
+    [
+        ("SMB", "setShare", {"comment": "Photos\n[evil]"}),
+        ("SMB", "setShare", {"hostsallow": "192.0.2.0/24\nroot preexec = x"}),
+        ("SMB", "setShare", {"hostsdeny": "192.0.2.9\r"}),
+        ("SMB", "setSettings", {"serverstring": "NAS\x00"}),
+        ("ShareMgmt", "set", folder(reldirpath="../../etc")),
+        ("ShareMgmt", "set", folder(reldirpath="/etc")),
+        ("NFS", "setShare", {"client": "192.0.2.0/24", "options": "rw,no_root_squash"}),
+        ("NFS", "setShare", {"client": "*", "options": "rw"}),
+        ("Smart", "setScheduledTest", {"uuid": NEW, "hour": "3\n* * * * *"}),
+    ],
+)
+async def test_params_the_curated_tools_would_refuse_are_refused_and_nothing_is_sent(
+    fake_runner, writes_on, service, method, params
+):
+    error, text = await rpc_call(service, method, params)
+    assert error and "refused through omv_rpc" in text
+    assert fake_runner.calls == []
+
+
+async def test_an_existing_shared_folder_cannot_be_moved(fake_runner, writes_on):
+    for params in (folder(MEDIA, "elsewhere/", MEDIA_FS), folder(MEDIA, "media/", OTHER_FS)):
+        error, text = await rpc_call("ShareMgmt", "set", params)
+        assert error and "cannot move an existing shared folder" in text
+    assert fake_runner.calls_to("ShareMgmt", "set") == []
+
+
+async def test_an_unknown_shared_folder_uuid_is_refused(fake_runner, writes_on):
+    error, text = await rpc_call("ShareMgmt", "set", folder("a1000000-0000-4000-8000-0000000000ff"))
+    assert error and "omv_list_shared_folders" in text
+    assert fake_runner.calls_to("ShareMgmt", "set") == []
+
+
+@pytest.mark.parametrize("reldirpath", ["media/", "media"])
+async def test_an_existing_shared_folder_may_change_in_place(fake_runner, writes_on, reldirpath):
+    fake_runner.answer("System", "getInformation", info_with(["sharedfolders"]))
+    params = folder(MEDIA, reldirpath, MEDIA_FS, comment="Films and music")
+    error, answer = await rpc_call("ShareMgmt", "set", params)
+    assert not error and answer["outcome"] == "staged", answer
+    assert fake_runner.calls_to("ShareMgmt", "set") == [params]
+
+
+async def test_dry_run_still_refuses_a_move(fake_runner, writes_on, monkeypatch):
+    monkeypatch.setenv("OMV_DRY_RUN", "1")
+    error, text = await rpc_call("ShareMgmt", "set", folder(MEDIA, "elsewhere/"))
+    assert error and "cannot move" in text
+
+
+async def test_a_write_is_listed_in_the_pending_changes(fake_runner, writes_on):
+    fake_runner.answer("System", "getInformation", info_with(["samba"]))
+    fake_runner.answer("SMB", "setShare", {"uuid": "6d1b0b0c-0000-4000-8000-000000000002"})
+    params = {"uuid": NEW, "comment": "Photos", "hostsallow": "192.0.2.0/24"}
+    (error, staged), (_, pending) = await session_calls(
+        ("omv_rpc", {"service": "SMB", "method": "setShare", "params": params}),
+        ("omv_get_pending_changes", {}),
+    )
+    assert not error and staged["outcome"] == "staged"
+    expected = json.dumps(params, ensure_ascii=True)  # changes.staged_line's format
+    assert pending["staged_by_this_server"] == [f'omv_rpc service="SMB" method="setShare" params={expected}']
+
+
+async def test_the_journal_line_redacts_secret_looking_values(fake_runner, writes_on):
+    fake_runner.answer("System", "getInformation", info_with(["rsyncd"]))
+    fake_runner.answer("Rsyncd", "setSettings", None)
+    params = {"enable": True, "port": 873, "secret": "hunter2-not-real"}
+    _, (_, pending) = await session_calls(
+        ("omv_rpc", {"service": "Rsyncd", "method": "setSettings", "params": params}),
+        ("omv_get_pending_changes", {}),
+    )
+    (line,) = pending["staged_by_this_server"]
+    assert "hunter2-not-real" not in line and "[redacted]" in line and '"port": 873' in line
+
+
+async def test_a_long_journal_line_is_cut(fake_runner, writes_on):
+    fake_runner.answer("System", "getInformation", info_with(["samba"]))
+    fake_runner.answer("SMB", "setShare", None)
+    _, (_, pending) = await session_calls(
+        ("omv_rpc", {"service": "SMB", "method": "setShare", "params": {"comment": "x" * 5000}}),
+        ("omv_get_pending_changes", {}),
+    )
+    (line,) = pending["staged_by_this_server"]
+    assert line.endswith('...(cut)"') and len(line) < rpc.JOURNAL_PARAMS_MAX + 200
+
+
+async def test_refused_failed_and_dry_run_writes_are_not_journalled(fake_runner, writes_on, monkeypatch):
+    fake_runner.answer("System", "getInformation", info_with(["samba"]))
+    fake_runner.fail("SMB", "setSettings", 0, "Invalid value.")
+    results = await session_calls(
+        ("omv_rpc", {"service": "SMB", "method": "setShare", "params": {"comment": "a\nb"}}),
+        ("omv_rpc", {"service": "SMB", "method": "setSettings", "params": {"enable": True}}),
+        ("omv_get_pending_changes", {}),
+    )
+    assert results[0][0] and results[1][0]
+    assert results[2][1]["staged_by_this_server"] == []
+    monkeypatch.setenv("OMV_DRY_RUN", "1")
+    results = await session_calls(
+        ("omv_rpc", {"service": "SMB", "method": "setShare", "params": {"comment": "ok"}}),
+        ("omv_get_pending_changes", {}),
+    )
+    assert results[0][1]["outcome"] == "dry_run" and results[1][1]["staged_by_this_server"] == []
+
+
+async def test_the_catalog_lists_the_screened_writes_as_writes(fake_runner):
+    error, answer = await call("omv_list_methods", {"major": 8})
+    assert not error
+    services = by_service(answer)
+    assert "set" in services["ShareMgmt"]["write"] and "setShare" in services["NFS"]["write"]
+    assert "setShare" in services["SMB"]["write"]

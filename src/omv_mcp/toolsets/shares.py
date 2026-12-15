@@ -17,7 +17,6 @@ name, ``list_filesystems`` and ``find_filesystem`` resolve a mounted filesystem 
 
 from __future__ import annotations
 
-import ipaddress
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -31,6 +30,7 @@ from ..errors import OmvError, OmvRpcError
 from ..lookup import suggest
 from ..remote import tier
 from ..tools import ACT, READ_ONLY
+from ..validate import NEW_UUID, PATH_MAX, nfs_client, nfs_options, relative_path
 from .changes import StageResult, pending_after, record_staged, stage_check
 
 TEXT_LIMIT = 500  # characters of a NAS-supplied text field returned to the model
@@ -598,25 +598,18 @@ async def omv_list_shares() -> Shares:
 # makes one ``set`` call, records the change in the journal, and returns the modules OMV now reports as dirty. None of
 # them applies anything; ``omv_apply_changes`` does (toolsets/changes.py).
 
-NEW_UUID = "fa4b1c66-ef79-11e5-87a0-0002b3a176b4"  # ASSUMPTION O-SHARE-SET: the uuid OMV reads as "a new object"
-
 # ASSUMPTION O-SHARE-SET: the modes OMV's shared folder form offers (owner, group, others), 775 being its default.
 MODES = ("700", "750", "755", "770", "775", "777")
 DEFAULT_MODE = "775"
 
 COMMENT_MAX = 200  # characters in a comment this server sends
 NAME_MAX = 64
-PATH_MAX = 255
 
 # A new shared folder's name: letters, digits, dot, dash, underscore; no space, no leading dot or dash. Stricter than
 # OMV on purpose (OMV 8's own format is stricter than 7's), and safe as a directory, a Samba share, and an export name.
 _NEW_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,63}", re.ASCII)
-_PATH_PART = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,127}", re.ASCII)
 # What a filesystem argument may be: a label (letters, digits, space, and . _ : + -) or a device file.
 _FILESYSTEM = re.compile(r"[A-Za-z0-9/][A-Za-z0-9 ._:/+-]{0,127}", re.ASCII)
-_HOST_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
-_HOSTNAME = re.compile(rf"(?=.{{1,253}}$){_HOST_LABEL}(?:\.{_HOST_LABEL})*", re.ASCII)
-_IPISH = re.compile(r"[0-9a-fA-F:.]+(?:/[0-9]{1,3})?", re.ASCII)
 
 # The fixed values this server sends for every SMB.setShare field the tool has no argument for. Documented, one per
 # line, in the README ("SMB share defaults") and checked against it by tests/test_shares_write.py.
@@ -716,19 +709,10 @@ def _validate_new_name(name: str) -> str:
 
 
 def _validate_relative_path(path: str | None, name: str) -> str:
+    """The rule is ``validate.relative_path``, which the call policy also applies to ``omv_rpc``'s ``reldirpath``."""
     if path is None:
         return f"{name}/"
-    if path.startswith("/"):
-        raise OmvError("relative_path must be relative to the filesystem: it cannot start with '/'.")
-    parts = path.rstrip("/").split("/")
-    if ".." in parts:
-        raise OmvError("relative_path cannot contain '..': it must stay inside the filesystem.")
-    if len(path) > PATH_MAX or not all(_PATH_PART.fullmatch(part) for part in parts):
-        raise OmvError(
-            "relative_path must be directory names of letters, digits, '.', '-', and '_' separated by '/', such as "
-            "media/ or video/films/."
-        )
-    return "/".join(parts) + "/"
+    return relative_path(path)
 
 
 def _validate_mode(mode: str | None) -> str:
@@ -752,31 +736,9 @@ def _validate_folder_ref(name: str) -> str:
 
 
 def _validate_nfs_client(client: str, allow_any: bool) -> str:
-    """One host name, one address, or one network in CIDR form; ``*`` only with ``allow_any``."""
-    if client == "*":
-        if not allow_any:
-            raise OmvError("client '*' lets any host mount the share; pass allow_any_client=true if that is intended.")
-        return client
-    if _IPISH.fullmatch(client) and any(ch in client for ch in ".:"):
-        try:
-            if "/" in client:
-                network = ipaddress.ip_network(client, strict=True)
-                if network.prefixlen == network.max_prefixlen:
-                    return str(network.network_address)
-                return str(network)
-            return str(ipaddress.ip_address(client))
-        except ValueError:
-            if not _HOSTNAME.fullmatch(client):
-                raise OmvError(
-                    "client is not a valid address or network: a network must be written as its first address and "
-                    "prefix, such as 192.0.2.0/24."
-                ) from None
-    if _HOSTNAME.fullmatch(client) and not client.replace(".", "").isdigit():
-        return client.lower()
-    raise OmvError(
-        "client must be one host name, one address, or one network in CIDR form (such as 192.0.2.0/24), with no "
-        "spaces, options, or wildcards."
-    )
+    """One host name, one address, or one network in CIDR form; ``*`` only with ``allow_any``. The rule is
+    ``validate.nfs_client``, which the call policy also applies to ``omv_rpc``'s NFS client."""
+    return nfs_client(client, allow_any)
 
 
 def _same_flag(row: Mapping[str, Any], key: str, value: bool) -> bool:
@@ -982,14 +944,6 @@ async def omv_create_smb_share(
 
 
 # --- omv_create_nfs_share ----------------------------------------------------------------------
-def nfs_options(read_only: bool, insecure: bool) -> str:
-    """NFS.setShare's ``options``: ro or rw, then insecure only when asked. Nothing else."""
-    # ASSUMPTION O-NFS-SET: OMV writes ``options`` into /etc/exports as given, comma-separated, before extraoptions.
-    # insecure stays here, not in extraoptions: OMV's exports template also turns its NFSv4 pseudo-root insecure for
-    # a client whose share has insecure in extraoptions, which is wider than this tool's arguments.
-    return ",".join(["ro" if read_only else "rw", *(["insecure"] if insecure else [])])
-
-
 # What omv_create_nfs_share sends as extraoptions: its subtree choice, always one of these two words. OMV refuses an
 # empty extraoptions (O-NFS-SET, hardware run 1), and the call policy allows exactly these two (policy.EXTRAOPTIONS).
 # subtree_check is the tool's default; no_subtree_check is what exports(5) does when neither is named (the default
