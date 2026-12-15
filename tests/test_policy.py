@@ -23,6 +23,15 @@ from omv_mcp.errors import OmvDenied
 from omv_mcp.policy import DENY, GRANTS, GROUPS, RPC_READS, RPC_WRITES, Origin, Permit, check, is_read
 
 ALL_ORIGINS = list(Origin)
+# Params that pass rule 8 for the writes it screens: what omv_create_shared_folder and omv_create_nfs_share send.
+RPC_VALID_PARAMS: dict[tuple[str, str], dict[str, Any]] = {
+    ("ShareMgmt", "set"): {
+        "uuid": "fa4b1c66-ef79-11e5-87a0-0002b3a176b4",
+        "reldirpath": "roms/",
+        "mntentref": "5c0e2b0a-3b5e-4a7a-9d0e-6a1f1c2d3e03",
+    },
+    ("NFS", "setShare"): {"client": "192.0.2.0/24", "options": "ro"},
+}
 BG = "/tmp/bgstatusAbC123"
 
 
@@ -448,9 +457,10 @@ def test_curated_tools_keep_todays_write_rules():
     ],
 )
 def test_omv_rpc_writes_on_the_list_need_the_switch(service, method):
-    on = check(service, method, {}, True, origin=Origin.RPC)
+    params = RPC_VALID_PARAMS.get((service, method), {})
+    on = check(service, method, params, True, origin=Origin.RPC)
     assert on.allowed and on.kind == "write", on.reason
-    off = check(service, method, {}, False, origin=Origin.RPC)
+    off = check(service, method, params, False, origin=Origin.RPC)
     assert not off.allowed and off.kind == "write" and "OMV_ALLOW_WRITES=1" in off.reason
 
 
@@ -525,7 +535,7 @@ def test_omv_rpc_reads_every_core_service_the_curated_tools_read():
         ("Smart", "getList", {"start": 0, "limit": 1}, False),
         ("System", "noop", {}, False),
         ("SMB", "setShare", {"uuid": "x"}, True),
-        ("ShareMgmt", "set", {"name": "roms"}, True),
+        ("ShareMgmt", "set", {"name": "roms", **RPC_VALID_PARAMS[("ShareMgmt", "set")]}, True),
     ],
 )
 def test_what_omv_rpc_may_still_do(service, method, params, writes):
@@ -842,3 +852,200 @@ def test_the_update_tool_gets_nothing_else_of_apt():
         assert not allowed("Apt", method, writes=True, origin=Origin.UPDATES), method
     for service, method in (("Plugin", "install"), ("Exec", "getOutput"), ("Config", "applyChangesBg")):
         assert not allowed(service, method, {"filename": BG}, writes=True, origin=Origin.UPDATES)
+
+
+# --- rule 8: omv_rpc's params are held to the curated tools' checks (2026-12-15 security scan) ---------------------
+CONTROL = ["\n", "\r", "\x00", "\t", "\x1b", "\x7f"]
+
+
+def refused_for_params(service: str, method: str, params: dict[str, Any], writes: bool = True) -> str:
+    decision = check(service, method, params, writes, origin=Origin.RPC)
+    assert not decision.allowed and decision.group == policy.RPC_PARAMS_REFUSED, decision
+    return decision.reason
+
+
+@pytest.mark.parametrize("char", CONTROL)
+@pytest.mark.parametrize(
+    "service, method, field",
+    [
+        ("SMB", "setShare", "comment"),
+        ("SMB", "setShare", "hostsallow"),
+        ("SMB", "setShare", "hostsdeny"),
+        ("SMB", "setSettings", "serverstring"),
+        ("SMB", "setSettings", "workgroup"),
+        ("NFS", "setShare", "comment"),
+        ("ShareMgmt", "set", "comment"),
+        ("ShareMgmt", "set", "name"),
+        ("Smart", "setScheduledTest", "comment"),
+        ("Smart", "setScheduledTest", "hour"),
+        ("Rsyncd", "setSettings", "motd"),
+    ],
+)
+def test_a_control_character_in_any_field_is_refused(service, method, field, char):
+    params = {**RPC_VALID_PARAMS.get((service, method), {}), field: f"ok{char}more"}
+    reason = refused_for_params(service, method, params)
+    assert "control character" in reason
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"privileges": [{"name": "users", "perms": "7\n"}]},  # nested in a list
+        {"a": {"b": {"c": "x\ny"}}},  # nested in objects
+        {"bad\nkey": ""},  # a key
+        {"list": ["fine", "also\rfine?"]},
+    ],
+)
+def test_a_control_character_is_refused_at_any_depth_and_in_keys(params):
+    refused_for_params("ShareMgmt", "setPrivileges", params)
+
+
+def test_a_control_character_is_refused_in_a_read_too():
+    reason = refused_for_params("SMB", "getShareList", {"start": 0, "limit": 5, "sortfield": "name\n"}, writes=False)
+    assert "control character" in reason
+
+
+def test_printable_text_passes():
+    params = {**RPC_VALID_PARAMS[("ShareMgmt", "set")], "comment": "Films, music & photos (2024) - café"}
+    assert allowed("ShareMgmt", "set", params, writes=True, origin=Origin.RPC)
+
+
+@pytest.mark.parametrize(
+    "reldirpath, why",
+    [
+        ("../etc", "'..'"),
+        ("a/../../b", "'..'"),
+        ("/etc/", "cannot start with '/'"),
+        ("/abs", "cannot start with '/'"),
+        ("a//b", "directory names"),
+        ("", "directory names"),
+        ("./x", "directory names"),
+        ("a b/", "directory names"),
+    ],
+)
+def test_omv_rpc_reldirpath_is_held_to_the_shared_folder_rule(reldirpath, why):
+    params = {**RPC_VALID_PARAMS[("ShareMgmt", "set")], "reldirpath": reldirpath}
+    reason = refused_for_params("ShareMgmt", "set", params)
+    assert "reldirpath" in reason and why in reason
+
+
+@pytest.mark.parametrize("missing", ["uuid", "reldirpath", "mntentref"])
+def test_omv_rpc_shared_folder_fields_are_required(missing):
+    params = {k: v for k, v in RPC_VALID_PARAMS[("ShareMgmt", "set")].items() if k != missing}
+    assert missing in refused_for_params("ShareMgmt", "set", params)
+
+
+@pytest.mark.parametrize("mntentref", ["../../dev/sda", "data1", 5])
+def test_omv_rpc_mntentref_must_be_a_uuid(mntentref):
+    params = {**RPC_VALID_PARAMS[("ShareMgmt", "set")], "mntentref": mntentref}
+    assert "mntentref" in refused_for_params("ShareMgmt", "set", params)
+
+
+@pytest.mark.parametrize("reldirpath", ["media/", "media", "video/films/", "a.b_c-d/e"])
+def test_omv_rpc_accepts_what_the_shared_folder_tool_accepts(reldirpath):
+    params = {**RPC_VALID_PARAMS[("ShareMgmt", "set")], "reldirpath": reldirpath}
+    assert allowed("ShareMgmt", "set", params, writes=True, origin=Origin.RPC)
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        "rw,no_root_squash",
+        "no_root_squash",
+        "rw,all_squash,anonuid=0",
+        "rw,insecure,no_root_squash",
+        "rw,subtree_check",  # the subtree choice belongs in extraoptions, and only the curated tool sends it
+        "RW",
+        "",
+    ],
+)
+def test_omv_rpc_nfs_options_come_from_the_curated_vocabulary(options):
+    params = {**RPC_VALID_PARAMS[("NFS", "setShare")], "options": options}
+    assert "options must be one of" in refused_for_params("NFS", "setShare", params)
+
+
+@pytest.mark.parametrize("options", ["ro", "rw", "ro,insecure", "rw,insecure"])
+def test_omv_rpc_nfs_options_the_curated_tool_sends_pass(options):
+    params = {**RPC_VALID_PARAMS[("NFS", "setShare")], "options": options}
+    assert allowed("NFS", "setShare", params, writes=True, origin=Origin.RPC)
+
+
+def test_omv_rpc_nfs_client_star_is_refused_whatever_else_is_sent():
+    params = {**RPC_VALID_PARAMS[("NFS", "setShare")], "client": "*", "allow_any_client": True}
+    reason = refused_for_params("NFS", "setShare", params)
+    assert "allow_any_client=true" in reason and "omv_create_nfs_share" in reason
+
+
+@pytest.mark.parametrize(
+    "client",
+    ["192.0.2.0/24(rw,no_root_squash)", "192.0.2.0/24 198.51.100.0/24", "*.example.com", "192.0.2.1/24", "@group", ""],
+)
+def test_omv_rpc_nfs_client_is_one_host_or_network(client):
+    params = {**RPC_VALID_PARAMS[("NFS", "setShare")], "client": client}
+    assert "client" in refused_for_params("NFS", "setShare", params)
+
+
+@pytest.mark.parametrize("client", ["192.0.2.10", "192.0.2.0/24", "nas-client.example.com", "2001:db8::/32"])
+def test_omv_rpc_nfs_client_the_curated_tool_accepts_passes(client):
+    params = {**RPC_VALID_PARAMS[("NFS", "setShare")], "client": client}
+    assert allowed("NFS", "setShare", params, writes=True, origin=Origin.RPC)
+
+
+@pytest.mark.parametrize("missing", ["client", "options"])
+def test_omv_rpc_nfs_fields_are_required(missing):
+    params = {k: v for k, v in RPC_VALID_PARAMS[("NFS", "setShare")].items() if k != missing}
+    assert missing in refused_for_params("NFS", "setShare", params)
+
+
+@pytest.mark.parametrize("field", ["hostsallow", "hostsdeny"])
+@pytest.mark.parametrize("method", ["setShare", "setSettings"])
+@pytest.mark.parametrize(
+    "value", ["ALL", "except", "LOCAL", "192.0.2.", "192.0.2.0/255.255.255.0", "192.0.2.0/24 EXCEPT 192.0.2.9", "*"]
+)
+def test_omv_rpc_smb_host_lists_are_hosts_and_networks_only(field, method, value):
+    assert field in refused_for_params("SMB", method, {field: value})
+
+
+@pytest.mark.parametrize("value", [["192.0.2.0/24"], 5, None])
+def test_omv_rpc_smb_host_lists_must_be_text(value):
+    assert "hostsallow" in refused_for_params("SMB", "setShare", {"hostsallow": value})
+
+
+@pytest.mark.parametrize(
+    "value", ["", "192.0.2.0/24", "192.0.2.10 nas-client.example.com", "192.0.2.0/24, 198.51.100.7"]
+)
+def test_omv_rpc_smb_host_lists_of_hosts_and_networks_pass(value):
+    assert allowed("SMB", "setShare", {"hostsallow": value, "hostsdeny": value}, writes=True, origin=Origin.RPC)
+
+
+def test_rule_8_is_for_omv_rpc_only():
+    # The curated tools validate their own arguments before they build params; the policy does not second-guess them.
+    params = {**RPC_VALID_PARAMS[("ShareMgmt", "set")], "comment": "a\nb", "reldirpath": "../x"}
+    for origin in (Origin.TOOL, Origin.JOBS, Origin.CHANGES):
+        assert allowed("ShareMgmt", "set", params, writes=True, origin=origin)
+
+
+def test_the_curated_tools_own_params_pass_rule_8_too():
+    from omv_mcp import validate
+    from omv_mcp.toolsets.shares import SMB_DEFAULTS
+
+    smb = {"uuid": validate.NEW_UUID, **SMB_DEFAULTS, "sharedfolderref": validate.NEW_UUID, "comment": "Photos"}
+    smb |= {"guest": "no", "readonly": False, "browseable": True}
+    assert allowed("SMB", "setShare", smb, writes=True, origin=Origin.RPC)
+    folder = {**RPC_VALID_PARAMS[("ShareMgmt", "set")], "name": "photos", "comment": "", "mode": "775"}
+    assert allowed("ShareMgmt", "set", folder, writes=True, origin=Origin.RPC)
+    for read_only, insecure in itertools.product((True, False), repeat=2):
+        nfs = {"uuid": validate.NEW_UUID, "sharedfolderref": validate.NEW_UUID, "mntentref": validate.NEW_UUID}
+        nfs |= {"client": "192.0.2.0/24", "options": validate.nfs_options(read_only, insecure), "comment": ""}
+        assert allowed("NFS", "setShare", nfs, writes=True, origin=Origin.RPC)  # its extraoptions aside (rule 4)
+
+
+def test_writes_off_is_said_first():
+    params = {**RPC_VALID_PARAMS[("ShareMgmt", "set")], "reldirpath": "../x"}
+    decision = check("ShareMgmt", "set", params, False, origin=Origin.RPC)
+    assert decision.kind == "write" and "OMV_ALLOW_WRITES=1" in decision.reason
+
+
+def test_rule_8_checks_are_one_per_line_and_name_rpc_writes():
+    for service, method in policy.RPC_PARAMS:
+        assert service in RPC_WRITES and (method == "*" or policy.NAME.fullmatch(method))

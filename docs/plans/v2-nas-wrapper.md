@@ -124,6 +124,13 @@ reads, 12 writes), and the curated tools call 27 pairs that the catalog scan fin
 | `exact_params` | `Config.applyChangesBg`, `Config.revertChanges` | the params equal one fixed value: `{"modules":[],"force":false}` and `{}`. `Config.revertChanges` takes an optional `filename` to restore a configuration from (docs/plans/v1.md section 3, read in the source; unverified on a NAS). A stolen key with a shell could write a file and restore it, and a configuration can carry a cron job, so the filename must never pass |
 | `relative_path` | `ShareMgmt.set` | `reldirpath` is not absolute, has no `..` component, and no empty component; the same rule `omv_create_shared_folder` applies, now also for `omv_rpc` and a stolen key |
 
+**Done in the server since this was written (2026-12-15 security scan, F2, F4, and F6).** For `omv_rpc` only, the
+server's policy now applies the generic control-character check above (rule 8, reads and writes) and the
+`relative_path` rule to `ShareMgmt.set`, plus checks this plan leaves to the server: an NFS client of one host or
+network and `options` from `omv_create_nfs_share`'s vocabulary, SMB host lists of hosts and networks only, and no
+moving an existing shared folder. The checks are `src/omv_mcp/validate.py`, shared with the curated tools, so the
+wrapper's list generator can reuse them. None of this binds a stolen key: that part of the wrapper is still to do.
+
 ### What stays only in the server's policy
 
 - **Origins and grants.** Which part of the server may call `Exec`, `Config.applyChangesBg`, and

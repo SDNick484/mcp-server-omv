@@ -60,6 +60,7 @@
 
 ### Fixed
 
+- `omv_rpc` writes are now held to the curated tools' own checks (call policy rule 8), so the escape hatch is no wider than the tools: no control character in any string of the params (keys included, any depth, reads too); `ShareMgmt.set` needs a `reldirpath` that `omv_create_shared_folder` would accept and may not move an existing folder; `NFS.setShare` needs a client of one host or network (never `*`) and options from `omv_create_nfs_share`'s vocabulary; SMB `hostsallow` and `hostsdeny` are hosts and networks only. The checks live in the new `validate.py`, shared with the curated tools. Every write `omv_rpc` makes is now listed by `omv_get_pending_changes` under `staged_by_this_server`, with secret-looking values redacted. F2, F4, and F6 from the 2026-12-15 security scan.
 - `omv_create_nfs_share` on OMV 8. OMV refuses an empty `NFS.setShare` `extraoptions` (hardware run 1, on 8.2.7; the
   data model's pattern, on 7.x and 8.x alike), and the tool always sent one. It now sends what OMV's own form puts in
   `options`, `ro` or `rw` (then `insecure` only when asked), and its subtree choice as `extraoptions`: `subtree_check`
