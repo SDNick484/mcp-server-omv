@@ -46,7 +46,9 @@ One bullet per file or area, so a task adds its own line and touches no other.
   origins are not limited by them, so a tool reading a new core service adds it to `RPC_READS` (a test checks).
   `EXTRAOPTIONS` (one per line) is the only exception to refusing a non-empty `extraoptions`: an exact origin,
   method, and value set (today `omv_create_nfs_share`'s `subtree_check` or `no_subtree_check`); never add one for
-  `Origin.RPC`, and the README's "NFS share options" says why each value opens nothing
+  `Origin.RPC`, and the README's "NFS share options" says why each value opens nothing. Rule 8 screens `Origin.RPC`
+  params (`RPC_PARAMS`, one per line, refusals in group `RPC_PARAMS_REFUSED`) with `validate.py`'s checks; the one
+  that needs the NAS (an existing shared folder is never moved) is in `toolsets/rpc.py`
 - `src/omv_mcp/client.py`: `OmvClient.call(service, method, params, origin=...)`: the policy, then the runner. What
   tool modules use from it, instead of writing their own: `await client.capabilities()` (cached, detected from
   `System.getInformation`, `Plugin.enumeratePlugins`, and probes; `omv_major`, `plugins`, `services`, `supported`;
@@ -58,6 +60,9 @@ One bullet per file or area, so a task adds its own line and touches no other.
   message, since OMV 8 sends code 0 for every error; `O-404-MISSING`); never compare `exc.code` with 404.
   `dirty_modules(info["dirtyModules"])` gives the pending module names from a list or from OMV 8's object of name
   to description (`O-INFO-FIELDS`); every reader of `dirtyModules` uses it
+- `src/omv_mcp/validate.py`: value checks shared by the curated write tools and policy rule 8 (`omv_rpc` params):
+  `relative_path`, `nfs_client`, `nfs_options` and `NFS_OPTIONS`, `smb_hosts`, `control_text`, and `NEW_UUID`. Each
+  raises `OmvError` naming the field it was given. A check both sides need goes here, never a copy in either
 - `src/omv_mcp/sizes.py`: byte sizes for results, shared by storage and shares: `size(value)` gives
   `{"bytes", "human"}` (`"1.8 TiB"`) or None, `to_bytes()` reads what OMV sent (int, float, or digit string)
 - `src/omv_mcp/doctor.py`: `check` and `doctor` (layer by layer), and `doctor --dump DIR`, which records the calls in
@@ -67,7 +72,8 @@ One bullet per file or area, so a task adds its own line and touches no other.
   the shared `registry.py`
 - `src/omv_mcp/cli.py`: `serve` (stdio, or `--http` through `remote.add_http_arguments(default_port=8710,
   default_path="/omv/mcp")`), `call`, `check`, `doctor`, `--version`; `check_health` is `/healthz` (a bare bool, answered before the
-  Access check; false only while the NAS is known to be unreachable)
+  Access check; false only while the NAS is known to be unreachable; its `System.noop` probe is single-flight and runs at most once
+  per `HEALTH_PROBE_INTERVAL`, measured on `_monotonic`, which tests swap)
 - **Shared with the siblings; the source of truth is mcp-server-shared. Do not edit these.**
   `src/omv_mcp/remote.py`, `logsafe.py`, `tasks.py`, `ratelimit.py`, `registry.py`, `lookup.py`, `tools.py`,
   `feedback.py`; `tests/test_remote.py`, `test_authorization.py`, `test_logsafe.py`, `test_tasks.py`,
@@ -129,7 +135,7 @@ One bullet per file or area, so a task adds its own line and touches no other.
   fixed time `SCHEDULE_TIME`; the disk comes from storage's `_find_disk` and must have SMART data; refuses a duplicate disk and type; assumptions
   `O-SMART-SCHEDULE-SET` and `O-SMART-SCHEDULE-RUN`); `tests/test_smart_schedule.py` (its `SmartNas` fake keeps the schedule list and dirty modules)
 - `src/omv_mcp/toolsets/rpc.py`: `omv_rpc` (always `Origin.RPC`; tier from the arguments; OMV's answer under `result`,
-  a 64 KB cap on reads) and `omv_list_methods`; `src/omv_mcp/catalog.py`: the method catalog per OMV major, one
+  a 64 KB cap on reads; each accepted write goes to `changes.record_staged`) and `omv_list_methods`; `src/omv_mcp/catalog.py`: the method catalog per OMV major, one
   method per line in `_DATA` (`8` or `7` for one major only, `memory` when not from the plan's source listing). A
   task whose tool calls a method not listed there adds its line; `tests/test_rpc.py` and `tests/test_catalog.py`
   (which scans `src/omv_mcp/` and the fixtures for the methods tools call)

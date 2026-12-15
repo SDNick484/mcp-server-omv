@@ -21,9 +21,10 @@ from ..app import get_client, get_settings, mcp
 from ..errors import OmvError
 from ..remote import tier
 from ..tools import ACT
+from ..validate import NEW_UUID
 from .changes import StageResult, pending_after, stage_check
 from .jobs import _SAFE, TEST_TYPES, TestType
-from .shares import NEW_UUID, CommentArg, _stage, _validate_comment
+from .shares import CommentArg, _stage, _validate_comment
 from .storage import (
     _device_files,
     _disk_rows,

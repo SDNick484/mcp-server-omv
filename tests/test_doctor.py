@@ -11,6 +11,7 @@ import json
 import re
 from pathlib import Path
 
+import anyio
 import pytest
 from mcp import Client
 
@@ -183,15 +184,121 @@ async def test_health_is_true_while_the_nas_answers_and_never_calls_it(fake_runn
     assert len(fake_runner.calls) == calls
 
 
-async def test_health_is_false_while_the_nas_is_unreachable_and_true_again_when_it_is_back(fake_runner):
+class Clock:
+    """``cli._monotonic`` for a test: time moves only when the test moves it."""
+
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
+    fake = Clock()
+    monkeypatch.setattr(cli, "_monotonic", fake)
+    monkeypatch.setattr(cli, "_probe", None)
+    return fake
+
+
+async def make_unreachable(c: Client, fake: FakeRunner) -> None:
+    fake.script("System", "getInformation", transport_error(Failure.UNREACHABLE))
+    await c.call_tool("omv_get_status", {})
+
+
+def hold_noop(fake: FakeRunner, monkeypatch: pytest.MonkeyPatch) -> anyio.Event:
+    """Make every ``System.noop`` wait until the returned event is set, so requests pile up behind it."""
+    release = anyio.Event()
+    run = fake.run
+
+    async def held(permit):
+        if (permit.service, permit.method) == ("System", "noop"):
+            await release.wait()
+        return await run(permit)
+
+    monkeypatch.setattr(fake, "run", held)
+    return release
+
+
+async def ask_many(n: int, release: anyio.Event) -> list[bool]:
+    results: list[bool] = []
+
+    async def ask() -> None:
+        results.append(await cli.check_health())
+
+    async with anyio.create_task_group() as tg:
+        for _ in range(n):
+            tg.start_soon(ask)
+        await anyio.wait_all_tasks_blocked()  # every request is in: one probing, the rest waiting for it
+        release.set()
+    return results
+
+
+async def test_health_is_false_while_the_nas_is_unreachable_and_true_again_when_it_is_back(fake_runner, clock):
     async with Client(server.mcp) as c:
-        fake_runner.script("System", "getInformation", transport_error(Failure.UNREACHABLE))
-        await c.call_tool("omv_get_status", {})
+        await make_unreachable(c, fake_runner)
         fake_runner.answer("System", "noop", None)  # what it answers once the script below is used up
         fake_runner.script("System", "noop", transport_error(Failure.UNREACHABLE))
         assert await cli.check_health() is False  # it asked once more, and the NAS was still away
+        clock.now += cli.HEALTH_PROBE_INTERVAL
         assert await cli.check_health() is True  # that answered (the fixture): back
         assert fake_runner.calls_to("System", "noop") == [{}, {}]
+
+
+async def test_concurrent_health_checks_while_unreachable_share_one_probe(fake_runner, clock, monkeypatch):
+    async with Client(server.mcp) as c:
+        await make_unreachable(c, fake_runner)
+        fake_runner.script("System", "noop", transport_error(Failure.UNREACHABLE))
+        release = hold_noop(fake_runner, monkeypatch)
+        assert await ask_many(25, release) == [False] * 25
+        assert fake_runner.calls_to("System", "noop") == [{}]  # one probe for all of them
+
+        clock.now += cli.HEALTH_PROBE_INTERVAL - 1
+        assert await cli.check_health() is False  # still within the interval: its answer stands, no new probe
+        assert fake_runner.calls_to("System", "noop") == [{}]
+
+        clock.now += 1
+        fake_runner.answer("System", "noop", None)
+        assert await ask_many(25, release) == [True] * 25  # the interval is over: one more probe, and it answered
+        assert fake_runner.calls_to("System", "noop") == [{}, {}]
+        assert await cli.check_health() is True  # reachable again: answered without asking
+        assert fake_runner.calls_to("System", "noop") == [{}, {}]
+
+
+async def test_a_probe_that_raises_releases_its_waiters_and_counts_as_unhealthy(fake_runner, clock, monkeypatch):
+    async with Client(server.mcp) as c:
+        await make_unreachable(c, fake_runner)
+        fake_runner.script("System", "noop", RuntimeError("not an OmvError"))
+        release = hold_noop(fake_runner, monkeypatch)
+        with anyio.fail_after(5):
+            assert await ask_many(10, release) == [False] * 10
+        assert await cli.check_health() is False  # cached as unhealthy for the interval
+        assert fake_runner.calls_to("System", "noop") == [{}]
+
+        clock.now += cli.HEALTH_PROBE_INTERVAL
+        fake_runner.answer("System", "noop", None)
+        assert await cli.check_health() is True  # the lock was released: the next probe ran
+        assert fake_runner.calls_to("System", "noop") == [{}, {}]
+
+
+async def test_a_failure_after_a_good_probe_is_not_hidden_by_it(fake_runner, clock):
+    async with Client(server.mcp) as c:
+        await make_unreachable(c, fake_runner)
+        fake_runner.answer("System", "noop", None)
+        assert await cli.check_health() is True
+        await make_unreachable(c, fake_runner)  # a tool call fails again within the interval
+        assert await cli.check_health() is False  # the known state, not the probe's old answer
+        assert fake_runner.calls_to("System", "noop") == [{}]
+
+
+async def test_a_new_client_gets_its_own_probe(fake_runner, clock):
+    for _ in range(2):  # each server run builds a new client; the first run's probe must not answer for it
+        async with Client(server.mcp) as c:
+            await make_unreachable(c, fake_runner)
+            fake_runner.script("System", "noop", transport_error(Failure.UNREACHABLE))
+            assert await cli.check_health() is False
+    assert fake_runner.calls_to("System", "noop") == [{}, {}]
 
 
 # --- scrubbing --------------------------------------------------------------------------------------

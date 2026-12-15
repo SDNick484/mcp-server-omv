@@ -75,7 +75,9 @@ More that holds in every mode:
   OpenMediaVault services (`RPC_READS` in `policy.py`), never a plugin's, because plugin reads can carry
   secrets such as remote mount or LDAP bind passwords. With writes on, it writes only to SMB, NFS, shared
   folders, SMART, and the rsync server (`RPC_WRITES`), and the deny list still applies inside them; every other
-  service's writes, plugins included, are refused as not in v1. The curated tools are not limited by these lists.
+  service's writes, plugins included, are refused as not in v1. Its params are held to the curated tools' own
+  checks (see [The escape hatch](#the-escape-hatch-omv_rpc)), and each write it makes is listed by
+  `omv_get_pending_changes`. The curated tools are not limited by these lists.
 - **Secrets are redacted from every answer.** Whatever a call returns, for every tool, passes through a redactor
   that replaces the value of any key that looks like a secret (`password`, `secret`, `psk`, `bindpw`, `token`,
   and the like, or a key ending in `password` or `secret`) with `"[redacted]"`. An empty value stays empty, so
@@ -269,7 +271,8 @@ CF_ACCESS_TEAM_DOMAIN=example.cloudflareaccess.com CF_ACCESS_AUD=<aud tag> \
 ```
 
 `GET /healthz` and `GET /omv/mcp/healthz` answer 200 while the process is up, and 503 while the NAS is known to be
-unreachable. Every other request must carry a valid Access JWT (`Cf-Access-Jwt-Assertion`); the checks and the
+unreachable. While it is, they ask the NAS again at most once every 30 seconds, and requests that arrive meanwhile share
+that one answer, so polling them never queues calls in front of the tools. Every other request must carry a valid Access JWT (`Cf-Access-Jwt-Assertion`); the checks and the
 flags are documented in `src/omv_mcp/remote.py`.
 
 ### Remote access behind Cloudflare Access
@@ -491,6 +494,9 @@ administrator set up is the same kind of action as running an existing SMART sch
   masked to the last four characters unless `show_remote` is true), the schedule in words, the comment, the rsync
   options OMV's check boxes turn on, `deletes_at_destination`, and `extra_options_set`. Never the password, never
   the extra options themselves (as with NFS's `other_options_set`), and never a password written into an address.
+  A password follows a `:` and comes before the address's last `@`, so when that part holds a `:`, only what
+  comes before its first `:` is shown as the user; when it also holds a `/` or an `@` (which a password, a port,
+  or a path could put there), the end is `unreadable` and nothing of it is shown, with `show_remote` or without.
 - **Who may read and run.** `Rsync.getList` and `Rsync.execute` stay on the deny list. The call policy grants them
   to the rsync tools' own origin only (`Origin.RSYNC`): the list with writes off, the run with
   `OMV_ALLOW_WRITES=1`. `omv_rpc` can still neither read the job list nor run a job.
@@ -523,7 +529,23 @@ they check their arguments, and `omv_rpc` is deliberately narrower in what it wi
   refused with a hint to page it with `start` and `limit`.
 - **Writes** need `OMV_ALLOW_WRITES=1`, work only on SMB, NFS, ShareMgmt, Smart, and Rsyncd (`RPC_WRITES`), and are
   staged and never applied: the answer has `outcome`, `detail`, and `pending`, and the model should show
-  `omv_get_pending_changes` next.
+  `omv_get_pending_changes` next. Each write OMV accepted is listed there under `staged_by_this_server`, as
+  `omv_rpc service=... method=... params=...` with secret-looking values redacted, so the person approving
+  `omv_apply_changes` sees what `omv_rpc` changed.
+- **Params are held to the curated tools' checks** (policy rule 8, using the same code in `validate.py`), in
+  addition to the rules above:
+  - No string anywhere in the params, keys included, at any depth, may hold a control character (below U+0020, or
+    U+007F), for reads and writes alike. OMV writes many values into configuration files line by line.
+  - `ShareMgmt.set` needs a `uuid`, a uuid-shaped `mntentref`, and a `reldirpath` that `omv_create_shared_folder`
+    would accept (relative, no `..`, no empty component, letters, digits, `.`, `-`, and `_`). On an existing shared
+    folder, `reldirpath` and `mntentref` must stay what OMV lists, so `omv_rpc` cannot move a folder.
+  - `NFS.setShare` needs a `client` that `omv_create_nfs_share` would accept (one host, address, or CIDR network,
+    never `*`, which only that tool's `allow_any_client=true` allows) and `options` from that tool's vocabulary
+    (`ro`, `rw`, `ro,insecure`, or `rw,insecure`). OMV refused an empty `extraoptions` there on hardware run 1, and
+    `omv_rpc` may not send a non-empty one, so use `omv_create_nfs_share` for NFS shares.
+  - Every `SMB` write's `hostsallow` and `hostsdeny`, when sent, are empty or host names, addresses, and CIDR
+    networks separated by spaces or commas; Samba's `ALL`, `EXCEPT`, `LOCAL`, partial addresses, and netmasks are
+    refused rather than parsed.
 - **Refused in every mode:** the deny list (commands, packages, accounts and keys, destroying data, taking the NAS
   offline, a non-empty `extraoptions`, with no exception for `omv_rpc`), the reads that return secrets, `Exec`, and
   `Config` apply and revert.
@@ -662,7 +684,7 @@ What the tests cover:
 | `test_assumptions.py` | Every assumption appears in the README table and in HARDWARE_VALIDATION.md |
 | `test_deploy.py` | The Alpine service files are OpenRC, the settings template holds placeholders only, and `release.yml` triggers only on a `v*` tag |
 | `test_runner.py` | The ssh argv and remote command against a stub `ssh` (hostile names and params), each failure's message, timeout, one call at a time, and the test fixtures |
-| `test_policy.py` | Every rule and deny group of the call policy, `omv_rpc`'s read and write allow-lists, and that no refused call reaches the runner |
+| `test_policy.py` | Every rule and deny group of the call policy, `omv_rpc`'s read and write allow-lists, rule 8's checks of `omv_rpc` params (control characters at any depth, `reldirpath`, NFS client and options, SMB host lists, and that the curated tools' own params pass), and that no refused call reaches the runner |
 | `test_status.py` | `omv_get_status` for OMV 7 and 8, an unreachable NAS, an unsupported major, capability detection from the plugin list and probes, the client's cache, `list_all`, and byte sizes |
 | `test_storage.py` | The four storage tools for OMV 7 and 8: the disk and SMART join, masked serials, disk health and its refusal of an unlisted device, filesystems including the external drive, RAID with and without the md plugin, and that no write method is called |
 | `test_doctor.py` | `check` and `doctor`, the `/healthz` check, and that `doctor --dump` scrubs addresses, keys, serial numbers, and e-mail addresses |
@@ -673,7 +695,7 @@ What the tests cover:
 | `test_redaction.py` | The redactor every result passes through: secret-looking keys at any depth and in any case, empty values kept, settings such as `passwordauthentication` left alone, shapes unchanged, and every origin's results redacted |
 | `test_shares_write.py` | The three create tools: writes off and dry run send nothing, the exact params of each create (`extraoptions` empty for SMB, the subtree choice for NFS, and never anything OMV's pattern refuses), every refusal (existing name, path escape, bad mode, bad NFS client, duplicate share), `unchanged` for identical arguments, a disabled service, and the first use case end to end (folder, SMB share, pending, apply) |
 | `test_changes.py` | `omv_get_pending_changes`, `omv_apply_changes` (nothing pending refuses, the job followed to its end, a failure reported with pending left as OMV says, a run that outlasts the wait, confirmation over MCP), and `omv_revert_changes` with its on-disk caveat |
-| `test_rpc.py` | `omv_rpc` against the call policy: reads with writes off, writes refused before anything is sent, every deny group, sensitive read, plugin-service read, off-list write, `Exec`, and `Config` apply and revert refused with writes on, redacted results, the staged shape, hostile names, the size cap, the tier by arguments, and `omv_list_methods` labelling each method by the policy |
+| `test_rpc.py` | `omv_rpc` against the call policy: reads with writes off, writes refused before anything is sent, every deny group, sensitive read, plugin-service read, off-list write, `Exec`, and `Config` apply and revert refused with writes on, redacted results, the staged shape, hostile names, the size cap, the tier by arguments, `omv_list_methods` labelling each method by the policy, params the curated tools would refuse sending nothing, an existing shared folder never moved, and each write listed (redacted, capped) by `omv_get_pending_changes` |
 | `test_instructions.py` | The server instructions say the four things (status first, the NAS layer and not the hypervisor, show pending before apply, prefer curated tools), name only real tools, stay generic and short; the README tool table equals `TOOL_NAMES`, its tier table equals the tools' tiers, and it has no dash characters and no address outside the documentation ranges |
 | `test_updates.py` | `omv_install_updates`: writes off and dry run send nothing, nothing upgradable and a name that is not upgradable refused, every package (`Apt.upgrade`) or the subset sent exactly (`Apt.install`), the `costly` tier, the job's origin, `reboot_required` here and in `omv_get_job`, a lost job after an `openmediavault` upgrade, no stopping it, and `omv_rpc` still refused |
 | `test_catalog.py` | The catalog's lines are well formed, and every method a curated tool calls (found by scanning `src/omv_mcp/` and the fixtures) is in it for OMV 7 and 8 |

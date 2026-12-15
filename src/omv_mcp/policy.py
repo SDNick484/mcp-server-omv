@@ -30,6 +30,18 @@ The rules, in the order they are applied:
    or bind passwords) nor reach a plugin write that runs commands or containers. A write outside ``RPC_WRITES``
    is refused as "not in v1" whatever the writes switch says, since turning it on would not help. The curated
    tools (``TOOL``, ``JOBS``, ``CHANGES``) are not limited by these lists: they call only what their code names.
+8. **The escape hatch's params** (``Origin.RPC`` only): what the curated tools would refuse in their own
+   arguments is refused here too, with group ``RPC_PARAMS_REFUSED``. For every call, read or write: no string
+   anywhere in the params (keys included, at any depth) may hold a control character (below U+0020, or U+007F),
+   since OMV writes many values into configuration files line by line. For a write that rules 1 to 7 and the
+   writes switch allow (``RPC_PARAMS``, one rule per method): ``ShareMgmt.set`` needs a ``uuid``, a ``reldirpath``
+   that ``omv_create_shared_folder`` would accept, and a uuid-shaped ``mntentref``; ``NFS.setShare`` needs a
+   ``client`` that ``omv_create_nfs_share`` would accept (never ``*``, whose opt-in is that tool's
+   ``allow_any_client``) and ``options`` from that tool's vocabulary (``validate.NFS_OPTIONS``); every ``SMB``
+   write's ``hostsallow`` and ``hostsdeny``, when sent, are host names, addresses, and CIDR networks only. The
+   checks are ``validate.py``'s, shared with the curated tools, not copies. One check needs the NAS and so is in
+   ``omv_rpc`` itself, not here: ``ShareMgmt.set`` on an existing uuid may not change its ``reldirpath`` or
+   ``mntentref``.
 
 A ``Permit`` carries the params as the exact JSON text that was checked, so nothing can change them between
 the check and the call.
@@ -40,16 +52,20 @@ from __future__ import annotations
 import enum
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from . import validate
+from .errors import OmvError
 from .runner import NAME
 
 __all__ = [
     "DENY",
     "GRANTS",
     "GROUPS",
+    "RPC_PARAMS",
+    "RPC_PARAMS_REFUSED",
     "RPC_READS",
     "RPC_WRITES",
     "BG_FILENAME",
@@ -237,6 +253,7 @@ _RPC_WRITE_NAMES = ", ".join(list(RPC_WRITES)[:-1]) + ", and " + list(RPC_WRITES
 # Decision.group for a refusal by rule 7. Not deny groups (GROUPS), since no DENY entry has them.
 RPC_READ_REFUSED = "rpc-reads"
 RPC_WRITE_REFUSED = "rpc-writes"
+RPC_PARAMS_REFUSED = "rpc-params"  # rule 8: the method is one omv_rpc may call, and these params are not
 
 
 @dataclass(frozen=True)
@@ -358,9 +375,11 @@ class Decision:
 
     service: str
     method: str
-    kind: Kind  # "denied" for the deny list, rule 7, and malformed calls; a write with writes off is "write"
+    kind: Kind  # "denied" for the deny list, rules 7 and 8, and malformed calls; a write with writes off is "write"
     reason: str  # one sentence when refused, empty when allowed
-    group: str | None = None  # the deny group (or RPC_READ_REFUSED / RPC_WRITE_REFUSED) when one refused it
+    group: str | None = (
+        None  # the deny group (or RPC_READ_REFUSED, RPC_WRITE_REFUSED, RPC_PARAMS_REFUSED) when one refused it
+    )
     permit: Permit | None = None
 
     @property
@@ -435,6 +454,72 @@ def _has_extraoptions(value: Any, depth: int = 0) -> bool | None:
         if found is not False:
             return found
     return False
+
+
+def _required_text(params: Mapping[str, Any], key: str) -> str:
+    value = params.get(key)
+    if not isinstance(value, str):
+        raise OmvError(f"{key} is required, as a string.")
+    return value
+
+
+def _share_folder_params(params: Mapping[str, Any]) -> None:
+    _required_text(params, "uuid")
+    validate.relative_path(_required_text(params, "reldirpath"), "reldirpath")
+    if not validate.UUID.fullmatch(_required_text(params, "mntentref")):
+        raise OmvError("mntentref must be the uuid of a filesystem a shared folder can be created on.")
+
+
+def _nfs_share_params(params: Mapping[str, Any]) -> None:
+    if _required_text(params, "client") == "*":
+        raise OmvError(
+            "client '*' lets any host mount the share; omv_create_nfs_share with allow_any_client=true is the way to "
+            "ask for that."
+        )
+    validate.nfs_client(params["client"], allow_any=False)
+    if _required_text(params, "options") not in validate.NFS_OPTIONS:
+        raise OmvError(
+            "options must be one of " + ", ".join(sorted(validate.NFS_OPTIONS)) + ", the ones omv_create_nfs_share "
+            "sends."
+        )
+
+
+def _smb_params(params: Mapping[str, Any]) -> None:
+    for key in ("hostsallow", "hostsdeny"):
+        if key in params:
+            value = params[key]
+            if not isinstance(value, str):
+                raise OmvError(f"{key} must be a string.")
+            validate.smb_hosts(value, key)
+
+
+# Rule 8's per-method checks, one per line: (service, method or "*") to a check that raises OmvError. Exact names,
+# since rule 7 already refused any other spelling of these services.
+RPC_PARAMS: dict[tuple[str, str], Callable[[Mapping[str, Any]], None]] = {
+    ("ShareMgmt", "set"): _share_folder_params,
+    ("NFS", "setShare"): _nfs_share_params,
+    ("SMB", "*"): _smb_params,
+}
+
+
+def _rpc_params_problem(service: str, method: str, params: Mapping[str, Any], write: bool) -> str | None:
+    """Rule 8: why these params are refused to ``omv_rpc``, in one sentence, or None."""
+    name = f"{service}.{method}"
+    if validate.control_text(params):
+        return (
+            f"{name} is refused through omv_rpc: a string in its params holds a control character (such as a line "
+            "break), which OMV could write into a configuration file as a line of its own."
+        )
+    if not write:
+        return None
+    for key in ((service, method), (service, "*")):
+        screen = RPC_PARAMS.get(key)
+        if screen is not None:
+            try:
+                screen(params)
+            except OmvError as exc:
+                return f"{name} is refused through omv_rpc: {exc}"
+    return None
 
 
 def _deny(service: str, method: str, reason: str, group: str | None = None) -> Decision:
@@ -524,10 +609,18 @@ def check(
                 RPC_WRITE_REFUSED,
             )
 
+    if origin is Origin.RPC and read:
+        problem = _rpc_params_problem(service, method, checked, write=False)  # rule 8, reads
+        if problem is not None:
+            return _deny(service, method, problem, RPC_PARAMS_REFUSED)
     if read:
         return allow("read")
     if not writes_enabled:
         return Decision(service, method, "write", _writes_off(name))
+    if origin is Origin.RPC:
+        problem = _rpc_params_problem(service, method, checked, write=True)  # rule 8, writes
+        if problem is not None:
+            return _deny(service, method, problem, RPC_PARAMS_REFUSED)
     return allow("write")
 
 

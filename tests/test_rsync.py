@@ -239,6 +239,88 @@ def test_an_address_in_no_known_form_shows_nothing(uri):
     assert remote_endpoint(uri, True) == {"unreadable": True}
 
 
+# A password written into an address, holding each character that ends a user, host, or path, in each form. Its
+# two halves are checked separately, so not even part of it may come back.
+PASSWORDS = ("Zq7/hunter", "Zq7@hunter", "Zq7:hunter")
+ADDRESSES = (
+    "rsync://u:{pw}@backup.example.com/mod/sub",
+    "rsync://u:{pw}@backup.example.com:873/mod",
+    "rsync://u:{pw}@backup.example.com",
+    "u:{pw}@backup.example.com::mod/sub",
+    "u:{pw}@backup.example.com::mod",
+    "u:{pw}@backup.example.com:/srv/x",
+    "u:{pw}@backup.example.com:backups",
+    "u:{pw}@backup.example.com",
+    "u:{pw}@192.0.2.10:/srv/x@2026",
+)
+
+
+def password_absent(text: str) -> None:
+    assert "Zq7" not in text and "hunter" not in text, text
+
+
+@pytest.mark.parametrize("show_remote", [False, True])
+@pytest.mark.parametrize("password", PASSWORDS)
+@pytest.mark.parametrize("address", ADDRESSES)
+def test_a_password_in_an_address_never_comes_back(address, password, show_remote):
+    end = remote_endpoint(address.format(pw=password), show_remote)
+    password_absent(json.dumps(end))
+    if "remote" in end and show_remote:
+        assert end["remote"] in ("u@backup.example.com", "u@192.0.2.10")
+
+
+@pytest.mark.parametrize(
+    "uri, shown",
+    [
+        (
+            "u:Zq7:hunter@backup.example.com:/srv/x",
+            {"protocol": "ssh", "remote": "u@backup.example.com", "path": "/srv/x"},
+        ),
+        (
+            "u:Zq7:hunter@backup.example.com::mod/sub",
+            {"protocol": "rsync", "remote": "u@backup.example.com", "module": "mod", "path": "sub"},
+        ),
+        (
+            "rsync://u:Zq7:hunter@backup.example.com/mod/sub",
+            {"protocol": "rsync", "remote": "u@backup.example.com", "module": "mod", "path": "sub"},
+        ),
+        ("u:Zq7/hunter@backup.example.com:/srv/x", {"unreadable": True}),
+        ("u:Zq7@hunter@backup.example.com::mod", {"unreadable": True}),
+        ("rsync://u:Zq7/hunter@backup.example.com/mod", {"unreadable": True}),
+        ("u:Zq7hunter@backup.example.com", {"unreadable": True}),
+        # An "@" after a ":" in a path or after a port cannot be told from a password, so nothing is shown.
+        ("backup.example.com:/srv/a@b", {"unreadable": True}),
+        ("rsync://backup.example.com:873/mod/a@b", {"unreadable": True}),
+        ("backup@backup.example.com::mod/a@b", {"unreadable": True}),
+        # Without a ":" before it, an "@" in a path is read as before.
+        (
+            "rsync://backup.example.com/mod/a@b",
+            {"protocol": "rsync", "remote": "backup.example.com", "module": "mod", "path": "a@b"},
+        ),
+    ],
+)
+def test_a_user_part_holding_a_password_drops_it_or_shows_nothing(uri, shown):
+    assert remote_endpoint(uri, True) == shown
+    masked = remote_endpoint(uri, False)
+    assert masked == ({**shown, "remote": mask(shown["remote"])} if "remote" in shown else shown)
+
+
+@pytest.mark.parametrize("show_remote", [False, True])
+@pytest.mark.parametrize("password", PASSWORDS)
+@pytest.mark.parametrize("address", ADDRESSES)
+async def test_the_list_never_returns_a_password_in_an_address(fake_runner, address, password, show_remote):
+    uri = address.format(pw=password)
+    rows = [
+        {"uuid": OFFSITE, "type": "remote", "mode": "push", "enable": True, "srcname": "media", "dest": {"uri": uri}},
+        {"uuid": PULL, "type": "remote", "mode": "pull", "enable": True, "destname": "media", "srcuri": uri},
+    ]
+    fake_runner.answer("Rsync", "getList", {"total": 2, "data": rows})
+    async with Client(server.mcp) as c:
+        result = await call(c, "omv_list_rsync_jobs", show_remote=show_remote)
+    assert result["count"] == 2
+    password_absent(json.dumps(result))
+
+
 def when(minute="0", hour="3", dom="*", month="*", dow="*", **flags: bool) -> dict[str, Any]:
     return {"minute": minute, "hour": hour, "dayofmonth": dom, "month": month, "dayofweek": dow, **flags}
 
