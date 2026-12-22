@@ -409,7 +409,7 @@ in `config.json` is the variable's name without `OMV_`, in lower case (`ssh_user
 | `omv_create_smb_share` | Share a shared folder over SMB with guest access, read-only, browseable, and a comment; every other setting is a fixed default (see below), never extra options. Staged |
 | `omv_create_nfs_share` | Export a shared folder over NFS to one host, address, or CIDR network, read-only by default, with options from a fixed list (see NFS share options below). Staged |
 | `omv_create_smart_schedule` | Create a SMART self-test schedule (short, long, conveyance, or offline) for a disk SMART can read, switched off unless asked, at a fixed time (03:00 on 1 January), so `omv_start_job` can run a test on that disk; refuses a duplicate schedule. Staged |
-| `omv_apply_changes` | Apply every pending change (OMV's Apply) as a job and follow it to its end, or return the job id while it runs; refuses when nothing is pending |
+| `omv_apply_changes` | Apply every pending change (OMV's Apply) as a job and follow it to its end, or return the job id while it runs. Takes `modules` and `staged_by_this_server` from `omv_get_pending_changes`, so the confirmation shows them; refuses when nothing is pending, or when something else is |
 | `omv_revert_changes` | Drop every pending change (OMV's Revert) and say what was dropped; directories already created on disk stay |
 | `omv_rpc` | The escape hatch: calls one OMV RPC method through the call policy, narrower than the tools. Reads only on core services (`RPC_READS`; plugin services are refused); writes only on SMB, NFS, ShareMgmt, Smart, and Rsyncd (`RPC_WRITES`), only with `OMV_ALLOW_WRITES=1`, staged and never applied; the deny list, sensitive reads, `Exec`, and `Config` apply and revert refused in every mode. OMV's answer comes back under `result`, with secret-looking values redacted; a read over 64 KB is refused with a hint to page it |
 | `omv_list_methods` | The method catalog for the NAS's OMV major, without the optional services it lacks, with what `omv_rpc` would do with each method (read, write needing `OMV_ALLOW_WRITES=1`, or refused), asked of the call policy itself. A catalog compiled from the OMV source, not a live listing |
@@ -436,8 +436,10 @@ The flow is always the same, and the server instructions tell the model to follo
 2. `omv_get_pending_changes` lists what is waiting: whether OMV is dirty, which modules, and one line per change
    this server staged. The model shows this to you.
 3. You say yes, and `omv_apply_changes` applies **every** pending change, including any made in the OMV web
-   interface, as a job it follows to its end (or whose job id it returns while it runs). It refuses when nothing
-   is pending. Over HTTP it asks you to confirm first.
+   interface, as a job it follows to its end (or whose job id it returns while it runs). It asks you to confirm
+   first, and the prompt lists what is pending: the model passes on what step 2 returned, and the tool refuses if
+   that is not what is pending when it runs. It also refuses when nothing is pending. For a change made in the web
+   interface the prompt can only name the module, because OMV does not say what changed in it.
 4. Or `omv_revert_changes` drops every pending change. A shared folder's directory is created on disk when it is
    staged, and a revert does not remove it.
 
@@ -457,7 +459,8 @@ login."* The model works through these calls (answers abridged):
    `outcome` is `staged`, and `pending` now lists `samba` too.
 5. `omv_get_pending_changes`: `dirty` is true, `modules` is those two, and `staged_by_this_server` has one line
    per call above. The model shows you these lines and asks whether to go on.
-6. You agree, and `omv_apply_changes` runs (over HTTP, your client asks you to confirm): `outcome` is `applied`,
+6. You agree, and the model calls `omv_apply_changes` with those modules and lines. Your client shows them and asks
+   you to confirm, then it runs: `outcome` is `applied`,
    `pending` is empty.
 
 The cabinet then mounts `//nas.example.com/retro-roms`. If SMB was not enabled on the NAS, step 4's `detail` says

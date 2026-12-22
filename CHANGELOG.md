@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Security
+
+- `omv_apply_changes` now takes `modules` and `staged_by_this_server`, as `omv_get_pending_changes` returns them, so the confirmation prompt lists the changes it asks about. It refuses, and applies nothing, when they are not exactly what is pending once the person has confirmed. The journal of staged changes says how many lines it no longer lists.
+
 ### Added
 
 - Continuous deployment with [ha-deploy](https://github.com/SDNick484/ha-deploy)'s release mode: `deploy/app.toml` (the manifest), `deploy/release/build.sh` (an unprivileged build of one release), and a CI `release` job (`deploy/release/rehearse.sh`) that runs a real adopt, deploy, and rollback in an Alpine container, with the SSH key, a setting, and a state file that must survive all three. `python -m omv_mcp` now runs the command line.
