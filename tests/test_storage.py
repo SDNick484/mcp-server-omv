@@ -43,7 +43,9 @@ def storage_calls(fake) -> list[tuple[str, str]]:
 @BOTH
 async def test_list_disks_joins_smart_to_each_disk(fake_runner):
     out = await call("omv_list_disks")
-    assert out["count"] == 4 and out["smart_available"] is True and "notes" not in out
+    assert out["count"] == 4 and out["smart_available"] is True
+    # the omv8 fixture has /dev/sdc asleep (O-SMART-NOCHECK, below); the omv7 one has no powermode at all
+    assert ("notes" in out) is (fake_runner.major == 8)
     by_device = {d["device"]: d for d in out["disks"]}
     assert list(by_device) == ["/dev/sda", "/dev/sdb", "/dev/sdc", "/dev/sdd"]
     sdb = by_device["/dev/sdb"]
@@ -54,6 +56,7 @@ async def test_list_disks_joins_smart_to_each_disk(fake_runner):
     assert by_device["/dev/sda"]["system_disk"] is True
     assert by_device["/dev/sdd"]["model"] == "ASM236X NVME" and by_device["/dev/sdd"]["smart_monitored"] is False
     assert fake_runner.calls_to("Smart", "getList")[-1]["limit"] > 0  # paged through the shared helper
+    assert "power_mode" not in sdb if fake_runner.major == 7 else sdb["power_mode"] == "ACTIVE"
 
 
 @BOTH
@@ -386,7 +389,8 @@ async def test_a_healthy_smart_disk_is_never_marked_unavailable(fake_runner):
     out = await call("omv_get_disk_health", {"device": "/dev/sdb"})
     assert "smart_unavailable" not in out and out["concerns"] == [] and "notes" not in out
     listed = await call("omv_list_disks")
-    assert all("smart_unavailable" not in d for d in listed["disks"]) and "notes" not in listed
+    assert all("smart_unavailable" not in d for d in listed["disks"])
+    assert not any("SMART is not available" in n for n in listed.get("notes", []))  # omv8's /dev/sdc is asleep
 
 
 async def test_list_disks_marks_a_disk_smart_has_no_data_on(fake_runner):
@@ -410,6 +414,123 @@ async def test_list_disks_with_a_bad_status_and_a_temperature_is_not_marked(fake
     out = await call("omv_list_disks")
     sdb = next(d for d in out["disks"] if d["device"] == "/dev/sdb")
     assert sdb["smart_status"] == "BAD_STATUS" and "smart_unavailable" not in sdb and "notes" not in out
+
+
+# --- sleeping disks (assumption O-SMART-NOCHECK) ---------------------------------------------------
+def smart_list(*rows: dict) -> dict:
+    return {"total": len(rows), "data": list(rows)}
+
+
+ASLEEP_ROW = {
+    "devicefile": "/dev/sdb",
+    "devicemodel": "WDC WD40EFRX-68N32N0",
+    "temperature": "",
+    "overallstatus": False,
+    "monitor": True,
+    "powermode": "STANDBY",
+}
+AWAKE_ROW = {
+    "devicefile": "/dev/sda",
+    "temperature": 31,
+    "overallstatus": "GOOD",
+    "monitor": True,
+    "powermode": "ACTIVE",
+}
+
+
+@BOTH
+async def test_list_disks_asks_smart_not_to_wake_sleeping_disks_by_default(fake_runner):
+    await call("omv_list_disks")
+    assert [p["nocheck"] for p in fake_runner.calls_to("Smart", "getList")[1:]] == ["standby"]
+
+
+@BOTH
+async def test_wake_sleeping_leaves_nocheck_out(fake_runner):
+    await call("omv_list_disks", {"wake_sleeping": True})
+    reads = fake_runner.calls_to("Smart", "getList")[1:]  # the first call is the capability probe
+    assert reads and all("nocheck" not in p for p in reads)
+
+
+async def test_a_sleeping_disk_is_reported_as_asleep_not_failing_and_not_without_smart(fake_runner):
+    fake_runner.answer("Smart", "getList", smart_list(AWAKE_ROW, ASLEEP_ROW))
+    out = await call("omv_list_disks")
+    by_device = {d["device"]: d for d in out["disks"]}
+    sleeping = by_device["/dev/sdb"]
+    assert sleeping["power_mode"] == "STANDBY" and sleeping["smart_monitored"] is True
+    assert not {"smart_status", "temperature_c", "smart_unavailable"} & set(sleeping)
+    assert by_device["/dev/sda"]["power_mode"] == "ACTIVE" and by_device["/dev/sda"]["smart_status"] == "GOOD"
+    assert len(out["notes"]) == 1
+    note = out["notes"][0]
+    assert "/dev/sdb" in note and "/dev/sda" not in note and "wake_sleeping" in note and "not a fault" in note
+
+
+@pytest.mark.parametrize("mode", ["STANDBY", "SLEEP", "standby"])
+async def test_both_asleep_words_count(fake_runner, mode):
+    fake_runner.answer("Smart", "getList", smart_list(ASLEEP_ROW | {"powermode": mode}))
+    sleeping = next(d for d in (await call("omv_list_disks"))["disks"] if d["device"] == "/dev/sdb")
+    assert sleeping["power_mode"] == mode.upper() and "smart_status" not in sleeping
+
+
+async def test_a_sleeping_row_is_not_read_as_no_smart_data(fake_runner):
+    # the same fields without a powermode are what a virtual disk looks like (smart_unavailable); asleep they are not
+    row = {"devicefile": "/dev/sdb", "temperature": "", "overallstatus": "BAD_STATUS", "monitor": False}
+    fake_runner.answer("Smart", "getList", smart_list(row | {"powermode": "SLEEP"}))
+    asleep = (await call("omv_list_disks"))["disks"]
+    assert all("smart_unavailable" not in d for d in asleep)
+    fake_runner.answer("Smart", "getList", smart_list(row | {"powermode": "ACTIVE"}))
+    awake = next(d for d in (await call("omv_list_disks"))["disks"] if d["device"] == "/dev/sdb")
+    assert awake["smart_unavailable"] is True
+
+
+async def test_a_row_without_powermode_reads_as_before(fake_runner):
+    out = await call("omv_list_disks")  # the omv7 fixture has no powermode
+    assert all("power_mode" not in d for d in out["disks"]) and "notes" not in out
+    sdb = next(d for d in out["disks"] if d["device"] == "/dev/sdb")
+    assert sdb["temperature_c"] == 36 and sdb["smart_status"] == "GOOD"
+
+
+async def test_powermode_unknown_is_not_shown(fake_runner):
+    fake_runner.answer("Smart", "getList", smart_list(AWAKE_ROW | {"powermode": "UNKNOWN"}))
+    sda = next(d for d in (await call("omv_list_disks"))["disks"] if d["device"] == "/dev/sda")
+    assert "power_mode" not in sda and sda["smart_status"] == "GOOD"
+
+
+@pytest.mark.parametrize("message", ["Failed to validate parameters: unknown property 'nocheck'", "Invalid params"])
+async def test_a_refused_nocheck_is_asked_again_without_it_and_says_so(fake_runner, message):
+    fake_runner.script(
+        "Smart",
+        "getList",
+        {"total": 0, "data": []},  # the capability probe
+        fake_runner.rpc_error("Smart", "getList", 0, message),
+        smart_list(AWAKE_ROW),
+    )
+    out = await call("omv_list_disks")
+    reads = fake_runner.calls_to("Smart", "getList")[1:]
+    assert ["nocheck" in p for p in reads] == [True, False]
+    assert out["smart_available"] is True and out["disks"][0]["smart_status"] == "GOOD"
+    assert len(out["notes"]) == 1 and "did not accept" in out["notes"][0]
+
+
+async def test_a_refusal_that_is_not_about_parameters_is_not_retried(fake_runner):
+    fake_runner.script(
+        "Smart", "getList", {"total": 0, "data": []}, fake_runner.rpc_error("Smart", "getList", 0, "disk exploded")
+    )
+    out = await call("omv_list_disks")
+    assert len(fake_runner.calls_to("Smart", "getList")) == 2
+    assert out["smart_available"] is False and "disk exploded" in out["notes"][0]
+
+
+async def test_wake_sleeping_never_retries(fake_runner):
+    fake_runner.script(
+        "Smart", "getList", {"total": 0, "data": []}, fake_runner.rpc_error("Smart", "getList", 0, "Invalid params")
+    )
+    out = await call("omv_list_disks", {"wake_sleeping": True})
+    assert len(fake_runner.calls_to("Smart", "getList")) == 2 and out["smart_available"] is False
+
+
+async def test_disk_health_reads_the_disk_without_nocheck(fake_runner):
+    await call("omv_get_disk_health", {"device": "/dev/sdb"})
+    assert all("nocheck" not in p for p in fake_runner.calls_to("Smart", "getList")[1:])
 
 
 # --- omv_list_filesystems --------------------------------------------------------------------------
