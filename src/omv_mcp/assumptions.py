@@ -654,15 +654,15 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
     Assumption(
         "O-CATALOG",
         "The method catalog in catalog.py (served by omv_list_methods) names methods that exist under those exact "
-        "names on OMV 7 and 8, with EnvVars, System.getCpuGovernors, and MdMgmt.setSyncAction on 8 only (EnvVars "
-        "from 8.2.8 on: the catalog has no minor versions). It is "
-        "hand-compiled from the OMV source listing in docs/plans/v1.md; it is not a live listing. Lines marked "
-        "`memory` were added from memory of the same source and are the least certain. The catalog never decides "
-        "what omv_rpc may call; the call policy does.",
-        "hand-compiled from the OMV source listing in docs/plans/v1.md sections 3 and 4 (openmediavault 7.x at "
-        "7.7.24 and master at 8.8.1), plus methods of the same services from memory of that source; not a live "
-        "listing and not generated from a NAS; the lines hardware run 1 found missing were checked again in the "
-        "source for issue #40 (the 7.x branch at 7.7.24-7, and master as of the 8.8.1 release)",
+        "names on OMV 7 and 8, with EnvVars, System.getCpuGovernors, MdMgmt.setSyncAction, and a few others on 8 "
+        "only (EnvVars from 8.2.8 on: the catalog has no minor versions). It lists every method the OMV source "
+        "registers for the core services, the md plugin, and EnvVars, and none for other plugins; it is not a live "
+        "listing. The catalog never decides what omv_rpc may call; the call policy does.",
+        "read from the OMV source, not from a NAS: every registerMethod() call in the RPC service classes (rpc/*.inc "
+        "of deb/openmediavault, and deb/openmediavault-md) in openmediavault 7.x at 7.7.24 (commit fa3125f) and "
+        "master at 8.9.5 (commit 2bdfecb), for issue #86; before that it was hand-compiled from the listing in "
+        "docs/plans/v1.md and from memory. Only the method names were taken. Not a live listing and not generated "
+        "from a NAS; the lines hardware run 1 found missing were checked again in the source for issue #40",
         "low",
         status="simulator-only",
         note=(
@@ -681,7 +681,11 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
             "The script now reads every class, and those three lines stay. EnvVars came in 8.2.8 "
             "(openmediavault's changelog), which is why 8.2.7 lacked it. Every other catalog line of a service "
             "the NAS has was registered on 8.8.1. Not seen: the EmailNotification lines and the MdMgmt lines on "
-            "a NAS, the corrected catalog compared again (HARDWARE_VALIDATION.md step 6), and OMV 7."
+            "a NAS, the corrected catalog compared again (HARDWARE_VALIDATION.md step 6), and OMV 7. Issue #86 then "
+            "read the source again, in full, at 7.7.24 and 8.9.5: every earlier line is registered on the major it "
+            "is listed for (none was removed or moved), 83 lines (78 on OMV 7) and four services (Notification, "
+            "PerfStats, Rrd, and Syslog) were added, and no line has the `memory` flag now. Still not seen on a NAS: "
+            "whether each added method exists and behaves as named on a running OMV 7.7 or 8.9."
         ),
     ),
     Assumption(

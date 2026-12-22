@@ -311,7 +311,7 @@ async def omv_list_methods(
         listed.append(entry)
     return {
         "live": False,
-        "source": f"A catalog hand-compiled from the OMV source ({catalog.SOURCE[chosen]}), not a live listing.",
+        "source": f"A catalog compiled from the OMV source ({catalog.SOURCE[chosen]}), not a live listing.",
         "omv_major": chosen,
         "writes_enabled": settings.allow_writes,
         "services": listed,

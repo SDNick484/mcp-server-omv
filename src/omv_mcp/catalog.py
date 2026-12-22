@@ -1,26 +1,31 @@
 """The method catalog: which OMV RPC methods exist, per OMV major. Section 6 of docs/plans/v1.md.
 
 OMV has no RPC that lists its services or methods (section 3), so this is a catalog and not a live listing.
-ASSUMPTION O-CATALOG: it is hand-compiled from the OMV source listing in docs/plans/v1.md (sections 3 and 4, read
-in openmediavault 7.x at 7.7.24 and master at 8.8.1), plus methods of the same services added from memory of that
-source. It was not generated from a NAS, and HARDWARE_VALIDATION.md step 6 compares it with one. Hardware run 1 did,
-on OMV 8.2.7 and 8.8.1: five lines it found missing were not in the source either (``Apt.getSettings``,
-``Apt.setSettings``, ``FileSystemMgmt.mount``, ``FileSystemMgmt.umount``, ``FsTab.getList``) and were removed (issue
-#40). ``EnvVars`` came in OMV 8.2.8, so on 8.0 to 8.2.7 its four lines name methods the NAS lacks; the catalog has no
-minor versions, and ``omv_rpc`` refuses every ``EnvVars`` call anyway.
+ASSUMPTION O-CATALOG: it was read from the OpenMediaVault source, not from a NAS: every ``registerMethod(...)`` call
+in the RPC service classes (``engined/rpc/`` in ``deb/openmediavault``, plus ``deb/openmediavault-md`` for the md
+plugin's ``MdMgmt``), in openmediavault 7.x at 7.7.24 (commit fa3125f, 2026-03-24) and master at 8.9.5 (commit
+2bdfecb, 2026-12-22). Only method names were taken, with the major each one is registered on. The catalog covers the
+core services, the md plugin, and ``EnvVars`` (core since OMV 8); other plugins' services are not in it. It was not
+generated from a NAS, and HARDWARE_VALIDATION.md step 6 compares it with one. Hardware run 1 did, on OMV 8.2.7 and
+8.8.1: five lines it found missing were not in the source either (``Apt.getSettings``, ``Apt.setSettings``,
+``FileSystemMgmt.mount``, ``FileSystemMgmt.umount``, ``FsTab.getList``) and were removed (issue #40). ``EnvVars``
+came in OMV 8.2.8, so on 8.0 to 8.2.7 its lines name methods the NAS lacks; the catalog has no minor versions, and
+``omv_rpc`` refuses every ``EnvVars`` call anyway.
 
 ``omv_list_methods`` serves it, filtered by the services the NAS has, and says what it is. Nothing here decides
 whether a call is allowed: that is ``policy.check`` alone, and a method missing from the catalog is not refused
-for that reason (``omv_rpc`` may still call it, and the policy treats an unknown method as a write).
+for that reason (``omv_rpc`` may still call it, and the policy treats an unknown method as a write). Many lines are
+methods the policy refuses; the catalog says what OMV registers, and ``omv_rpc`` says what it will call.
 
 The data is ``_DATA`` below, one method per line, sorted by service::
 
-    Service.method              on both majors, named in the plan's source listing
+    Service.method              on both majors
     Service.method  8           on OMV 8 only (7: on OMV 7 only)
-    Service.method  memory      added from memory of the OMV source, not named in the plan; less certain
+    Service.method  memory      not confirmed in the source; less certain (no line has it today)
 
-``tests/test_catalog.py`` checks every line against the runner's name pattern and that every method a curated
-tool calls is here for both majors. A task that makes a tool call a method adds its line here.
+``tests/test_catalog.py`` checks every line against the runner's name pattern, that every method a curated
+tool calls is here for both majors, and the number of lines per major. A task that makes a tool call a method adds
+its line here.
 """
 
 from __future__ import annotations
@@ -37,56 +42,67 @@ MAJORS = (7, 8)
 # What the catalog was read from, per major: what omv_list_methods reports. ASSUMPTION O-CATALOG
 SOURCE: dict[int, str] = {
     7: "openmediavault 7.x at 7.7.24",
-    8: "openmediavault master at 8.8.1",
+    8: "openmediavault master at 8.9.5",
 }
 
 # One method per line; see the module docstring for the flags. Add a line, do not reflow.
 _DATA = """
 Apt.enumerateUpgraded
 Apt.getChangeLog
-Apt.getSoftwareSettings  memory
-Apt.getUpgradedList  memory
+Apt.getSoftwareSettings
+Apt.getUpdatesSettings
+Apt.getUpgradedList
 Apt.install
 Apt.setSoftwareSettings
+Apt.setUpdatesSettings
 Apt.update
 Apt.upgrade
 Apt.upload
-CertificateMgmt.create  memory
-CertificateMgmt.createSsh  memory
-CertificateMgmt.delete  memory
-CertificateMgmt.deleteSsh  memory
-CertificateMgmt.get  memory
-CertificateMgmt.getDetail  memory
-CertificateMgmt.getList  memory
-CertificateMgmt.getSsh  memory
-CertificateMgmt.getSshList  memory
-CertificateMgmt.set  memory
-CertificateMgmt.setSsh  memory
+CertificateMgmt.copySshId
+CertificateMgmt.create
+CertificateMgmt.createSsh
+CertificateMgmt.delete
+CertificateMgmt.deleteSsh
+CertificateMgmt.get
+CertificateMgmt.getDetail
+CertificateMgmt.getList
+CertificateMgmt.getSsh
+CertificateMgmt.getSshList
+CertificateMgmt.set
+CertificateMgmt.setSsh
 Config.applyChanges
 Config.applyChangesBg
 Config.delete
 Config.get
+Config.getlist
 Config.isDirty
 Config.revertChanges
+Config.revertChangesBg
 Config.set
-Cron.delete  memory
+Cron.delete
 Cron.execute
-Cron.get  memory
-Cron.getList  memory
-Cron.set  memory
+Cron.get
+Cron.getList
+Cron.set
 DiskMgmt.enumerateDevices
-DiskMgmt.getHdParm  memory
-DiskMgmt.getList  memory
-DiskMgmt.rescan  memory
-DiskMgmt.setHdParm  memory
+DiskMgmt.getHdParm
+DiskMgmt.getList
+DiskMgmt.getListBg
+DiskMgmt.rescan
+DiskMgmt.setHdParm
 DiskMgmt.wipe
 EmailNotification.get
-EmailNotification.sendTestEmail  memory
-EmailNotification.set  memory
-EnvVars.delete  8 memory
-EnvVars.get  8 memory
-EnvVars.getList  8 memory
-EnvVars.set  8 memory
+EmailNotification.sendTestEmail
+EmailNotification.set
+EnvVars.apply  8
+EnvVars.applyBg  8
+EnvVars.delete  8
+EnvVars.enumerate  8
+EnvVars.get  8
+EnvVars.getList  8
+EnvVars.set  8
+Exec.attach
+Exec.enumerate
 Exec.getOutput
 Exec.isRunning
 Exec.stop
@@ -94,147 +110,219 @@ FileSystemMgmt.create
 FileSystemMgmt.createBtrfs
 FileSystemMgmt.enumerateFilesystems
 FileSystemMgmt.enumerateMountedFilesystems
-FileSystemMgmt.getCandidates  memory
-FileSystemMgmt.getList  memory
+FileSystemMgmt.getCandidates
+FileSystemMgmt.getCandidatesBg
+FileSystemMgmt.getDetails
+FileSystemMgmt.getList
+FileSystemMgmt.getListBg
+FileSystemMgmt.getMountCandidates
 FileSystemMgmt.grow
+FileSystemMgmt.hasFilesystem
+FileSystemMgmt.setMountPoint
 FileSystemMgmt.umountByDir
 FileSystemMgmt.umountByFsName
-FolderBrowser.get  memory
+FolderBrowser.get
 FsTab.delete
-FsTab.enumerateEntries  memory
-FsTab.get  memory
+FsTab.enumerateEntries
+FsTab.get
+FsTab.getByDir
+FsTab.getByFsName
 FsTab.set
-Iptables.getRules  memory
-Iptables.getRules6  memory
-Iptables.setRules  memory
-Iptables.setRules6  memory
+Iptables.deleteRule
+Iptables.getRule
+Iptables.getRules
+Iptables.getRules6
+Iptables.setRule
+Iptables.setRules
+Iptables.setRules6
 LogFile.clear
 LogFile.getContent
-LogFile.getList  memory
-MdMgmt.add  memory
-MdMgmt.create  memory
-MdMgmt.delete  memory
+LogFile.getList
+MdMgmt.add
+MdMgmt.create
+MdMgmt.delete
 MdMgmt.enumerateDevices
-MdMgmt.getCandidates  memory
+MdMgmt.get
+MdMgmt.getCandidates
 MdMgmt.getDetail
 MdMgmt.getList
-MdMgmt.grow  memory
-MdMgmt.remove  memory
+MdMgmt.getSlaves
+MdMgmt.grow
+MdMgmt.remove
 MdMgmt.setSyncAction  8
 NFS.deleteShare
 NFS.getSettings
-NFS.getShare  memory
+NFS.getShare
 NFS.getShareList
-NFS.setSettings  memory
+NFS.getStats
+NFS.setSettings
 NFS.setShare
-Network.deleteInterface  memory
-Network.enumerateConfiguredDevices  memory
-Network.enumerateDevices  memory
-Network.getBondIface  memory
-Network.getBridgeIface  memory
-Network.getEthernetIface  memory
-Network.getGeneralSettings  memory
-Network.getInterfaceList  memory
-Network.getVlanIface  memory
-Network.getWirelessIface  memory
-Network.setBondIface  memory
-Network.setBridgeIface  memory
-Network.setEthernetIface  memory
-Network.setGeneralSettings  memory
-Network.setVlanIface  memory
-Network.setWirelessIface  memory
+Network.deleteInterface
+Network.enumerateBondSlaves
+Network.enumerateBridgeSlaves
+Network.enumerateConfiguredDevices
+Network.enumerateDevices
+Network.enumerateDevicesList
+Network.getBondIface
+Network.getBridgeIface
+Network.getEthernetCandidates
+Network.getEthernetIface
+Network.getGeneralSettings
+Network.getInformation
+Network.getInterface
+Network.getInterfaceList
+Network.getProxy
+Network.getVlanCandidates
+Network.getVlanIface
+Network.getWirelessCandidates
+Network.getWirelessIface
+Network.identify
+Network.setBondIface
+Network.setBridgeIface
+Network.setEthernetIface
+Network.setGeneralSettings
+Network.setProxy
+Network.setVlanIface
+Network.setWirelessIface
+Notification.get
+Notification.getList
+Notification.isEnabled
+Notification.set
+Notification.setList
+PerfStats.get
+PerfStats.set
 Plugin.enumeratePlugins
-Plugin.getList  memory
+Plugin.getList
 Plugin.install
 Plugin.remove
 Plugin.upload
-PowerMgmt.deleteScheduledJob  memory
+PowerMgmt.deleteScheduledJob
+PowerMgmt.enumerateStandbyModes
 PowerMgmt.executeScheduledJob
-PowerMgmt.get  memory
-PowerMgmt.getScheduleList  memory
-PowerMgmt.getScheduledJob  memory
-PowerMgmt.set  memory
+PowerMgmt.get
+PowerMgmt.getScheduleList
+PowerMgmt.getScheduledJob
+PowerMgmt.set
 PowerMgmt.setScheduledJob
-Quota.get  memory
+Quota.delete
+Quota.get
+Quota.getByTypeName
 Quota.set
+Quota.setByTypeName
+Rrd.generate
+Rrd.getGraph
 Rsync.delete
 Rsync.execute
-Rsync.get  memory
-Rsync.getList  memory
+Rsync.get
+Rsync.getList
 Rsync.set
-Rsyncd.deleteModule  memory
-Rsyncd.getModule  memory
-Rsyncd.getModuleList  memory
+Rsyncd.deleteModule
+Rsyncd.getModule
+Rsyncd.getModuleList
 Rsyncd.getSettings
 Rsyncd.setModule
-Rsyncd.setSettings  memory
+Rsyncd.setSettings
 SMB.deleteShare
 SMB.emptyRecycleBin
 SMB.getSettings
-SMB.getShare  memory
+SMB.getShare
 SMB.getShareList
-SMB.setSettings  memory
+SMB.getStats
+SMB.setSettings
 SMB.setShare
 SSH.get
+SSH.getStats
 SSH.set
 Services.getStatus
+ShareMgmt.copyPrivileges
+ShareMgmt.createScheduledSnapshotTask
+ShareMgmt.createSnapshot
 ShareMgmt.delete
 ShareMgmt.deleteSnapshot
+ShareMgmt.enumerateAllScheduledSnapshotTasks
+ShareMgmt.enumerateAllSnapshots
+ShareMgmt.enumerateScheduledSnapshotTasks
 ShareMgmt.enumerateSharedFolders
-ShareMgmt.get  memory
+ShareMgmt.enumerateSnapshots
+ShareMgmt.fromSnapshot
+ShareMgmt.get
 ShareMgmt.getCandidates
-ShareMgmt.getFileACL  memory
+ShareMgmt.getFileACL
 ShareMgmt.getList
-ShareMgmt.getPath  memory
-ShareMgmt.getPrivileges  memory
+ShareMgmt.getPath
+ShareMgmt.getPrivileges
+ShareMgmt.getPrivilegesByRole
+ShareMgmt.getSnapshotLifecycle
 ShareMgmt.restoreSnapshot
 ShareMgmt.set
 ShareMgmt.setFileACL
-ShareMgmt.setPrivileges  memory
-Smart.deleteScheduledTest  memory
+ShareMgmt.setPrivileges
+ShareMgmt.setPrivilegesByRole
+ShareMgmt.setSnapshotLifecycle
+Smart.deleteScheduledTest
+Smart.enumerateDevices
+Smart.enumerateMonitoredDevices
 Smart.executeScheduledTest
 Smart.getAttributes
+Smart.getDeviceSettings
+Smart.getExtendedInformation
 Smart.getInformation
 Smart.getList
+Smart.getListBg
 Smart.getScheduleList
-Smart.getScheduledTest  memory
+Smart.getScheduledTest
 Smart.getSelfTestLogs
-Smart.getSettings  memory
-Smart.setScheduledTest  memory
-Smart.setSettings  memory
+Smart.getSettings
+Smart.setDeviceSettings
+Smart.setScheduledTest
+Smart.setSettings
+Syslog.getSettings
+Syslog.setSettings
 System.getCpuGovernors  8
+System.getCpuStats
 System.getDiagnosticReport
 System.getInformation
-System.getShells  memory
-System.getTimeSettings  memory
-System.getTimeZoneList  memory
+System.getShells
+System.getTimeSettings
+System.getTimeZoneList
+System.getTopInfo
 System.hibernate
 System.noop
 System.reboot
 System.setDate
-System.setTimeSettings  memory
+System.setTimeSettings
 System.shutdown
 System.standby
 System.suspend
 UserMgmt.authUser
-UserMgmt.deleteGroup  memory
-UserMgmt.deleteUser  memory
-UserMgmt.enumerateAllGroups  memory
-UserMgmt.enumerateAllUsers  memory
-UserMgmt.enumerateGroups  memory
-UserMgmt.enumerateUsers  memory
-UserMgmt.getGroup  memory
-UserMgmt.getGroupList  memory
-UserMgmt.getSettings  memory
-UserMgmt.getUser  memory
-UserMgmt.getUserList  memory
-UserMgmt.importGroups  memory
-UserMgmt.importUsers  memory
-UserMgmt.setGroup  memory
-UserMgmt.setPasswordByContext  memory
-UserMgmt.setSettings  memory
-UserMgmt.setUser  memory
-WebGui.getSettings  memory
+UserMgmt.deleteGroup
+UserMgmt.deleteUser
+UserMgmt.enumerateAllGroups
+UserMgmt.enumerateAllUsers
+UserMgmt.enumerateGroups
+UserMgmt.enumerateSystemGroups
+UserMgmt.enumerateSystemUsers
+UserMgmt.enumerateUsers
+UserMgmt.getGroup
+UserMgmt.getGroupList
+UserMgmt.getSettings
+UserMgmt.getUser
+UserMgmt.getUserByContext
+UserMgmt.getUserList
+UserMgmt.importGroups
+UserMgmt.importUsers
+UserMgmt.setGroup
+UserMgmt.setPasswordByContext
+UserMgmt.setSettings
+UserMgmt.setUser
+UserMgmt.setUserByContext
+UserMgmt.verifyChallenge  8
+WebGui.clearLocalStorageItems
+WebGui.dismissWelcomeMessage
+WebGui.getAutoLogoutSettings  8
+WebGui.getLocalStorageItems
+WebGui.getSettings
+WebGui.setLocalStorageItem
 WebGui.setSettings
 """
 

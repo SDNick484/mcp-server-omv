@@ -136,6 +136,18 @@ SENSITIVE = [
     ("Network", "getWirelessIface"),  # finding 4: the Wi-Fi passphrase
     ("Network", "enumerateConfiguredDevices"),
     ("Network", "getInterfaceList"),
+    # Issue #86: the one-device read and every alias OMV answers with it (a Wi-Fi device's passphrase), the proxy
+    # passwords, and the other methods that hand out configured devices or accounts.
+    ("Network", "getInterface"),
+    ("Network", "getEthernetIface"),
+    ("Network", "getBondIface"),
+    ("Network", "getBridgeIface"),
+    ("Network", "getVlanIface"),
+    ("Network", "getProxy"),
+    ("UserMgmt", "getUserByContext"),
+    ("UserMgmt", "enumerateSystemUsers"),
+    ("UserMgmt", "enumerateSystemGroups"),
+    ("Config", "getlist"),
 ]
 
 
@@ -297,6 +309,7 @@ PLAN_DENY = [
     ("destruction", "FileSystemMgmt", "umount"),  # issue 27, finding 7
     ("destruction", "FsTab", "set"),
     ("destruction", "FsTab", "delete"),
+    ("destruction", "FileSystemMgmt", "setMountPoint"),  # issue 86: FsTab.set as one call
     ("destruction", "MdMgmt", "create"),
     ("destruction", "MdMgmt", "delete"),
     ("destruction", "MdMgmt", "setSyncAction"),
@@ -304,11 +317,14 @@ PLAN_DENY = [
     ("destruction", "ShareMgmt", "deleteSnapshot"),
     ("destruction", "ShareMgmt", "restoreSnapshot"),
     ("destruction", "ShareMgmt", "setFileACL"),
+    ("destruction", "ShareMgmt", "setSnapshotLifecycle"),  # issue 86: an hourly job deletes old snapshots
     ("destruction", "SMB", "deleteShare"),
     ("destruction", "NFS", "deleteShare"),
     ("destruction", "SMB", "emptyRecycleBin"),
     ("destruction", "LogFile", "clear"),
     ("destruction", "Quota", "set"),
+    ("destruction", "Quota", "setByTypeName"),  # issue 86
+    ("destruction", "Quota", "delete"),
     ("availability", "System", "reboot"),
     ("availability", "System", "shutdown"),
     ("availability", "System", "standby"),
@@ -325,6 +341,17 @@ PLAN_DENY = [
     ("internal-changes", "Config", "applyChanges"),
     ("internal-changes", "Config", "applyChangesBg"),
     ("internal-changes", "Config", "revertChanges"),
+    ("internal-changes", "Config", "revertChangesBg"),  # issue 86
+    ("command", "ShareMgmt", "createScheduledSnapshotTask"),  # issue 86: a root cron job
+    ("sensitive", "Syslog", "setSettings"),  # issue 86: sends the log lines to a host the caller names
+    ("packages", "Apt", "setUpdatesSettings"),  # issue 86
+    ("accounts", "CertificateMgmt", "copySshId"),
+    ("accounts", "UserMgmt", "setUserByContext"),
+    ("accounts", "UserMgmt", "verifyChallenge"),
+    ("command", "EnvVars", "apply"),
+    ("command", "EnvVars", "applyBg"),
+    ("internal-jobs", "Exec", "attach"),
+    ("internal-jobs", "Exec", "enumerate"),
 ]
 NOT_IN_V1 = {"command", "packages", "accounts", "destruction", "availability"}
 
@@ -1049,3 +1076,108 @@ def test_writes_off_is_said_first():
 def test_rule_8_checks_are_one_per_line_and_name_rpc_writes():
     for service, method in policy.RPC_PARAMS:
         assert service in RPC_WRITES and (method == "*" or policy.NAME.fullmatch(method))
+
+
+# --- issue 86: the methods the catalog gained, as the policy sorts them -----------------------------------
+# Reads of the new catalog lines that were judged safe: each is allowed in every mode, to omv_rpc as well when its
+# service is in RPC_READS. The reason for each is in the pull request, one line apiece.
+NEW_SAFE_READS = [
+    ("Apt", "getUpdatesSettings"),
+    ("FileSystemMgmt", "getDetails"),
+    ("FileSystemMgmt", "getMountCandidates"),
+    ("FileSystemMgmt", "hasFilesystem"),
+    ("NFS", "getStats"),
+    ("SMB", "getStats"),
+    ("SSH", "getStats"),
+    ("Network", "enumerateBondSlaves"),
+    ("Network", "enumerateBridgeSlaves"),
+    ("Network", "enumerateDevicesList"),
+    ("Network", "getEthernetCandidates"),
+    ("Network", "getInformation"),
+    ("Network", "getVlanCandidates"),
+    ("Network", "getWirelessCandidates"),
+    ("PowerMgmt", "enumerateStandbyModes"),
+    ("ShareMgmt", "enumerateAllScheduledSnapshotTasks"),
+    ("ShareMgmt", "enumerateAllSnapshots"),
+    ("ShareMgmt", "enumerateScheduledSnapshotTasks"),
+    ("ShareMgmt", "enumerateSnapshots"),
+    ("ShareMgmt", "getPrivilegesByRole"),
+    ("ShareMgmt", "getSnapshotLifecycle"),
+    ("Smart", "enumerateDevices"),
+    ("Smart", "enumerateMonitoredDevices"),
+    ("Smart", "getDeviceSettings"),
+    ("Smart", "getExtendedInformation"),
+    ("System", "getCpuStats"),
+    ("System", "getTopInfo"),
+]
+
+
+@pytest.mark.parametrize("service, method", NEW_SAFE_READS)
+@pytest.mark.parametrize("writes", [False, True])
+def test_a_new_catalog_read_judged_safe_is_a_read(service, method, writes):
+    for origin in (Origin.TOOL, Origin.RPC):
+        decision = check(service, method, {}, writes, origin=origin)
+        assert decision.allowed and decision.kind == "read", (origin, decision.reason)
+
+
+# Reads that no origin but a curated tool may make (the service is not in RPC_READS), and that are not secret.
+NEW_TOOL_ONLY_READS = [
+    ("EnvVars", "enumerate"),
+    ("FsTab", "getByDir"),
+    ("FsTab", "getByFsName"),
+    ("Iptables", "getRule"),
+    ("MdMgmt", "get"),
+    ("MdMgmt", "getSlaves"),
+    ("Notification", "get"),
+    ("Notification", "getList"),
+    ("Notification", "isEnabled"),
+    ("PerfStats", "get"),
+    ("Quota", "getByTypeName"),
+    ("Rrd", "getGraph"),
+    ("Syslog", "getSettings"),
+    ("WebGui", "getAutoLogoutSettings"),
+    ("WebGui", "getLocalStorageItems"),
+]
+
+
+@pytest.mark.parametrize("service, method", NEW_TOOL_ONLY_READS)
+def test_a_new_read_of_a_non_core_service_is_a_read_for_tools_and_refused_to_omv_rpc(service, method):
+    assert service not in RPC_READS
+    assert check(service, method, {}, False).kind == "read"
+    decision = check(service, method, {}, True, origin=Origin.RPC)
+    assert not decision.allowed and decision.group == policy.RPC_READ_REFUSED
+
+
+def catalog_background_methods() -> list[tuple[str, str]]:
+    from omv_mcp.catalog import METHODS
+
+    return [(m.service, m.method) for m in METHODS if m.method.endswith("Bg")]
+
+
+def test_the_catalog_has_background_methods_to_check():
+    # If the catalog lost them, the test below would pass on nothing.
+    assert ("DiskMgmt", "getListBg") in catalog_background_methods()
+    assert ("Smart", "getListBg") in catalog_background_methods()
+
+
+@pytest.mark.parametrize("service, method", catalog_background_methods())
+def test_a_background_method_is_never_a_read_whatever_its_prefix(service, method):
+    # getListBg starts with "get" but starts a job on the NAS: with writes off it is refused, for every origin.
+    assert not is_read(service, method)
+    for origin in ALL_ORIGINS:
+        decision = check(service, method, {}, False, origin=origin)
+        assert not decision.allowed and decision.kind in ("write", "denied"), (origin, decision)
+
+
+def test_a_snapshot_is_a_write_that_omv_rpc_may_stage_with_writes_on():
+    for method in ("createSnapshot", "fromSnapshot", "copyPrivileges", "setPrivilegesByRole"):
+        assert not check("ShareMgmt", method, {}, False, origin=Origin.RPC).allowed
+        on = check("ShareMgmt", method, {}, True, origin=Origin.RPC)
+        assert on.allowed and on.kind == "write", method
+
+
+def test_nothing_the_catalog_lists_as_a_read_is_in_the_issue_86_refusals():
+    # The refusals above must hold for the read-looking spellings too, in any case.
+    for service, method in (("Network", "getProxy"), ("Network", "getInterface"), ("Network", "getVlanIface")):
+        for spelling in (method, method.lower(), method.upper()):
+            assert not check(service, spelling, {}, True).allowed, (service, spelling)
