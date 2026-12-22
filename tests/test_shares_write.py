@@ -744,7 +744,7 @@ async def test_first_use_case_folder_smb_share_pending_apply(nas, writes_on):
         folder = await call(c, "omv_create_shared_folder", name="photos", filesystem="data1", comment="Pictures")
         share = await call(c, "omv_create_smb_share", shared_folder="photos")
         pending = await call(c, "omv_get_pending_changes")
-        applied = await call(c, "omv_apply_changes")
+        applied = await call(c, "omv_apply_changes", **{k: pending[k] for k in ("modules", "staged_by_this_server")})
         after = await call(c, "omv_get_pending_changes")
         listed = await call(c, "omv_list_shared_folders")
 

@@ -71,6 +71,15 @@ async def refused(c: Client, tool: str, **args: Any) -> str:
     return text
 
 
+SAMBA: dict[str, Any] = {"modules": ["samba"], "staged_by_this_server": []}
+
+
+async def shown(c: Client) -> dict[str, Any]:
+    """omv_apply_changes's arguments: what omv_get_pending_changes returns, passed on."""
+    pending = await call(c, "omv_get_pending_changes")
+    return {key: pending[key] for key in SAMBA}
+
+
 def change_calls(nas: StagingNas) -> list[tuple[str, str]]:
     return [(s, m) for s, m, _ in nas.calls if s == "Config"]
 
@@ -163,14 +172,14 @@ async def test_apply_is_costly_and_asks_with_its_sentence():
 async def test_apply_with_writes_off_refuses_and_sends_nothing(nas):
     nas.dirty = ["samba"]
     async with Client(server.mcp, elicitation_callback=YES) as c:
-        text = await refused(c, "omv_apply_changes")
+        text = await refused(c, "omv_apply_changes", **SAMBA)
     assert "OMV_ALLOW_WRITES=1" in text and text.endswith(".") and ". " not in text
     assert nas.calls == []
 
 
 async def test_apply_refuses_when_nothing_is_pending(nas, writes_on):
     async with Client(server.mcp, elicitation_callback=YES) as c:
-        text = await refused(c, "omv_apply_changes")
+        text = await refused(c, "omv_apply_changes", **SAMBA)
     assert "Nothing is pending, so there is nothing to apply" in text
     assert change_calls(nas) == []
 
@@ -186,7 +195,7 @@ async def test_apply_follows_the_job_to_its_end(nas, writes_on):
         out("Restarting smbd\n", 48, False),
     )
     async with Client(server.mcp, elicitation_callback=YES) as c:
-        result = await call(c, "omv_apply_changes")
+        result = await call(c, "omv_apply_changes", **await shown(c))
         job = await call(c, "omv_get_job", job_id=result["job"])
     assert result["outcome"] == "applied" and result["pending"] == []
     assert result["detail"] == "Applied: OMV finished applying the pending changes."
@@ -209,7 +218,7 @@ async def test_a_failed_apply_reports_the_error_and_leaves_pending_as_omv_says(n
             out("Updating samba...\n", 18, True),
             nas.rpc_error("Exec", "getOutput", 500, message),
         )
-        result = await call(c, "omv_apply_changes")
+        result = await call(c, "omv_apply_changes", **await shown(c))
         pending = await call(c, "omv_get_pending_changes")
     assert result["outcome"] == "failed" and result["pending"] == ["samba"]
     assert result["lines"][0] == "Updating samba..." and message in result["lines"][-1]
@@ -223,10 +232,10 @@ async def test_an_apply_that_outlasts_the_wait_returns_its_job(nas, writes_on, m
     nas.answer("Exec", "getOutput", out("", 0, True))
     async with Client(server.mcp, elicitation_callback=YES) as c:
         await call(c, "omv_create_smb_share", shared_folder="scratch")
-        result = await call(c, "omv_apply_changes")
+        result = await call(c, "omv_apply_changes", **await shown(c))
         assert result["outcome"] == "running" and result["pending"] == ["samba"]
         assert f"omv_get_job {result['job']}" in result["detail"]
-        again = await refused(c, "omv_apply_changes")  # one apply at a time
+        again = await refused(c, "omv_apply_changes", **await shown(c))  # one apply at a time
         assert "apply_changes job is already running" in again
         still = await call(c, "omv_get_pending_changes")
         assert still["staged_by_this_server"] == [SMB_LINE]
@@ -242,7 +251,7 @@ async def test_apply_dry_run_sends_nothing(nas, writes_on, monkeypatch):
     monkeypatch.setenv("OMV_DRY_RUN", "1")
     nas.dirty = ["nfs"]
     async with Client(server.mcp, elicitation_callback=YES) as c:
-        result = await call(c, "omv_apply_changes")
+        result = await call(c, "omv_apply_changes", **await shown(c))
     assert result == {
         "outcome": "dry_run",
         "detail": "Dry run: this would apply every pending change (Config.applyChangesBg), and sent nothing.",
@@ -261,16 +270,76 @@ async def test_apply_not_confirmed_sends_nothing(nas, writes_on, answer):
         return await answer(context, params)
 
     async with Client(server.mcp, elicitation_callback=recording) as c:
-        text = await refused(c, "omv_apply_changes")
+        text = await refused(c, "omv_apply_changes", **SAMBA)
     assert text.endswith(remote.NOT_CONFIRMED)
     assert asked and asked[0].startswith("Apply every pending configuration change on the NAS now?")
     assert nas.calls == []
 
 
+async def test_the_prompt_shows_what_will_be_applied(nas, writes_on):
+    nas.dirty = ["nfs"]  # changed in the web interface
+    nas.answer("Exec", "getOutput", out("Done\n", 5, False))
+    asked: list[str] = []
+    async with Client(server.mcp, elicitation_callback=answering("accept", True, asked)) as c:
+        await call(c, "omv_create_smb_share", shared_folder="scratch", guest="allow")
+        result = await call(c, "omv_apply_changes", **await shown(c))
+    assert result["outcome"] == "applied" and len(asked) == 1
+    assert '"modules":["nfs","samba"]' in asked[0]
+    for part in ("omv_create_smb_share", "scratch", "guest", "allow"):
+        assert part in asked[0]
+
+
+async def test_apply_needs_the_pending_changes_as_arguments(nas, writes_on):
+    nas.dirty = ["samba"]
+    asked: list[str] = []
+    async with Client(server.mcp, elicitation_callback=answering("accept", True, asked)) as c:
+        for args in ({}, {"modules": ["samba"]}, {"staged_by_this_server": []}):
+            assert "Field required" in await refused(c, "omv_apply_changes", **args)
+    assert asked == [] and change_calls(nas) == []
+
+
+@pytest.mark.parametrize("wrong", [{"modules": []}, {"modules": ["samba", "nfs"]}, {"staged_by_this_server": ["x"]}])
+async def test_apply_refuses_what_is_not_pending(nas, writes_on, wrong):
+    async with Client(server.mcp, elicitation_callback=YES) as c:
+        await call(c, "omv_create_smb_share", shared_folder="scratch")
+        text = await refused(c, "omv_apply_changes", **{**await shown(c), **wrong})
+        assert "Nothing was applied" in text and "omv_get_pending_changes again" in text
+        assert (await shown(c))["staged_by_this_server"] == [SMB_LINE]
+    assert change_calls(nas) == []
+
+
+@pytest.mark.parametrize("where", ["here", "elsewhere"])
+async def test_a_change_made_while_the_person_decides_is_not_applied(nas, writes_on, where):
+    async with Client(server.mcp) as other:
+
+        async def changes_meanwhile(context: Any, params: Any) -> ElicitResult:
+            if where == "here":
+                await call(other, "omv_create_shared_folder", name="photos", filesystem="data1")
+            else:
+                nas.dirty.append("nfs")
+            return ElicitResult(action="accept", content={"confirm": True})
+
+        async with Client(server.mcp, elicitation_callback=changes_meanwhile) as c:
+            await call(c, "omv_create_smb_share", shared_folder="scratch")
+            assert "Nothing was applied" in await refused(c, "omv_apply_changes", **await shown(c))
+    assert change_calls(nas) == []
+
+
+async def test_lines_past_the_journals_end_are_counted(nas, writes_on, monkeypatch):
+    monkeypatch.setattr(changes, "MAX_JOURNAL", 1)
+    async with Client(server.mcp) as c:
+        await call(c, "omv_create_shared_folder", name="photos", filesystem="data1")
+        await call(c, "omv_create_smb_share", shared_folder="scratch")
+        lines = (await shown(c))["staged_by_this_server"]
+        await call(c, "omv_revert_changes")
+        assert (await shown(c))["staged_by_this_server"] == []
+    assert lines == ["(1 earlier changes by this server are pending and not listed)", SMB_LINE]
+
+
 async def test_apply_from_an_app_that_cannot_ask_is_refused(nas, writes_on):
     nas.dirty = ["samba"]
     async with Client(server.mcp) as c:
-        text = await refused(c, "omv_apply_changes")
+        text = await refused(c, "omv_apply_changes", **SAMBA)
     assert text.endswith(remote.CANT_ASK)
     assert nas.calls == []
 
