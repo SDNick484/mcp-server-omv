@@ -538,6 +538,39 @@ async def test_every_catalog_method_is_labelled_by_the_policy(fake_runner, monke
     assert after["ShareMgmt"]["read"] == [] and "getList" in after["ShareMgmt"]["refused"]
 
 
+async def test_the_new_catalog_lines_are_split_as_the_policy_sorts_them(fake_runner):
+    # Issue 86: a snapshot listing is a read, a snapshot is a write, and the lines that return secrets or start
+    # work that v1 does not offer are refused. Each label is policy.check's answer, as the test above proves.
+    error, answer = await call("omv_list_methods", {"major": 8})
+    assert not error, answer
+    services = by_service(answer)
+    for method in ("enumerateSnapshots", "enumerateAllSnapshots", "getSnapshotLifecycle", "getPrivilegesByRole"):
+        assert method in services["ShareMgmt"]["read"], method
+    for method in ("createSnapshot", "fromSnapshot", "copyPrivileges"):
+        assert method in services["ShareMgmt"]["write"], method
+    for method in ("createScheduledSnapshotTask", "setSnapshotLifecycle"):
+        assert method in services["ShareMgmt"]["refused"], method
+    for method in ("getProxy", "getInterface", "getEthernetIface", "getBondIface", "setProxy", "identify"):
+        assert method in services["Network"]["refused"], method
+    assert "getListBg" in services["Smart"]["write"] and "getListBg" not in services["Smart"]["read"]
+    assert "getListBg" in services["DiskMgmt"]["refused"]
+    assert {"Notification", "PerfStats", "Rrd", "Syslog"} <= set(services)
+    # Syslog is a core service, but not one omv_rpc reads or writes.
+    assert services["Syslog"]["read"] == [] and services["Syslog"]["write"] == []
+
+
+async def test_omv_rpc_reads_a_snapshot_listing_and_refuses_the_proxy_settings(fake_runner):
+    fake_runner.answer("ShareMgmt", "enumerateSnapshots", [{"name": "roms_20261222T010000"}])
+    error, answer = await rpc_call("ShareMgmt", "enumerateSnapshots", {"uuid": "fa4b1c66-ef79-11e5-87a0-0002b3a176b4"})
+    assert not error and answer["kind"] == "read", answer
+    assert answer["result"] == [{"name": "roms_20261222T010000"}]
+    sent = len(fake_runner.calls)
+    for service, method in (("Network", "getProxy"), ("Network", "getInterface"), ("Syslog", "setSettings")):
+        error, text = await rpc_call(service, method, {})
+        assert error and "refused" in text, (service, method, text)
+    assert len(fake_runner.calls) == sent  # nothing was sent for the refusals
+
+
 async def test_the_service_filter_ignores_case(fake_runner):
     error, answer = await call("omv_list_methods", {"service": "smart"})
     assert not error and [s["service"] for s in answer["services"]] == ["Smart"]

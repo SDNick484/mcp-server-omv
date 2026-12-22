@@ -146,6 +146,75 @@ def test_the_omv8_only_methods_from_the_plan_are_only_on_8():
     assert "EnvVars" in catalog.services(8) and "EnvVars" not in catalog.services(7)
 
 
+# Counted from the OpenMediaVault source for issue #86 (openmediavault 7.x at 7.7.24 and master at 8.9.5): the
+# registerMethod() calls of the core services, MdMgmt, and EnvVars. A dropped or doubled line changes the count.
+LINES = {7: 266, 8: 277}
+SERVICE_COUNT = {7: 32, 8: 33}
+
+
+@pytest.mark.parametrize("major", MAJORS)
+def test_the_catalog_has_every_line_the_source_registers(major):
+    assert len(catalog.names(major)) == LINES[major]
+    assert len(catalog.services(major)) == SERVICE_COUNT[major]
+
+
+def test_no_line_is_marked_as_from_memory_now_that_the_source_was_read():
+    assert not [m.name for m in METHODS if m.from_memory]
+
+
+def test_the_services_the_first_catalog_lacked_are_there_for_both_majors():
+    for major in MAJORS:
+        services = catalog.services(major)
+        for service in ("Notification", "PerfStats", "Rrd", "Syslog"):
+            assert service in services, (major, service)
+        assert services["Syslog"] == ["getSettings", "setSettings"]
+        assert services["Rrd"] == ["generate", "getGraph"]
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "ShareMgmt.enumerateSnapshots",
+        "ShareMgmt.createSnapshot",
+        "Network.getProxy",
+        "Smart.getListBg",
+        "Config.getlist",  # OMV registers this one with a lower-case l; case matters
+        "Config.revertChangesBg",
+        "Exec.attach",
+        "System.getTopInfo",
+        "SMB.getStats",
+    ],
+)
+@pytest.mark.parametrize("major", MAJORS)
+def test_a_method_added_from_the_source_is_on_both_majors(name, major):
+    service, method = name.split(".")
+    assert catalog.has(major, service, method)
+
+
+@pytest.mark.parametrize("name", ["Config.getList", "Smart.getlistbg"])
+def test_a_wrong_case_spelling_is_not_in_the_catalog(name):
+    service, method = name.split(".")
+    assert not any(catalog.has(major, service, method) for major in MAJORS)
+
+
+def test_the_methods_only_on_omv_8_are_the_ones_the_source_has_there_only():
+    only8 = {m.name for m in METHODS if m.majors == {8}}
+    assert only8 == {
+        "EnvVars.apply",
+        "EnvVars.applyBg",
+        "EnvVars.delete",
+        "EnvVars.enumerate",
+        "EnvVars.get",
+        "EnvVars.getList",
+        "EnvVars.set",
+        "MdMgmt.setSyncAction",
+        "System.getCpuGovernors",
+        "UserMgmt.verifyChallenge",
+        "WebGui.getAutoLogoutSettings",
+    }
+    assert not {m.name for m in METHODS if m.majors == {7}}
+
+
 def test_names_and_services_agree():
     for major in MAJORS:
         flat = [f"{s}.{m}" for s, methods in catalog.services(major).items() for m in methods]

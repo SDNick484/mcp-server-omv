@@ -135,6 +135,7 @@ DENY: tuple[Deny, ...] = (
     Deny("internal-changes", "Config", "applyChanges"),
     Deny("internal-changes", "Config", "applyChangesBg"),
     Deny("internal-changes", "Config", "revertChanges"),
+    Deny("internal-changes", "Config", "revertChangesBg"),
     Deny("command", "Cron", "*", writes_only=True),
     Deny("command", "Cron", "execute"),
     Deny("command", "Config", "set"),
@@ -146,6 +147,7 @@ DENY: tuple[Deny, ...] = (
     Deny("command", "PowerMgmt", "executeScheduledJob"),
     Deny("command", "EnvVars", "*", writes_only=True),
     Deny("command", "Rsyncd", "setModule"),
+    Deny("command", "ShareMgmt", "createScheduledSnapshotTask"),  # adds a cron job that runs as root
     Deny("packages", "Apt", "install"),
     Deny("packages", "Apt", "upgrade"),
     Deny("packages", "Apt", "upload"),
@@ -165,6 +167,7 @@ DENY: tuple[Deny, ...] = (
     Deny("destruction", "FileSystemMgmt", "umountByFsName"),
     Deny("destruction", "FileSystemMgmt", "umountByDir"),
     Deny("destruction", "FileSystemMgmt", "umount"),
+    Deny("destruction", "FileSystemMgmt", "setMountPoint"),  # FsTab.set, as one call
     Deny("destruction", "FsTab", "set"),
     Deny("destruction", "FsTab", "delete"),
     Deny("destruction", "MdMgmt", "*", writes_only=True),
@@ -172,11 +175,14 @@ DENY: tuple[Deny, ...] = (
     Deny("destruction", "ShareMgmt", "deleteSnapshot"),
     Deny("destruction", "ShareMgmt", "restoreSnapshot"),
     Deny("destruction", "ShareMgmt", "setFileACL"),
+    Deny("destruction", "ShareMgmt", "setSnapshotLifecycle"),  # turns on the hourly deletion of old snapshots
     Deny("destruction", "SMB", "deleteShare"),
     Deny("destruction", "NFS", "deleteShare"),
     Deny("destruction", "SMB", "emptyRecycleBin"),
     Deny("destruction", "LogFile", "clear"),
     Deny("destruction", "Quota", "set"),
+    Deny("destruction", "Quota", "setByTypeName"),
+    Deny("destruction", "Quota", "delete"),
     Deny("availability", "System", "reboot"),
     Deny("availability", "System", "shutdown"),
     Deny("availability", "System", "standby"),
@@ -202,6 +208,15 @@ DENY: tuple[Deny, ...] = (
     Deny("sensitive", "Network", "getWirelessIface"),  # the Wi-Fi passphrase
     Deny("sensitive", "Network", "enumerateConfiguredDevices"),
     Deny("sensitive", "Network", "getInterfaceList"),  # the same configured devices, a page at a time
+    # Issue #86: getInterface returns one configured device, Wi-Fi passphrase included, and OMV answers each of the
+    # getEthernetIface, getBondIface, getBridgeIface, getVlanIface, and getWirelessIface calls with that same method.
+    Deny("sensitive", "Network", "getInterface"),
+    Deny("sensitive", "Network", "getEthernetIface"),
+    Deny("sensitive", "Network", "getBondIface"),
+    Deny("sensitive", "Network", "getBridgeIface"),
+    Deny("sensitive", "Network", "getVlanIface"),
+    Deny("sensitive", "Network", "getProxy"),  # the proxy user names and passwords for http, https, and ftp
+    Deny("sensitive", "Syslog", "setSettings"),  # forwards the NAS's log lines to a host the caller names
     # Issue #14: account data leaves the NAS only through the account tools (Origin.ACCOUNTS, GRANTS), whose allow-lists
     # drop keys and e-mail addresses. These return SSH public keys and e-mail addresses (OMV source, rpc/usermgmt.inc).
     Deny("sensitive", "UserMgmt", "getUserList"),

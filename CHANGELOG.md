@@ -4,10 +4,12 @@
 
 ### Security
 
+- Issue #86: the call policy now refuses, in every mode, the catalog lines that would return or change what v1 keeps out of reach: `Network.getProxy` (proxy passwords), `Network.getInterface` and its aliases `getEthernetIface`, `getBondIface`, `getBridgeIface`, and `getVlanIface` (OMV answers each with the same method, which returns a Wi-Fi device's passphrase), `ShareMgmt.createScheduledSnapshotTask` (adds a cron job that runs as root), `ShareMgmt.setSnapshotLifecycle` (turns on the hourly deletion of old snapshots), `Quota.setByTypeName` and `Quota.delete` (as `Quota.set` is), `FileSystemMgmt.setMountPoint` (as `FsTab.set` is), `Syslog.setSettings` (forwards the log lines to a host the caller names), and `Config.revertChangesBg`, which now has the change tools' reason instead of the sensitive one. `RPC_READS` and `RPC_WRITES` are unchanged.
 - `omv_apply_changes` now takes `modules` and `staged_by_this_server`, as `omv_get_pending_changes` returns them, so the confirmation prompt lists the changes it asks about. It refuses, and applies nothing, when they are not exactly what is pending once the person has confirmed. The journal of staged changes says how many lines it no longer lists.
 
 ### Added
 
+- The method catalog now lists every method the OpenMediaVault source registers, read from 7.x at 7.7.24 and master at 8.9.5: 83 lines and four services (`Notification`, `PerfStats`, `Rrd`, and `Syslog`) added, 266 lines on OMV 7 and 277 on OMV 8, and no line is marked `memory` any more. `omv_list_methods` shows them, each split read, write, or refused as the policy decides. Assumption `O-CATALOG` says what it was read from; it stays `simulator-only`, since no NAS has been compared with the added lines.
 - Continuous deployment with [ha-deploy](https://github.com/SDNick484/ha-deploy)'s release mode: `deploy/app.toml` (the manifest), `deploy/release/build.sh` (an unprivileged build of one release), and a CI `release` job (`deploy/release/rehearse.sh`) that runs a real adopt, deploy, and rollback in an Alpine container, with the SSH key, a setting, and a state file that must survive all three. `python -m omv_mcp` now runs the command line.
 - `omv_list_methods`: a `service` the catalog lacks now gets a note naming the services it does have, instead of an empty list.
 - `deploy/docker/`: an optional non-root container (`Dockerfile` with the system `ssh`, and the key, `known_hosts`, and `config.json` in the `/data` volume; `.dockerignore`), and a CI `docker` job that builds it and checks it serves (`smoke-test.sh`).
