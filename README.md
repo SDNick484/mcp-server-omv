@@ -9,10 +9,10 @@ only thing it can run there is `omv-rpc`.
 
 > **Status: v1 feature-complete, run once on a real NAS.** Every tool below exists. The first hardware run
 > (2026-12-01 and 2026-12-02: one OpenMediaVault NAS in a virtual machine, OMV 8.2.7 and then 8.8.1) checked the 31
-> OMV details the code then depended on (see [Verification status](#verification-status)). With the 11 added since
-> for the tools that came after v1, 11 of the 42 held (6 of them after the claim was corrected), 0 did not, and
-> 31 are not confirmed yet, mostly because that NAS had no md plugin, no SMART data, one NFS export, and no
-> external drive, and the 11 new ones came after the run. Five did not hold at first; they are filed as
+> OMV details the code then depended on (see [Verification status](#verification-status)). With the 12 added since
+> for the tools that came after v1, 11 of the 43 held (6 of them after the claim was corrected), 0 did not, and
+> 32 are not confirmed yet, mostly because that NAS had no md plugin, no SMART data, one NFS export, and no
+> external drive, and the 12 new ones came after the run. Five did not hold at first; they are filed as
 > issues [#36](https://github.com/SDNick484/mcp-server-omv/issues/36) to
 > [#40](https://github.com/SDNick484/mcp-server-omv/issues/40), are fixed in the code, and wait for a hardware
 > re-check, and two of them (`O-NFS-SET` and `O-CATALOG`) are back to not confirmed. Of the run's other findings,
@@ -397,8 +397,8 @@ in `config.json` is the variable's name without `OMV_`, in lower case (`ssh_user
 | `omv_list_updates` | The upgradable packages with their installed (OMV's `oldversion`) and candidate versions, and the count, as of the NAS's last package index refresh. Read only: it neither refreshes the index nor installs anything |
 | `omv_list_shared_folders` | The shared folders: name, filesystem, relative and absolute path, comment, and the SMB and NFS shares that reference each one (an NFS entry has the client, OMV's `options`, and `export_options`, `other_options_set`, and `concerns`, as under NFS share options below) |
 | `omv_list_shares` | The SMB and NFS shares with the settings that decide who can reach them (enabled, guest access, read-only, browseable, NFS client, OMV's `options` field, and `export_options`, the known option words from `options` and `extraoptions` together, with `other_options_set` and `concerns`; see NFS share options below), and whether each service is installed and enabled; an absent or disabled service is stated, not an error |
-| `omv_list_disks` | The physical disks: model, size, serial (masked unless asked), temperature, and SMART's overall verdict; `smart_unavailable` marks a disk SMART seems to have no data on, whose status is probably no verdict (`omv_get_disk_health` confirms) |
-| `omv_get_disk_health` | One disk's SMART information, attributes, and self-test log, with the concerns in plain sentences; says SMART is not available (a note, not a concern) for a disk it cannot read; refuses a device the disk list does not have |
+| `omv_list_disks` | The physical disks: model, size, serial (masked unless asked), temperature, and SMART's overall verdict; `smart_unavailable` marks a disk SMART seems to have no data on, whose status is probably no verdict (`omv_get_disk_health` confirms). On OMV 8.9.4 and later a disk in standby or sleep is left asleep and shown with `power_mode` and no SMART fields, unless `wake_sleeping` is true |
+| `omv_get_disk_health` | One disk's SMART information, attributes, and self-test log, with the concerns in plain sentences; says SMART is not available (a note, not a concern) for a disk it cannot read; refuses a device the disk list does not have. It reads the disk, so it spins up one that is asleep |
 | `omv_list_filesystems` | Filesystems with label, type, mount point, size, used, available, percent, and mounted; an external drive shows up here with its usage |
 | `omv_list_raid_arrays` | Software RAID arrays with level, size, state, and members; says `available: false` and why when the md plugin is not installed |
 | `omv_start_job` | Start a background job on the NAS and follow it: `refresh_updates` (the package index, works with writes off) or `smart_test` (one of the NAS's scheduled SMART self-tests, chosen by disk and type, after `omv_create_smart_schedule` if the disk has none; needs writes on). Returns a job id; at most 4 jobs at once, one per kind and target |
@@ -759,6 +759,7 @@ issue that changes the code; the rest are read in the OMV source only, and a not
 | `O-RSYNC-EXECUTE` | medium | simulator-only |
 | `O-APT-UPGRADE` | medium | simulator-only |
 | `O-APT-UPGRADE-RESTART` | low | simulator-only |
+| `O-SMART-NOCHECK` | medium | simulator-only |
 
 `test_assumptions.py` fails if this table and `assumptions.py` disagree.
 

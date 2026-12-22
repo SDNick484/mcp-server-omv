@@ -22,6 +22,7 @@ one depends only on the ones before it, and each names the assumptions it confir
 | 14 | creating a SMART test schedule with `omv_create_smart_schedule`, then running a test from it | **yes**, needs `OMV_ALLOW_WRITES=1`, and a disk with SMART data; a self-test runs on the disk |
 | 15 | installing package updates with `omv_install_updates`: one named package, then the rest | **yes**, upgrades packages as root; needs `OMV_ALLOW_WRITES=1` and a small, ordinary update pending |
 | 16 | rsync jobs: list them, and run one local job made for the check | **yes**: the job copies files, and needs `OMV_ALLOW_WRITES=1` |
+| 17 | `Smart.getList` with `nocheck`: sleeping disks stay asleep in `omv_list_disks` (OMV 8.9.4 or later, a disk that spins down) | no; `wake_sleeping` and `omv_get_disk_health` spin a disk up, which changes no configuration |
 
 Plan on about two hours of your own time, and more if the NAS has something pending or apt is unhappy (run 1 had
 both). OMV 7 and OMV 8 are validated separately, so a run covers one major; a second NAS (or the same one after an
@@ -1555,6 +1556,75 @@ contradicted.
 
 Confirms: **O-RSYNC-FIELDS**, **O-RSYNC-EXECUTE**.
 
+## 17. Sleeping disks stay asleep: `Smart.getList` with `nocheck` (OMV 8.9.4 or later)
+
+Needs step 3 to have passed, OMV **8.9.4 or later** (`omv_get_status` shows the version), and a **disk that spins
+down**: a hard disk, not an SSD or a virtual disk, with a spin-down time set in the web interface (Storage, Disks,
+Edit, Advanced power management and Spindown time) that you can wait out. Use a disk nothing is reading, such as a
+data disk with no share in use. On OMV 7 or an older OMV 8 run only the last paragraph: it checks that `nocheck` does
+no harm there. Nothing here changes the NAS's configuration, but some commands spin a disk up on purpose.
+
+First put one disk to sleep and confirm it is. `<dev>` is its device file as step 3's `omv_list_disks` printed it.
+Keep a second shell open on the NAS as an administrator (the `omv-mcp` account may run only `omv-rpc`, so every
+`hdparm` below runs there, not over that account) and wait for the answer to be `standby`:
+
+```sh
+sudo hdparm -y <dev>
+sudo hdparm -C <dev>
+```
+
+Expected: `drive state is:  standby`. If the disk wakes before you can ask, use a longer spin-down time or a quieter
+disk; the rest of this step proves nothing about a disk that was awake. `hdparm -C` does not wake a disk, so use it
+between calls to see what each one did. Then, from your machine, the raw call with the parameter:
+
+```sh
+SSH='ssh -o BatchMode=yes -i ~/.ssh/omv-mcp omv-mcp@nas.example.com --'
+$SSH "sudo -n /usr/sbin/omv-rpc -u admin Smart getList '{\"start\":0,\"limit\":100,\"nocheck\":\"standby\"}'" | python -m json.tool
+```
+
+Then `sudo hdparm -C <dev>` on the NAS. Expected: the row of `<dev>` has `powermode` `STANDBY` (or `SLEEP`), an empty `temperature`, and an `overallstatus` of
+`false`; every other row has a `powermode` (note the words an awake disk gets, for example `ACTIVE or IDLE`, and
+keep them: the code shows them as given), and `hdparm -C` still says `standby`. Write down every key of the sleeping row and
+the type of `overallstatus` and `temperature`; this step is about them. Then the same call without `nocheck`, which is
+today's behaviour and **does** wake the disk (this proves the parameter was the reason in the call above):
+
+```sh
+$SSH "sudo -n /usr/sbin/omv-rpc -u admin Smart getList '{\"start\":0,\"limit\":100}'" | python -m json.tool
+```
+
+Expected: `powermode` is `UNKNOWN` on every row, the row of `<dev>` has a temperature and a status, and `hdparm -C` on the
+NAS now says `active/idle`. Put the disk to sleep again with `hdparm -y` and check with `hdparm -C`. Then the server's view:
+
+```sh
+export OMV_HOST=nas.example.com OMV_SSH_KEY=~/.ssh/omv-mcp
+mcp-server-omv call omv_list_disks
+# on the NAS: sudo hdparm -C <dev>, still standby
+mcp-server-omv call omv_get_status
+# on the NAS: sudo hdparm -C <dev>, still standby, so the capability probe left it asleep too
+mcp-server-omv call omv_list_disks wake_sleeping=true
+# on the NAS: sudo hdparm -C <dev>, now active/idle
+```
+
+Expected for the first call: the sleeping disk has `power_mode` `STANDBY` (or `SLEEP`), `smart_monitored`, and no
+`smart_status`, `temperature_c`, or `smart_unavailable`; the awake disks look as in step 3, with a `power_mode` of
+their own; `notes` has one sentence naming the sleeping disk and saying `wake_sleeping` reads it anyway. Put the disk back to
+sleep before `omv_get_status`: its capability probe is a `Smart.getList` with `nocheck`, so `hdparm -C` must still say
+`standby` afterwards (each `mcp-server-omv call` is a new process, so the probe runs afresh). With `wake_sleeping=true` every disk shows its
+temperature and status, there is no `power_mode` of `STANDBY` on any row, and the disk is awake afterwards.
+`omv_get_disk_health device=<dev>` also spins the disk up; that is expected, and its description says so.
+
+On OMV 7 or an older OMV 8: `omv_list_disks` must look exactly as in step 3, with no `power_mode` on any disk and no
+note about sleeping disks, and the raw call with `nocheck` must answer without an error. If it is refused, note the
+error's message: the server asks again without `nocheck` and puts a note in the answer saying so, and that retry is
+decided from the words of the message, which have never been seen.
+
+If `nocheck` is accepted but the disk is awake afterwards, a row has no `powermode`, a skipped row has other fields
+than above (a temperature, or an `overallstatus` that is a string), or `powermode` on an awake disk is a word the
+tool should treat as asleep, **O-SMART-NOCHECK is contradicted**: record the keys, types, and powermode words, never
+serial numbers.
+
+Confirms: **O-SMART-NOCHECK**.
+
 ---
 
 ## Replacing the hand-built fixtures with your NAS's answers
@@ -1696,6 +1766,7 @@ registry's note says what was seen); `#n` is the issue that changes the code. St
 | `O-APT-UPGRADE-RESTART` | 15 | low | not run (added after run 1) | an `openmediavault` upgrade restarts OMV's engine and can cut the follow short. Needs an `openmediavault` or plugin upgrade pending |
 | `O-RSYNC-FIELDS` | 16 | medium | not run (added after run 1) | `Rsync.getList` fields, the cron fields and their every-N flags, and the three remote address forms. A remote job is needed for the address half |
 | `O-RSYNC-EXECUTE` | 16 | medium | not run (added after run 1) | `Rsync.execute {uuid}` as a job, a disabled job included, and its refusal while the `rsync` module is dirty |
+| `O-SMART-NOCHECK` | 17 | medium | not run (added after run 1) | `Smart.getList` with `nocheck: standby` skips a sleeping disk (`powermode`, empty `temperature`, `overallstatus` false) and leaves it asleep, and an older OMV ignores the parameter. Needs OMV 8.9.4 or later and a disk that spins down |
 
 ## What to send back if something fails
 

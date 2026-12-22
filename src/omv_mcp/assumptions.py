@@ -825,6 +825,25 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "the source",
         "low",
     ),
+    Assumption(
+        "O-SMART-NOCHECK",
+        "From OMV 8.9.4, `Smart.getList` takes an optional `nocheck` of `never` (the default), `sleep`, or `standby`, "
+        "and with `standby` it does not run `smartctl` on a disk in standby or sleep, so the call does not spin the "
+        "disk up. Every row then has a `powermode`: `STANDBY` or `SLEEP` for a skipped disk, otherwise what "
+        "`smartctl` reported, or `UNKNOWN` when `nocheck` was not sent. A skipped disk's row has an empty "
+        "`temperature` and an `overallstatus` of false, the shape that reads as no SMART data when `powermode` is "
+        "ignored. OMV applies `limit` only after reading every disk, so the capability probe needs `nocheck` too. "
+        "On OMV 7 and on OMV 8 before 8.9.4 the extra `nocheck` is ignored (the list's schema is "
+        "`rpc.common.getlist`, and OMV's validator does not reject unknown properties), and rows have no "
+        "`powermode`. omv_list_disks and the probe send `nocheck: standby`, show `power_mode` and no SMART fields "
+        "for a sleeping row, and ask again without `nocheck` if OMV refuses it as invalid parameters; "
+        "`wake_sleeping` leaves it out.",
+        "openmediavault source, engined/rpc/smart.inc and datamodels/rpc.smart.json at 8.9.4 (upstream issue 2374), "
+        "and rpc.common.getlist for the older versions, read for issue #85; not run on any NAS, and the exact "
+        "wording of a refusal, the `powermode` values other than `STANDBY`, `SLEEP`, and `UNKNOWN`, and whether a "
+        "disk really stays asleep are not checked",
+        "medium",
+    ),
 )
 
 # by_id, not a dict comprehension: a repeated id fails at import instead of silently dropping an entry.

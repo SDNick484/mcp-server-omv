@@ -119,6 +119,17 @@ async def test_a_plugin_that_is_absent_is_not_probed(fake_runner):
     ]
 
 
+async def test_the_smart_probe_asks_not_to_wake_sleeping_disks(fake_runner):
+    # O-SMART-NOCHECK: OMV reads every disk before it applies "limit", so the one-row probe needs nocheck too
+    await get_status()
+    assert fake_runner.calls_to("Smart", "getList") == [{"start": 0, "limit": 1, "nocheck": "standby"}]
+
+
+async def test_a_smart_probe_refused_for_its_parameters_still_means_the_service_answered(fake_runner):
+    fake_runner.fail("Smart", "getList", 0, "Failed to validate parameters: unknown property 'nocheck'")
+    assert (await get_status())["capabilities"]["services"]["Smart"] is True
+
+
 async def test_a_probe_told_not_found_means_the_service_is_absent(fake_runner):
     # What OMV 8.2.7 sent for a missing service (hardware run 1): code 0, not 404 (O-404-MISSING).
     fake_runner.fail("NFS", "getSettings", 0, "RPC service 'NFS' not found.")

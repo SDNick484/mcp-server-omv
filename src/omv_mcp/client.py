@@ -84,7 +84,9 @@ OPTIONAL_SERVICES: tuple[OptionalService, ...] = (
     OptionalService("SMB", None, "getSettings"),
     OptionalService("NFS", None, "getSettings"),
     OptionalService("Rsyncd", None, "getSettings"),
-    OptionalService("Smart", None, "getList", {"start": 0, "limit": 1}),
+    # ASSUMPTION O-SMART-NOCHECK: "nocheck" makes OMV 8.9.4 and later skip disks in standby or sleep, so the probe
+    # does not spin them up (OMV reads every disk before it applies "limit"); older versions ignore the parameter.
+    OptionalService("Smart", None, "getList", {"start": 0, "limit": 1, "nocheck": "standby"}),
     OptionalService("Apt", None, "enumerateUpgraded"),
 )
 SERVICE_NAMES = tuple(spec.name for spec in OPTIONAL_SERVICES)

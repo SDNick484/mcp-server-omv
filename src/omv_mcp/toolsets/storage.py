@@ -60,6 +60,7 @@ class Disk(TypedDict):
     smart_status: NotRequired[str]  # SMART's overall verdict as OMV words it, "GOOD" when healthy
     smart_monitored: NotRequired[bool]  # whether OMV's SMART monitoring is switched on for the disk
     smart_unavailable: NotRequired[bool]  # true when SMART gave no data for the disk: smart_status is then no verdict
+    power_mode: NotRequired[str]  # OMV's word: "STANDBY" or "SLEEP" (left asleep, no SMART read), or what smartctl saw
 
 
 class DiskList(TypedDict):
@@ -228,16 +229,50 @@ async def _disk_rows(client: OmvClient) -> list[dict[str, Any]]:
     return _rows(await client.call("DiskMgmt", "enumerateDevices"), "DiskMgmt.enumerateDevices")
 
 
-async def _smart_rows(client: OmvClient, notes: list[str]) -> list[dict[str, Any]] | None:
-    """Smart.getList's rows, or None (with a note saying why) when SMART cannot be asked."""
+# ASSUMPTION O-SMART-NOCHECK: OMV 8.9.4 and later answer Smart.getList with a ``powermode`` on every row, and skip
+# the disks the optional ``nocheck`` names; older versions ignore the parameter and send no ``powermode``.
+NOCHECK = "standby"
+_ASLEEP = frozenset({"STANDBY", "SLEEP"})
+_REFUSED_PARAMS = re.compile(r"invalid|validat|parameter|nocheck|additional|unknown|not allowed|unexpected", re.I)
+
+
+def _power_mode(smart: Mapping[str, Any] | None) -> str | None:
+    """The row's ``powermode`` in upper case, or None when it has none or OMV says UNKNOWN (``nocheck`` not sent)."""
+    mode = _text((smart or {}).get("powermode"))
+    if mode is None or mode.upper() == "UNKNOWN":
+        return None
+    return mode.upper()
+
+
+def _asleep(smart: Mapping[str, Any] | None) -> bool:
+    """Whether a ``Smart.getList`` row is one OMV skipped because the disk was in standby or sleep."""
+    return _power_mode(smart) in _ASLEEP
+
+
+async def _smart_rows(
+    client: OmvClient, notes: list[str], *, wake_sleeping: bool = False
+) -> list[dict[str, Any]] | None:
+    """Smart.getList's rows, or None (with a note saying why) when SMART cannot be asked.
+
+    Unless ``wake_sleeping``, the call carries ``nocheck: "standby"``, so OMV 8.9.4 and later do not spin up a disk
+    only to read its SMART status (O-SMART-NOCHECK). When OMV refuses that parameter, it asks again without it.
+    """
     if not await client.has_service("Smart"):
         notes.append("This NAS has no SMART service, so SMART status and temperature are not shown.")
         return None
+    params: dict[str, Any] = {} if wake_sleeping else {"nocheck": NOCHECK}
     try:
         # ASSUMPTION O-SMART-FIELDS: Smart.getList rows carry devicefile, canonicaldevicefile, devicemodel,
         # serialnumber, temperature (Celsius), overallstatus ("GOOD" when healthy), and monitor (bool)
-        return [row for row in await client.list_all("Smart", "getList") if isinstance(row, dict)]
+        return [row for row in await client.list_all("Smart", "getList", params) if isinstance(row, dict)]
     except OmvRpcError as exc:
+        if params and not is_not_found(exc) and _REFUSED_PARAMS.search(exc.omv_message):
+            # ASSUMPTION O-SMART-NOCHECK: a version that validates its parameters strictly refuses ``nocheck``
+            notes.append(
+                "This OMV did not accept the option that leaves sleeping disks asleep, so every disk was read and "
+                "a sleeping one may have been spun up."
+            )
+            return await _smart_rows(client, notes, wake_sleeping=True)
         notes.append(f"SMART status could not be read: {exc}")
         return None
 
@@ -253,6 +288,8 @@ def _no_smart_data(smart: Mapping[str, Any]) -> bool:
     ASSUMPTION O-SMART-FIELDS: hardware run 1 saw this row (BAD_STATUS, monitor false, temperature "0") on every
     disk of a NAS whose virtual disks have no SMART capability; real SMART disks were never seen.
     """
+    if _asleep(smart):
+        return False  # OMV skipped this disk (O-SMART-NOCHECK): its empty fields mean "not read", not "no SMART"
     status = _text(smart.get("overallstatus"))
     temperature = _int(smart.get("temperature"))
     return (
@@ -293,11 +330,14 @@ def _disk(row: Mapping[str, Any], smart: Mapping[str, Any] | None, include_seria
     _put(disk, "raid_member", _flag(row.get("israid")))
     _put(disk, "read_only", _flag(row.get("isreadonly")))
     if smart is not None:
+        _put(disk, "power_mode", _power_mode(smart))
+        _put(disk, "smart_monitored", _flag(smart.get("monitor")))
+        if _asleep(smart):
+            return disk  # skipped by OMV (O-SMART-NOCHECK): no temperature or verdict was read, so none is shown
         temperature = _int(smart.get("temperature"))
         if temperature is not None and temperature > 0:
             disk["temperature_c"] = temperature
         _put(disk, "smart_status", _text(smart.get("overallstatus")))
-        _put(disk, "smart_monitored", _flag(smart.get("monitor")))
         if _no_smart_data(smart):
             disk["smart_unavailable"] = True
     return disk
@@ -311,6 +351,15 @@ async def omv_list_disks(
         bool,
         Field(description="True shows full serial numbers; by default they are masked to the last four characters."),
     ] = False,
+    wake_sleeping: Annotated[
+        bool,
+        Field(
+            description=(
+                "True reads SMART from every disk, which spins up the ones in standby or sleep; by default "
+                "sleeping disks are left asleep and shown with power_mode and no SMART fields."
+            )
+        ),
+    ] = False,
 ) -> DiskList:
     """List the NAS's physical disks: model, size, serial (masked), temperature, and SMART's overall verdict.
 
@@ -323,14 +372,17 @@ async def omv_list_disks(
     a disk SMART does not list has neither. smart_unavailable is true for a disk SMART seems to have no data on
     (no temperature, monitoring off, and a non-GOOD status, as on a virtual disk): its smart_status, often
     BAD_STATUS, is then probably not a verdict, so check that disk with omv_get_disk_health before calling it
-    failing. The serial is masked to its last four characters unless
+    failing. A disk in standby or sleep is left asleep: it shows power_mode ("STANDBY" or "SLEEP") and no
+    smart_status or temperature_c, a note names it, and that is not a failing disk and not a disk without SMART.
+    Pass wake_sleeping true only when the person wants those numbers and accepts spinning the disks up. The serial
+    is masked to its last four characters unless
     include_serial is true; ask for it only when the person needs to match a physical label. Filesystems and
     their free space are in omv_list_filesystems, not here.
     """
     client = get_client()
     rows = await _disk_rows(client)
     notes: list[str] = []
-    smart_rows = await _smart_rows(client, notes)
+    smart_rows = await _smart_rows(client, notes, wake_sleeping=wake_sleeping)
     smart_by_device = _index(smart_rows) if smart_rows is not None else {}
     disks: list[Disk] = []
     for row in rows:
@@ -339,6 +391,13 @@ async def omv_list_disks(
         if disk is not None:
             disks.append(disk)
     result: DiskList = {"count": len(disks), "disks": disks, "smart_available": smart_rows is not None}
+    asleep = [d["device"] for d in disks if d.get("power_mode") in _ASLEEP]
+    if asleep:
+        notes.append(
+            f"{len(asleep)} of these disks ({', '.join(asleep)}) are in standby or sleep and were left asleep "
+            "(power_mode says which), so they show no smart_status or temperature_c. That is not a fault. To read "
+            "them anyway, which spins them up, ask again with wake_sleeping true."
+        )
     unavailable = sum(1 for d in disks if d.get("smart_unavailable"))
     if unavailable:
         notes.append(
@@ -481,7 +540,7 @@ async def omv_get_disk_health(
     attributes are the SMART table: value is normalized (higher is better, compare with threshold) and raw is
     the vendor's number. self_tests lists the disk's own tests, most recent first. A disk SMART cannot
     read (some USB bridges) answers with what it could and a note for each part that failed.
-    Reading only: this never starts a self-test.
+    Reading only: this never starts a self-test. It does read the disk, so it spins up a disk that is asleep.
     """
     client = get_client()
     rows = await _disk_rows(client)
@@ -497,7 +556,7 @@ async def omv_get_disk_health(
     _put(health, "model", _text(row.get("model")))
     _put(health, "size", size(row.get("size")))
 
-    smart_rows = await _smart_rows(client, notes)
+    smart_rows = await _smart_rows(client, notes, wake_sleeping=True)  # reads this disk in full anyway
     smart = _index(smart_rows).get(devicefile) if smart_rows is not None else None
     if smart is not None:
         _put(health, "smart_status", _text(smart.get("overallstatus")))

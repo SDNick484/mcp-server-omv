@@ -39,7 +39,7 @@ list against the files.
 | `omv8/SMB.getSettings.json` | hand-built, OMV 8.8.1 source; a capability probe, SMB present |
 | `omv8/NFS.getSettings.json` | hand-built, OMV 8.8.1 source; a capability probe, NFS present |
 | `omv8/Rsyncd.getSettings.json` | hand-built, OMV 8.8.1 source; a capability probe, rsync server present and disabled |
-| `omv8/Smart.getList.json` | hand-built, OMV 8.8.1 source; a capability probe, the four disks of `nas` |
+| `omv8/Smart.getList.json` | hand-built, OMV 8.8.1 source with the 8.9.4 `powermode` on every row (`O-SMART-NOCHECK`); a capability probe, the four disks of `nas`, one (`/dev/sdc`) asleep as OMV answers `nocheck: standby`: `STANDBY`, an empty `temperature`, `overallstatus` false. The `omv7/` file has no `powermode`, so both shapes are tested |
 | `omv8/Apt.enumerateUpgraded.json` | hand-built, OMV 8.8.1 source; a capability probe, no upgradable packages |
 | `omv7/MdMgmt.enumerateDevices.json` | hand-built, OMV 7.7.24 source; the md plugin is installed, no arrays |
 | `omv8/MdMgmt.enumerateDevices.error.json` | hand-built in the shape OMV 8.2.7 answered in hardware run 1; the md plugin is absent, so error code 0, "not found" |
