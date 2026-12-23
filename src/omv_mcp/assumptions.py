@@ -685,7 +685,8 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
             "read the source again, in full, at 7.7.24 and 8.9.5: every earlier line is registered on the major it "
             "is listed for (none was removed or moved), 83 lines (78 on OMV 7) and four services (Notification, "
             "PerfStats, Rrd, and Syslog) were added, and no line has the `memory` flag now. Still not seen on a NAS: "
-            "whether each added method exists and behaves as named on a running OMV 7.7 or 8.9."
+            "whether each added method exists and behaves as named on a running OMV 7.7 or 8.9. On 2026-12-22 nine of "
+            "the added read methods answered on 8.8.1 (step 6 names them); the listing was not compared again."
         ),
     ),
     Assumption(
@@ -847,6 +848,11 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "wording of a refusal, the `powermode` values other than `STANDBY`, `SLEEP`, and `UNKNOWN`, and whether a "
         "disk really stays asleep are not checked",
         "medium",
+        status="simulator-only",
+        note=(
+            "Partial. Step 17's last part, on 2026-12-22 on OMV 8.8.1 with virtual disks: `nocheck` was accepted "
+            "(no retry note) and no row had a `powermode`. Not seen: OMV 8.9.4 or later, or a sleeping disk."
+        ),
     ),
 )
 
