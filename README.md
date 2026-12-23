@@ -772,8 +772,8 @@ issue that changes the code; the rest are read in the OMV source only, and a not
 ## Roadmap
 
 Next: re-run on a NAS the checks that the fixes for issues #36 to #40 wait for, fix the rest of what the first
-hardware run found (#41 to #44), finish the checks it could not
-([HARDWARE_VALIDATION.md](https://github.com/SDNick484/mcp-server-omv/blob/main/HARDWARE_VALIDATION.md)), then release 0.1.0. After that, the `later` issues, all refused by the deny list until then:
+hardware run found (#42), and finish the checks it could not
+([HARDWARE_VALIDATION.md](https://github.com/SDNick484/mcp-server-omv/blob/main/HARDWARE_VALIDATION.md)). After that, the `later` issues, all refused by the deny list until then:
 
 - [#18](https://github.com/SDNick484/mcp-server-omv/issues/18) A NAS-side allow-list wrapper for `omv-rpc`, which would make the account a real limit
 
