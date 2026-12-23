@@ -623,6 +623,14 @@ Confirms: **O-CATALOG**.
 methods are, and run 1's script missed them (it failed on `notification.inc`, which holds two services), so the script
 above now reads every class. Hardware re-check pending: this comparison again with the new script, on 8.8.1.
 
+**2026-12-22, partial re-check on OMV 8.8.1-1 (the same virtual machine), through the deployed server at commit `7c4230a`,
+which has the lines issue #86 added.** Nine of the added read methods were called with `omv_rpc` and each answered
+with `kind: "read"`: `Apt.getUpdatesSettings`, `FileSystemMgmt.getMountCandidates`, `Network.getVlanCandidates`,
+`NFS.getStats`, `PowerMgmt.enumerateStandbyModes`, `ShareMgmt.enumerateAllScheduledSnapshotTasks`,
+`ShareMgmt.getSnapshotLifecycle`, `Smart.enumerateMonitoredDevices`, and `System.getCpuStats`. `Network.getInterface`,
+`Network.getProxy`, and `ShareMgmt.setSnapshotLifecycle` were refused by the policy. The script's comparison was not
+run, so **O-CATALOG** stays `simulator-only`.
+
 ---
 
 ## 7. Writes on a scratch folder: stage, revert, stage, apply, remove (CHANGES THE NAS)
@@ -1625,6 +1633,12 @@ serial numbers.
 
 Confirms: **O-SMART-NOCHECK**.
 
+**Observed (2026-12-22, OMV 8.8.1-1, a virtual machine with QEMU virtual disks; through the deployed server at commit
+`7c4230a`).** Only the last part, for an OMV before 8.9.4. `omv_list_disks` answered with no `power_mode` on any disk, no
+note about sleeping disks, and no note about a refused `nocheck`, so this OMV accepted the parameter; the answer with
+`wake_sleeping=true` was the same. The raw call was not made by hand. Not seen: anything about a sleeping disk, which needs
+OMV 8.9.4 or later and a disk that spins down. **O-SMART-NOCHECK** stays `simulator-only`.
+
 ---
 
 ## Replacing the hand-built fixtures with your NAS's answers
@@ -1766,7 +1780,7 @@ registry's note says what was seen); `#n` is the issue that changes the code. St
 | `O-APT-UPGRADE-RESTART` | 15 | low | not run (added after run 1) | an `openmediavault` upgrade restarts OMV's engine and can cut the follow short. Needs an `openmediavault` or plugin upgrade pending |
 | `O-RSYNC-FIELDS` | 16 | medium | not run (added after run 1) | `Rsync.getList` fields, the cron fields and their every-N flags, and the three remote address forms. A remote job is needed for the address half |
 | `O-RSYNC-EXECUTE` | 16 | medium | not run (added after run 1) | `Rsync.execute {uuid}` as a job, a disabled job included, and its refusal while the `rsync` module is dirty |
-| `O-SMART-NOCHECK` | 17 | medium | not run (added after run 1) | `Smart.getList` with `nocheck: standby` skips a sleeping disk (`powermode`, empty `temperature`, `overallstatus` false) and leaves it asleep, and an older OMV ignores the parameter. Needs OMV 8.9.4 or later and a disk that spins down |
+| `O-SMART-NOCHECK` | 17 | medium | partial on 2026-12-22: 8.8.1 accepts `nocheck` and adds no `powermode`; `simulator-only` | `Smart.getList` with `nocheck: standby` skips a sleeping disk (`powermode`, empty `temperature`, `overallstatus` false) and leaves it asleep, and an older OMV ignores the parameter. Needs OMV 8.9.4 or later and a disk that spins down |
 
 ## What to send back if something fails
 

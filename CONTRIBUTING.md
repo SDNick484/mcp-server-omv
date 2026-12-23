@@ -3,8 +3,8 @@
 The most useful contribution right now is a **hardware report**: run
 [HARDWARE_VALIDATION.md](HARDWARE_VALIDATION.md) (or just try the tools) on your NAS and
 [tell us what happened](https://github.com/SDNick484/mcp-server-omv/issues/new?template=hardware_report.yml).
-Everything this server knows about how OpenMediaVault answers `omv-rpc` was read in its source; nothing has been
-confirmed on a real NAS yet.
+What this server knows about how OpenMediaVault answers `omv-rpc` was read in its source, and only part of it has been
+confirmed on a real NAS (the README's verification table says which).
 
 ## Working on the code
 
