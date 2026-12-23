@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-22
+
 ### Security
 
 - Issue #86: the call policy now refuses, in every mode, the catalog lines that would return or change what v1 keeps out of reach: `Network.getProxy` (proxy passwords), `Network.getInterface` and its aliases `getEthernetIface`, `getBondIface`, `getBridgeIface`, and `getVlanIface` (OMV answers each with the same method, which returns a Wi-Fi device's passphrase), `ShareMgmt.createScheduledSnapshotTask` (adds a cron job that runs as root), `ShareMgmt.setSnapshotLifecycle` (turns on the hourly deletion of old snapshots), `Quota.setByTypeName` and `Quota.delete` (as `Quota.set` is), `FileSystemMgmt.setMountPoint` (as `FsTab.set` is), `Syslog.setSettings` (forwards the log lines to a host the caller names), and `Config.revertChangesBg`, which now has the change tools' reason instead of the sensitive one. `RPC_READS` and `RPC_WRITES` are unchanged.

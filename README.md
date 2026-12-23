@@ -7,7 +7,7 @@ and 8. It runs `omv-rpc` on the NAS over SSH, so an MCP client such as Claude ca
 shares, and stage changes that you review and apply. There is no web-UI scraping and no agent on the NAS: the
 only thing it can run there is `omv-rpc`.
 
-> **Status: v1 feature-complete, run once on a real NAS.** Every tool below exists. The first hardware run
+> **Status: 0.1.0, the first release, run once on a real NAS.** Every tool below exists. The first hardware run
 > (2026-12-01 and 2026-12-02: one OpenMediaVault NAS in a virtual machine, OMV 8.2.7 and then 8.8.1) checked the 31
 > OMV details the code then depended on (see [Verification status](#verification-status)). With the 12 added since
 > for the tools that came after v1, 11 of the 43 held (6 of them after the claim was corrected), 0 did not, and
@@ -92,7 +92,11 @@ More that holds in every mode:
 
 ## Install
 
-Not on PyPI yet (the release workflow is in place; see CONTRIBUTING.md). From source:
+```sh
+pip install mcp-server-omv
+```
+
+Or from source:
 
 ```sh
 git clone https://github.com/SDNick484/mcp-server-omv.git && cd mcp-server-omv
@@ -215,9 +219,7 @@ With no NAS configured the status tool still answers, and says what to set.
 ## Use it with an MCP client
 
 Local (stdio): Claude Code and Claude Desktop launch it themselves. With [uv](https://docs.astral.sh/uv/)
-installed, `uvx` fetches and runs the published package, so there is no venv to manage (this works once the
-package is on PyPI; until then, point `command` at the venv's `mcp-server-omv` as the second snippet does). In
-Claude Desktop's `claude_desktop_config.json`:
+installed, `uvx` fetches and runs the published package, so there is no venv to manage. In Claude Desktop's `claude_desktop_config.json`:
 
 ```json
 {
@@ -766,8 +768,8 @@ issue that changes the code; the rest are read in the OMV source only, and a not
 ## Roadmap
 
 Next: re-run on a NAS the checks that the fixes for issues #36 to #40 wait for, fix the rest of what the first
-hardware run found (#41 to #44), finish the checks it could not
-([HARDWARE_VALIDATION.md](https://github.com/SDNick484/mcp-server-omv/blob/main/HARDWARE_VALIDATION.md)), then release 0.1.0. After that, the `later` issues, all refused by the deny list until then:
+hardware run found (#42), and finish the checks it could not
+([HARDWARE_VALIDATION.md](https://github.com/SDNick484/mcp-server-omv/blob/main/HARDWARE_VALIDATION.md)). After that, the `later` issues, all refused by the deny list until then:
 
 - [#18](https://github.com/SDNick484/mcp-server-omv/issues/18) A NAS-side allow-list wrapper for `omv-rpc`, which would make the account a real limit
 
