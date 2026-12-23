@@ -92,7 +92,13 @@ More that holds in every mode:
 
 ## Install
 
-Not on PyPI yet (the release workflow is in place; see CONTRIBUTING.md). From source:
+From PyPI:
+
+```sh
+pip install mcp-server-omv        # or run it without installing: uvx mcp-server-omv
+```
+
+From source, for development:
 
 ```sh
 git clone https://github.com/SDNick484/mcp-server-omv.git && cd mcp-server-omv
@@ -215,8 +221,8 @@ With no NAS configured the status tool still answers, and says what to set.
 ## Use it with an MCP client
 
 Local (stdio): Claude Code and Claude Desktop launch it themselves. With [uv](https://docs.astral.sh/uv/)
-installed, `uvx` fetches and runs the published package, so there is no venv to manage (this works once the
-package is on PyPI; until then, point `command` at the venv's `mcp-server-omv` as the second snippet does). In
+installed, `uvx` fetches and runs the published package, so there is no venv to manage (or point
+`command` at a venv's `mcp-server-omv`, as the second snippet does). In
 Claude Desktop's `claude_desktop_config.json`:
 
 ```json
