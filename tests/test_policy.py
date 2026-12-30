@@ -31,6 +31,7 @@ RPC_VALID_PARAMS: dict[tuple[str, str], dict[str, Any]] = {
         "mntentref": "5c0e2b0a-3b5e-4a7a-9d0e-6a1f1c2d3e03",
     },
     ("NFS", "setShare"): {"client": "192.0.2.0/24", "options": "ro"},
+    ("Smart", "setScheduledTest"): {"uuid": "fa4b1c66-ef79-11e5-87a0-0002b3a176b4", "devicefile": "/dev/sda"},
 }
 BG = "/tmp/bgstatusAbC123"
 
@@ -1045,6 +1046,106 @@ def test_omv_rpc_smb_host_lists_of_hosts_and_networks_pass(value):
     assert allowed("SMB", "setShare", {"hostsallow": value, "hostsdeny": value}, writes=True, origin=Origin.RPC)
 
 
+# Smart calls that name a disk: the policy's half of the check (the disk list is asked in omv_rpc, tests/test_rpc.py).
+SMART_DEVICE_REQUIRED = [
+    ("Smart", "getInformation"),
+    ("Smart", "getAttributes"),
+    ("Smart", "getSelfTestLogs"),
+    ("Smart", "setScheduledTest"),
+]
+SMART_DEVICE_IF_SENT = [
+    ("Smart", "getExtendedInformation"),
+    ("Smart", "getDeviceSettings"),
+    ("Smart", "setDeviceSettings"),
+]
+SMART_NO_DEVICE = [
+    ("Smart", "getList", {"start": 0, "limit": 5}),
+    ("Smart", "getScheduleList", {"start": 0, "limit": 5}),
+    ("Smart", "getSettings", {}),
+    ("Smart", "enumerateDevices", {}),
+    ("Smart", "getScheduledTest", {"uuid": "a1000000-0000-4000-8000-000000000001"}),
+    ("Smart", "executeScheduledTest", {"uuid": "a1000000-0000-4000-8000-000000000001"}),
+    ("Smart", "setSettings", {"enable": True}),
+]
+SCHEDULE_UUID = {"uuid": "fa4b1c66-ef79-11e5-87a0-0002b3a176b4"}
+
+
+@pytest.mark.parametrize("service, method", SMART_DEVICE_REQUIRED)
+@pytest.mark.parametrize("device", ["/dev/sda", "/dev/disk/by-id/ata-EXAMPLE_DISK_0001", "/dev/nvme0n1"])
+def test_omv_rpc_smart_call_with_a_device_file_passes(service, method, device):
+    decision = check(service, method, {**SCHEDULE_UUID, "devicefile": device}, True, origin=Origin.RPC)
+    assert decision.allowed and decision.kind == ("read" if policy.is_read(service, method) else "write")
+    assert policy.names_device_file(service, method)
+
+
+@pytest.mark.parametrize("service, method", SMART_DEVICE_REQUIRED)
+@pytest.mark.parametrize(
+    "params, why",
+    [
+        ({}, "devicefile is required"),
+        ({"device": "/dev/sda"}, "devicefile is required"),  # another key is not the device file
+        ({"devicefile": None}, "devicefile is required"),
+        ({"devicefile": 5}, "devicefile is required"),
+        ({"devicefile": ["/dev/sda"]}, "devicefile is required"),
+        ({"devicefile": {"path": "/dev/sda"}}, "devicefile is required"),
+        ({"devicefile": ""}, "devicefile cannot be empty"),
+        ({"devicefile": "   "}, "devicefile cannot be empty"),
+    ],
+)
+def test_omv_rpc_smart_device_file_is_required_as_text(service, method, params, why):
+    reason = refused_for_params(service, method, {**SCHEDULE_UUID, **params})
+    assert why in reason and reason.startswith(f"{service}.{method} is refused through omv_rpc")
+
+
+@pytest.mark.parametrize("service, method", [pair for pair in SMART_DEVICE_REQUIRED if policy.is_read(*pair)])
+def test_omv_rpc_smart_reads_are_screened_with_writes_off_too(service, method):
+    assert "devicefile is required" in refused_for_params(service, method, {}, writes=False)
+    assert allowed(service, method, {"devicefile": "/dev/sda"}, writes=False, origin=Origin.RPC)
+
+
+@pytest.mark.parametrize("service, method", SMART_DEVICE_IF_SENT)
+def test_omv_rpc_smart_device_file_is_checked_when_sent(service, method):
+    assert allowed(service, method, {}, writes=True, origin=Origin.RPC)  # its params are not recorded: not demanded
+    assert allowed(service, method, {"devicefile": "/dev/sda"}, writes=True, origin=Origin.RPC)
+    assert "devicefile is required" in refused_for_params(service, method, {"devicefile": 5})
+    assert "devicefile cannot be empty" in refused_for_params(service, method, {"devicefile": ""})
+    assert policy.names_device_file(service, method)
+
+
+@pytest.mark.parametrize("service, method, params", SMART_NO_DEVICE)
+def test_omv_rpc_smart_calls_without_a_device_file_are_unaffected(service, method, params):
+    # A scheduled test is named by its uuid, which is not a device file and is not held to one.
+    assert allowed(service, method, params, writes=True, origin=Origin.RPC)
+    assert not policy.names_device_file(service, method)
+    assert (service, method) not in policy.RPC_PARAMS and (service, method) not in policy.RPC_READ_PARAMS
+
+
+def test_every_smart_method_is_sorted_as_naming_a_device_or_not():
+    # A Smart method the catalog gains must be put in one of the lists above, so a new device parameter is not missed.
+    from omv_mcp import catalog
+
+    sorted_here = set(SMART_DEVICE_REQUIRED) | set(SMART_DEVICE_IF_SENT) | {(s, m) for s, m, _ in SMART_NO_DEVICE}
+    sorted_here |= {("Smart", "enumerateMonitoredDevices"), ("Smart", "getListBg"), ("Smart", "deleteScheduledTest")}
+    known = {("Smart", method) for major in catalog.MAJORS for method in catalog.services(major)["Smart"]}
+    assert known == sorted_here
+    screened = {key for key in (*policy.RPC_PARAMS, *policy.RPC_READ_PARAMS) if key[0] == "Smart"}
+    assert screened == set(SMART_DEVICE_REQUIRED) | set(SMART_DEVICE_IF_SENT)
+
+
+def test_the_smart_device_check_is_for_omv_rpc_only():
+    for origin in (Origin.TOOL, Origin.JOBS, Origin.CHANGES):
+        assert allowed("Smart", "getInformation", {}, writes=True, origin=origin)
+        assert allowed("Smart", "setScheduledTest", {"devicefile": ""}, writes=True, origin=origin)
+
+
+def test_the_smart_schedule_tools_own_params_pass_rule_8():
+    from omv_mcp import validate
+    from omv_mcp.toolsets.smart import SCHEDULE_TIME
+
+    params = {"uuid": validate.NEW_UUID, "enable": False, "devicefile": "/dev/sdb", "type": "S", **SCHEDULE_TIME}
+    assert allowed("Smart", "setScheduledTest", {**params, "comment": ""}, writes=True, origin=Origin.RPC)
+
+
 def test_rule_8_is_for_omv_rpc_only():
     # The curated tools validate their own arguments before they build params; the policy does not second-guess them.
     params = {**RPC_VALID_PARAMS[("ShareMgmt", "set")], "comment": "a\nb", "reldirpath": "../x"}
@@ -1076,6 +1177,14 @@ def test_writes_off_is_said_first():
 def test_rule_8_checks_are_one_per_line_and_name_rpc_writes():
     for service, method in policy.RPC_PARAMS:
         assert service in RPC_WRITES and (method == "*" or policy.NAME.fullmatch(method))
+
+
+def test_rule_8_read_checks_name_reads_of_rpc_reads():
+    assert policy.RPC_READ_PARAMS
+    for service, method in policy.RPC_READ_PARAMS:
+        assert service in policy.RPC_READS and policy.is_read(service, method)
+    for service, method in policy.RPC_PARAMS:
+        assert method == "*" or not policy.is_read(service, method)
 
 
 # --- issue 86: the methods the catalog gained, as the policy sorts them -----------------------------------

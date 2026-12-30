@@ -41,7 +41,11 @@ The rules, in the order they are applied:
    write's ``hostsallow`` and ``hostsdeny``, when sent, are host names, addresses, and CIDR networks only. The
    checks are ``validate.py``'s, shared with the curated tools, not copies. One check needs the NAS and so is in
    ``omv_rpc`` itself, not here: ``ShareMgmt.set`` on an existing uuid may not change its ``reldirpath`` or
-   ``mntentref``.
+   ``mntentref``. A ``Smart`` call that names a disk is held to what ``omv_get_disk_health`` and
+   ``omv_create_smart_schedule`` hold their disk to, for reads (``RPC_READ_PARAMS``) and writes alike: here its
+   ``devicefile`` must be a non-empty string (required where the method is known to need it, checked when sent
+   elsewhere), and ``omv_rpc`` itself then asks the NAS and sends on only a device file its disk list gives, with
+   the tools' own ``storage._find_disk``. A scheduled test's ``uuid`` is not a device file and is left alone.
 
 A ``Permit`` carries the params as the exact JSON text that was checked, so nothing can change them between
 the check and the call.
@@ -66,6 +70,7 @@ __all__ = [
     "GROUPS",
     "RPC_PARAMS",
     "RPC_PARAMS_REFUSED",
+    "RPC_READ_PARAMS",
     "RPC_READS",
     "RPC_WRITES",
     "BG_FILENAME",
@@ -78,6 +83,7 @@ __all__ = [
     "Permit",
     "check",
     "is_read",
+    "names_device_file",
 ]
 
 
@@ -508,13 +514,46 @@ def _smb_params(params: Mapping[str, Any]) -> None:
             validate.smb_hosts(value, key)
 
 
+def _device_file_params(params: Mapping[str, Any]) -> None:
+    """``devicefile`` is there, as text that is not empty. Whether it is a disk of this NAS takes the NAS, so
+    ``omv_rpc`` asks that itself (``toolsets/rpc.py``), with the check ``omv_get_disk_health`` uses."""
+    if not _required_text(params, "devicefile").strip():
+        raise OmvError("devicefile cannot be empty: it is a disk's device file as omv_list_disks gives it.")
+
+
+def _device_file_params_if_sent(params: Mapping[str, Any]) -> None:
+    if "devicefile" in params:
+        _device_file_params(params)
+
+
 # Rule 8's per-method checks, one per line: (service, method or "*") to a check that raises OmvError. Exact names,
 # since rule 7 already refused any other spelling of these services.
 RPC_PARAMS: dict[tuple[str, str], Callable[[Mapping[str, Any]], None]] = {
     ("ShareMgmt", "set"): _share_folder_params,
     ("NFS", "setShare"): _nfs_share_params,
     ("SMB", "*"): _smb_params,
+    ("Smart", "setScheduledTest"): _device_file_params,  # ASSUMPTION O-SMART-SCHEDULE-SET: it takes a devicefile
+    ("Smart", "setDeviceSettings"): _device_file_params_if_sent,
 }
+
+# The same for reads, one per line. The three methods omv_get_disk_health calls need a devicefile.
+# ASSUMPTION O-SMART-FIELDS: Smart.getInformation, getAttributes, and getSelfTestLogs take {devicefile}. For the
+# other two, whose params no assumption records, a devicefile is checked when sent and never demanded.
+RPC_READ_PARAMS: dict[tuple[str, str], Callable[[Mapping[str, Any]], None]] = {
+    ("Smart", "getInformation"): _device_file_params,
+    ("Smart", "getAttributes"): _device_file_params,
+    ("Smart", "getSelfTestLogs"): _device_file_params,
+    ("Smart", "getExtendedInformation"): _device_file_params_if_sent,
+    ("Smart", "getDeviceSettings"): _device_file_params_if_sent,
+}
+
+_DEVICE_FILE_CHECKS = (_device_file_params, _device_file_params_if_sent)
+
+
+def names_device_file(service: str, method: str) -> bool:
+    """Whether rule 8 holds this method's ``devicefile`` to a disk the NAS lists (``omv_rpc`` does the asking)."""
+    key = (service, method)
+    return RPC_PARAMS.get(key) in _DEVICE_FILE_CHECKS or RPC_READ_PARAMS.get(key) in _DEVICE_FILE_CHECKS
 
 
 def _rpc_params_problem(service: str, method: str, params: Mapping[str, Any], write: bool) -> str | None:
@@ -525,10 +564,9 @@ def _rpc_params_problem(service: str, method: str, params: Mapping[str, Any], wr
             f"{name} is refused through omv_rpc: a string in its params holds a control character (such as a line "
             "break), which OMV could write into a configuration file as a line of its own."
         )
-    if not write:
-        return None
+    table = RPC_PARAMS if write else RPC_READ_PARAMS
     for key in ((service, method), (service, "*")):
-        screen = RPC_PARAMS.get(key)
+        screen = table.get(key)
         if screen is not None:
             try:
                 screen(params)

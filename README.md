@@ -541,8 +541,8 @@ they check their arguments, and `omv_rpc` is deliberately narrower in what it wi
   `omv_get_pending_changes` next. Each write OMV accepted is listed there under `staged_by_this_server`, as
   `omv_rpc service=... method=... params=...` with secret-looking values redacted, so the person approving
   `omv_apply_changes` sees what `omv_rpc` changed.
-- **Params are held to the curated tools' checks** (policy rule 8, using the same code in `validate.py`), in
-  addition to the rules above:
+- **Params are held to the curated tools' checks** (policy rule 8, using the same code in `validate.py`, and for a
+  disk the same lookup the SMART tools use), in addition to the rules above:
   - No string anywhere in the params, keys included, at any depth, may hold a control character (below U+0020, or
     U+007F), for reads and writes alike. OMV writes many values into configuration files line by line.
   - `ShareMgmt.set` needs a `uuid`, a uuid-shaped `mntentref`, and a `reldirpath` that `omv_create_shared_folder`
@@ -555,6 +555,14 @@ they check their arguments, and `omv_rpc` is deliberately narrower in what it wi
   - Every `SMB` write's `hostsallow` and `hostsdeny`, when sent, are empty or host names, addresses, and CIDR
     networks separated by spaces or commas; Samba's `ALL`, `EXCEPT`, `LOCAL`, partial addresses, and netmasks are
     refused rather than parsed.
+  - A `Smart` call that names a disk sends a `devicefile` exactly as `omv_list_disks` gives it (such as `/dev/sda`,
+    or the disk's by-id path when OMV lists one), for reads and writes alike. `omv_rpc` reads the disk list first
+    and refuses anything else, as `omv_get_disk_health` and `omv_create_smart_schedule` refuse a disk the NAS does
+    not list: another path, a path with `..`, a partition, or a short name such as `sda`, which those tools accept
+    only because they send OMV's own spelling. `Smart.getInformation`, `getAttributes`, `getSelfTestLogs`, and
+    `setScheduledTest` need the field; `getExtendedInformation`, `getDeviceSettings`, and `setDeviceSettings` are
+    checked when they send it. A scheduled test's `uuid` is not a device file and is not checked as one. OMV
+    validates the field itself, so this is defense in depth.
 - **Refused in every mode:** the deny list (commands, packages, accounts and keys, destroying data, taking the NAS
   offline, a non-empty `extraoptions`, with no exception for `omv_rpc`), the reads that return secrets, `Exec`, and
   `Config` apply and revert.
@@ -693,7 +701,7 @@ What the tests cover:
 | `test_assumptions.py` | Every assumption appears in the README table and in HARDWARE_VALIDATION.md |
 | `test_deploy.py` | The Alpine service files are OpenRC, the settings template holds placeholders only, and `release.yml` triggers only on a `v*` tag |
 | `test_runner.py` | The ssh argv and remote command against a stub `ssh` (hostile names and params), each failure's message, timeout, one call at a time, and the test fixtures |
-| `test_policy.py` | Every rule and deny group of the call policy, `omv_rpc`'s read and write allow-lists, rule 8's checks of `omv_rpc` params (control characters at any depth, `reldirpath`, NFS client and options, SMB host lists, and that the curated tools' own params pass), and that no refused call reaches the runner |
+| `test_policy.py` | Every rule and deny group of the call policy, `omv_rpc`'s read and write allow-lists, rule 8's checks of `omv_rpc` params (control characters at any depth, `reldirpath`, NFS client and options, SMB host lists, a `Smart` call's `devicefile` required as text for reads and writes, and that the curated tools' own params pass), and that no refused call reaches the runner |
 | `test_status.py` | `omv_get_status` for OMV 7 and 8, an unreachable NAS, an unsupported major, capability detection from the plugin list and probes, the client's cache, `list_all`, and byte sizes |
 | `test_storage.py` | The four storage tools for OMV 7 and 8: the disk and SMART join, masked serials, disk health and its refusal of an unlisted device, filesystems including the external drive, RAID with and without the md plugin, and that no write method is called |
 | `test_doctor.py` | `check` and `doctor`, the `/healthz` check, and that `doctor --dump` scrubs addresses, keys, serial numbers, and e-mail addresses |
@@ -704,7 +712,7 @@ What the tests cover:
 | `test_redaction.py` | The redactor every result passes through: secret-looking keys at any depth and in any case, empty values kept, settings such as `passwordauthentication` left alone, shapes unchanged, and every origin's results redacted |
 | `test_shares_write.py` | The three create tools: writes off and dry run send nothing, the exact params of each create (`extraoptions` empty for SMB, the subtree choice for NFS, and never anything OMV's pattern refuses), every refusal (existing name, path escape, bad mode, bad NFS client, duplicate share), `unchanged` for identical arguments, a disabled service, and the first use case end to end (folder, SMB share, pending, apply) |
 | `test_changes.py` | `omv_get_pending_changes`, `omv_apply_changes` (nothing pending refuses, the job followed to its end, a failure reported with pending left as OMV says, a run that outlasts the wait, confirmation over MCP), and `omv_revert_changes` with its on-disk caveat |
-| `test_rpc.py` | `omv_rpc` against the call policy: reads with writes off, writes refused before anything is sent, every deny group, sensitive read, plugin-service read, off-list write, `Exec`, and `Config` apply and revert refused with writes on, redacted results, the staged shape, hostile names, the size cap, the tier by arguments, `omv_list_methods` labelling each method by the policy, params the curated tools would refuse sending nothing, an existing shared folder never moved, and each write listed (redacted, capped) by `omv_get_pending_changes` |
+| `test_rpc.py` | `omv_rpc` against the call policy: reads with writes off, writes refused before anything is sent, every deny group, sensitive read, plugin-service read, off-list write, `Exec`, and `Config` apply and revert refused with writes on, redacted results, the staged shape, hostile names, the size cap, the tier by arguments, `omv_list_methods` labelling each method by the policy, params the curated tools would refuse sending nothing, an existing shared folder never moved, a `Smart` call's `devicefile` sent only for a disk the NAS lists and only as the NAS spells it (path traversal, other paths, partitions, and short names refused; calls that name no device file untouched), and each write listed (redacted, capped) by `omv_get_pending_changes` |
 | `test_instructions.py` | The server instructions say the four things (status first, the NAS layer and not the hypervisor, show pending before apply, prefer curated tools), name only real tools, stay generic and short; the README tool table equals `TOOL_NAMES`, its tier table equals the tools' tiers, and it has no dash characters and no address outside the documentation ranges |
 | `test_updates.py` | `omv_install_updates`: writes off and dry run send nothing, nothing upgradable and a name that is not upgradable refused, every package (`Apt.upgrade`) or the subset sent exactly (`Apt.install`), the `costly` tier, the job's origin, `reboot_required` here and in `omv_get_job`, a lost job after an `openmediavault` upgrade, no stopping it, and `omv_rpc` still refused |
 | `test_catalog.py` | The catalog's lines are well formed, and every method a curated tool calls (found by scanning `src/omv_mcp/` and the fixtures) is in it for OMV 7 and 8 |
