@@ -430,7 +430,7 @@ run over HTTP and the host is as trusted as the NAS.
 ## 6. Changes this repository would need
 
 Each task is one PR, in order (each depends on the one before, except W6 and W7, which wait for a hardware run).
-Every task also adds its `CHANGELOG.md` bullet, its `CLAUDE.md` layout line, and README rows, as v1's tasks do.
+Every task also adds its `CHANGELOG.md` bullet, its `docs/code-map.md` line, and README rows, as v1's tasks do.
 
 ### Task W1: curated calls are an explicit list
 
