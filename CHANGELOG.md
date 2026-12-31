@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Security
+
+- `omv_rpc` now holds a `Smart` call's `devicefile` to the disk list, as `omv_get_disk_health` and `omv_create_smart_schedule` hold their disk (call policy rule 8, from a security review's hardening note). The policy requires the field as non-empty text on `Smart.getInformation`, `getAttributes`, `getSelfTestLogs`, and `setScheduledTest`, and checks it when sent on `getExtendedInformation`, `getDeviceSettings`, and `setDeviceSettings`; this is the first rule 8 check of a read (`policy.RPC_READ_PARAMS`). `omv_rpc` then reads the disk list and sends the call only when the value is a device file OMV gives for one of its disks, using the curated tools' own lookup (`storage._find_disk`), so a path outside the list, a path with `..`, a partition, and a short name such as `sda` are refused before the call is sent. A scheduled test's `uuid` is left alone. Not a vulnerability, since OMV validates the field itself: consistency and defense in depth. `omv_list_methods` still lists these reads under `read`.
+
 ### Changed
 
 - The minimum `mcp` is now 2.4 (was 2.3), the release the tests run on, so an upgrade of an existing install moves to it. The minimum PyJWT is now 2.15 (was 2.10): older versions can raise a `RecursionError` in the key lookup of the Cloudflare Access check (GHSA-42vr-xj54-vc7v).

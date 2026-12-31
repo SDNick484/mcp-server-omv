@@ -518,8 +518,9 @@ async def test_each_method_is_split_as_omv_rpc_would_treat_it(fake_runner):
         for kind in ("read", "write", "refused"):
             for method in entry[kind]:
                 decision = policy.check(entry["service"], method, {}, True, origin=Origin.RPC)
-                if decision.group == policy.RPC_PARAMS_REFUSED:  # rule 8: a write that needs fields {} lacks
-                    assert kind == "write", (entry["service"], method)
+                if decision.group == policy.RPC_PARAMS_REFUSED:  # rule 8: a call that needs fields {} lacks
+                    expected = "read" if policy.is_read(entry["service"], method) else "write"
+                    assert kind == expected, (entry["service"], method)
                     continue
                 assert {"read": "read", "write": "write"}.get(decision.kind, "refused") == kind
 
@@ -746,3 +747,185 @@ async def test_the_catalog_lists_the_screened_writes_as_writes(fake_runner):
     services = by_service(answer)
     assert "set" in services["ShareMgmt"]["write"] and "setShare" in services["NFS"]["write"]
     assert "setShare" in services["SMB"]["write"]
+
+
+# --- a Smart call's devicefile is held to the disk list, as omv_get_disk_health holds its device --------------------
+SDB_BY_ID = "/dev/disk/by-id/ata-WDC_WD40EFRX-68N32N0_WD-WCC7K0DEMO01"  # tests/fixtures: sdb, by id
+SMART_DEVICE_READS = ["getInformation", "getAttributes", "getSelfTestLogs"]
+NOT_A_LISTED_DISK = [
+    "/dev/../etc/passwd",  # path traversal
+    "/dev/sda/../../etc/shadow",
+    "/etc/passwd",  # not a device
+    "/dev/sdz",  # a device this NAS does not list
+    "/dev/sda1",  # a partition, not a disk
+    "/dev/sda;reboot",
+    "-d sat /dev/sda",
+]
+
+
+def schedule(devicefile: Any = "/dev/sdb", **more: Any) -> dict[str, Any]:
+    time = {"hour": "3", "dayofmonth": "*", "month": "*", "dayofweek": "*"}
+    return {"uuid": NEW, "enable": False, "devicefile": devicefile, "type": "S", **time, "comment": ""} | more
+
+
+@pytest.mark.parametrize("fake_runner", [7, 8], indirect=True)
+@pytest.mark.parametrize("method", SMART_DEVICE_READS)
+@pytest.mark.parametrize("device", ["/dev/sda", "/dev/sdb", SDB_BY_ID])
+async def test_a_smart_read_of_a_listed_disk_goes_through(fake_runner, method, device):
+    error, answer = await rpc_call("Smart", method, {"devicefile": device})
+    assert not error, answer
+    assert answer["kind"] == "read" and "result" in answer
+    assert fake_runner.calls_to("Smart", method) == [{"devicefile": device}]  # sent as given, once
+    assert fake_runner.calls_to("DiskMgmt", "enumerateDevices") == [{}]  # the disk list was asked first
+
+
+@pytest.mark.parametrize("method", SMART_DEVICE_READS)
+@pytest.mark.parametrize("device", NOT_A_LISTED_DISK)
+async def test_a_smart_read_of_anything_but_a_listed_disk_is_refused(fake_runner, method, device):
+    error, text = await rpc_call("Smart", method, {"devicefile": device})
+    assert error and f"Smart.{method} is refused through omv_rpc" in text and "is not a disk this NAS lists" in text
+    assert fake_runner.calls_to("Smart", method) == []
+
+
+@pytest.mark.parametrize("device", ["sda", " /dev/sda", "/dev/sda "])
+async def test_a_smart_device_file_is_sent_only_as_the_nas_spells_it(fake_runner, device):
+    # omv_get_disk_health takes these and sends OMV's own spelling; omv_rpc sends params as given, so it refuses them.
+    error, text = await rpc_call("Smart", "getInformation", {"devicefile": device})
+    assert error and "refused through omv_rpc" in text and "exactly as omv_list_disks gives it" in text
+    assert fake_runner.calls_to("Smart", "getInformation") == []
+
+
+@pytest.mark.parametrize("method", SMART_DEVICE_READS)
+@pytest.mark.parametrize("params", [None, {}, {"device": "/dev/sda"}, {"devicefile": ""}, {"devicefile": 5}])
+async def test_a_smart_read_without_a_usable_device_file_sends_nothing(fake_runner, method, params):
+    error, text = await rpc_call("Smart", method, params)
+    assert error and f"Smart.{method} is refused through omv_rpc: devicefile" in text
+    assert fake_runner.calls == []  # the policy refused it: not even the disk list was asked
+
+
+async def test_a_smart_schedule_for_a_listed_disk_is_staged(fake_runner, writes_on):
+    fake_runner.answer("System", "getInformation", info_with(["smartmontools"]))
+    error, answer = await rpc_call("Smart", "setScheduledTest", schedule())
+    assert not error and answer["outcome"] == "staged", answer
+    assert fake_runner.calls_to("Smart", "setScheduledTest") == [schedule()]
+
+
+@pytest.mark.parametrize("device", [*NOT_A_LISTED_DISK, "sdb", "", 5, None])
+async def test_a_smart_schedule_for_anything_but_a_listed_disk_is_refused(fake_runner, writes_on, device):
+    error, text = await rpc_call("Smart", "setScheduledTest", schedule(device))
+    assert error and "Smart.setScheduledTest is refused through omv_rpc" in text
+    assert fake_runner.calls_to("Smart", "setScheduledTest") == []
+
+
+async def test_a_smart_schedule_without_a_device_file_is_refused(fake_runner, writes_on):
+    params = schedule()
+    del params["devicefile"]
+    error, text = await rpc_call("Smart", "setScheduledTest", params)
+    assert error and "devicefile is required" in text
+    assert fake_runner.calls == []
+
+
+async def test_dry_run_still_refuses_an_unlisted_smart_device(fake_runner, writes_on, monkeypatch):
+    monkeypatch.setenv("OMV_DRY_RUN", "1")
+    error, text = await rpc_call("Smart", "setScheduledTest", schedule("/dev/sdz"))
+    assert error and "is not a disk this NAS lists" in text
+    error, answer = await rpc_call("Smart", "setScheduledTest", schedule())
+    assert not error and answer["outcome"] == "dry_run"
+    assert fake_runner.calls_to("Smart", "setScheduledTest") == []
+
+
+@pytest.mark.parametrize("method", ["getExtendedInformation", "getDeviceSettings"])
+async def test_the_other_smart_device_reads_are_held_to_the_disk_list_when_they_name_one(fake_runner, method):
+    fake_runner.answer("Smart", method, {"ok": True})
+    error, text = await rpc_call("Smart", method, {"devicefile": "/etc/passwd"})
+    assert error and "is not a disk this NAS lists" in text
+    assert fake_runner.calls_to("Smart", method) == []
+    error, answer = await rpc_call("Smart", method, {"devicefile": "/dev/sdc"})
+    assert not error and answer["result"] == {"ok": True}
+    fake_runner.calls.clear()
+    error, answer = await rpc_call("Smart", method)  # no devicefile: sent as before, and no disk list is read
+    assert not error and fake_runner.calls == [("Smart", method, {})]
+
+
+async def test_smart_device_settings_are_held_to_the_disk_list(fake_runner, writes_on):
+    fake_runner.answer("Smart", "setDeviceSettings", None)
+    error, text = await rpc_call("Smart", "setDeviceSettings", {"devicefile": "/dev/../etc/passwd", "enable": True})
+    assert error and "is not a disk this NAS lists" in text
+    assert fake_runner.calls_to("Smart", "setDeviceSettings") == []
+    params = {"devicefile": "/dev/sdb", "enable": True}
+    error, answer = await rpc_call("Smart", "setDeviceSettings", params)
+    assert not error and answer["outcome"] == "staged", answer
+    assert fake_runner.calls_to("Smart", "setDeviceSettings") == [params]
+
+
+async def test_smart_calls_that_name_no_device_file_never_read_the_disk_list(fake_runner, writes_on):
+    # A scheduled test is named by its uuid: it is not a device file, and nothing holds it to one.
+    uuid = "a1000000-0000-4000-8000-000000000001"
+    fake_runner.answer("Smart", "getScheduledTest", {"uuid": uuid, "devicefile": "/dev/sdb"})
+    fake_runner.answer("Smart", "getSettings", {"enable": True})
+    for method, params in (
+        ("getScheduledTest", {"uuid": uuid}),
+        ("getSettings", {}),
+        ("getList", {"start": 0, "limit": 5}),
+        ("getScheduleList", {"start": 0, "limit": 5}),
+    ):
+        fake_runner.calls.clear()
+        error, answer = await rpc_call("Smart", method, params)
+        assert not error, answer
+        assert fake_runner.calls == [("Smart", method, params)]
+    fake_runner.answer("Smart", "executeScheduledTest", BG)
+    error, answer = await rpc_call("Smart", "executeScheduledTest", {"uuid": uuid})
+    assert not error and fake_runner.calls_to("DiskMgmt", "enumerateDevices") == []
+
+
+async def test_the_smart_lists_own_spelling_of_a_listed_disk_passes(fake_runner):
+    # omv_create_smart_schedule sends the SMART list's devicefile for a disk, so omv_rpc must take it too.
+    path = "/dev/disk/by-path/pci-0000:00:1f.2-ata-2"
+    smart = load_fixture(FIXTURES / "omv7" / "Smart.getList.json")
+    smart["data"][1] = {**smart["data"][1], "devicefile": path}  # sdb, which keeps canonicaldevicefile /dev/sdb
+    smart["data"].append({"devicefile": "/dev/ghost", "canonicaldevicefile": "/dev/ghost"})  # no such disk
+    fake_runner.answer("Smart", "getList", smart)
+    error, answer = await rpc_call("Smart", "getAttributes", {"devicefile": path})
+    assert not error, answer
+    assert fake_runner.calls_to("Smart", "getAttributes") == [{"devicefile": path}]
+    error, text = await rpc_call("Smart", "getAttributes", {"devicefile": "/dev/ghost"})
+    assert error and "is not a disk this NAS lists" in text
+    assert fake_runner.calls_to("Smart", "getAttributes") == [{"devicefile": path}]
+
+
+async def test_a_refused_smart_device_carries_the_rule_8_group(fake_runner, monkeypatch):
+    from omv_mcp.errors import OmvDenied
+
+    seen: list[str | None] = []
+    real = rpc._keep_to_listed_disks
+
+    async def spy(client: Any, name: str, params: Any) -> None:
+        try:
+            await real(client, name, params)
+        except OmvDenied as exc:
+            seen.append(exc.group)
+            raise
+
+    monkeypatch.setattr(rpc, "_keep_to_listed_disks", spy)
+    for device in ("/etc/passwd", "sda"):
+        error, _ = await rpc_call("Smart", "getInformation", {"devicefile": device})
+        assert error
+    assert seen == [policy.RPC_PARAMS_REFUSED, policy.RPC_PARAMS_REFUSED]
+
+
+async def test_the_method_list_labels_the_smart_device_calls_by_what_they_are(fake_runner):
+    error, answer = await call("omv_list_methods", {"service": "Smart"})
+    assert not error, answer
+    (smart,) = answer["services"]
+    for method in (*SMART_DEVICE_READS, "getExtendedInformation", "getDeviceSettings", "getScheduledTest"):
+        assert method in smart["read"], method
+    for method in ("setScheduledTest", "setDeviceSettings", "executeScheduledTest"):
+        assert method in smart["write"], method
+    assert smart["refused"] == []
+
+
+async def test_a_smart_read_with_a_bad_device_file_is_not_tiered_as_a_read():
+    assert rpc._rpc_tier({"service": "Smart", "method": "getInformation", "params": {"devicefile": "/dev/sda"}}) == (
+        "read"
+    )
+    assert rpc._rpc_tier({"service": "Smart", "method": "getInformation", "params": {}}) == "everyday"
