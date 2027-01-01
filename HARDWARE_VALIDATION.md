@@ -1653,14 +1653,16 @@ installed plugin set, `NFS.getSettings` the export's network and options, and th
 broke tests that simulated 404 until issue #36 was fixed (they now simulate code 0). Issue #42 re-records the storage and share fixtures once
 the code fits the real answers. The one fixture changed is `omv8/System.noop.json` (a JSON string), by hand, from step 1.
 
-1. **Record.** Step 2 runs `mcp-server-omv doctor --dump ./recorded`. It calls the nine reads in `DUMP_CALLS`
-   (`System.noop`, `System.getInformation`, `Plugin.enumeratePlugins`, and the optional services' probes:
-   `MdMgmt.enumerateDevices`, `SMB.getSettings`, `NFS.getSettings`, `Rsyncd.getSettings`, `Smart.getList` with a page
-   of one row, and `Apt.enumerateUpgraded`) and writes `recorded/omv<major>/<Service>.<method>.json`, plus
+1. **Record.** Step 2 runs `mcp-server-omv doctor --dump ./recorded`. It calls the reads in `DUMP_CALLS` (the
+   system, plugin, and disk lists, every disk's `Smart.getList` row without waking a sleeping disk, the
+   filesystems, the shared folders and their candidates, the SMB and NFS shares, and the optional services' probes),
+   then `Smart.getInformation`, `getAttributes`, and `getSelfTestLogs` for one disk (a `GOOD` one if there is one),
+   and writes `recorded/omv<major>/<Service>.<method>.json`, plus
    `.error.json` for a call OMV answered with an error (the "not found" error for a plugin the NAS lacks is exactly
    the fixture a test needs). Each file gets a `_source` line saying what recorded it, from which OMV version, and when.
 2. **Read every file before it goes anywhere.** The scrubber replaces IP and MAC addresses with documentation
-   placeholders (`192.0.2.x`, `00:00:5e:...`), serial numbers and WWNs, SSH keys, tokens and passwords, e-mail
+   placeholders (`192.0.2.x`, `00:00:5e:...`), serial numbers, WWNs, and `/dev/disk/by-id/` links (`disk-1`,
+   `disk-2`), SSH keys, tokens and passwords, e-mail
    addresses (`user1@example.com`), and the host name (`nas`). It does not know what is personal in your data:
    shared folder names, share comments, filesystem labels, user names, mount points, and the list of installed
    plugins are kept as they are. Open each file in `vim`, and replace anything that says who you are or what you keep
@@ -1689,9 +1691,8 @@ the code fits the real answers. The one fixture changed is `omv8/System.noop.jso
 4. **Update the index.** In `tests/fixtures/README.md`, change the file's row from `hand-built, OMV 7.7.24 source`
    to `recorded from OMV <version> on <date>`, keeping the rest of the row true. `tests/test_runner.py` checks the
    index against the files.
-5. **The calls the dump does not make.** Everything steps 3 to 8 read (`DiskMgmt`, `Smart.getInformation` and the
-   other `Smart` calls, `FileSystemMgmt`, `ShareMgmt`, `SMB.getShareList`, `NFS.getShareList`, `Services.getStatus`,
-   `SSH.get`) is not in `DUMP_CALLS`. Either add a line for it to `DUMP_CALLS` in `src/omv_mcp/doctor.py` (one entry
+5. **The calls the dump does not make.** Some of what steps 3 to 8 read (`Services.getStatus` and `SSH.get` among
+   them) is not in `DUMP_CALLS`. Either add a line for it to `DUMP_CALLS` in `src/omv_mcp/doctor.py` (one entry
    per line, reads only, with its params; the policy allows only reads there), or capture it by hand from the
    step's `ssh` command and pass it through the same scrubber. Save this as `make-fixture.py` outside the repository:
 
@@ -1715,8 +1716,8 @@ the code fits the real answers. The one fixture changed is `omv8/System.noop.jso
 
    ```sh
    ssh -o BatchMode=yes -i ~/.ssh/omv-mcp omv-mcp@nas.example.com -- \
-     "sudo -n /usr/sbin/omv-rpc -u admin DiskMgmt enumerateDevices '{}'" \
-     | python make-fixture.py DiskMgmt enumerateDevices 7.7.24 recorded/omv7
+     "sudo -n /usr/sbin/omv-rpc -u admin Services getStatus '{}'" \
+     | python make-fixture.py Services getStatus 7.7.24 recorded/omv7
    ```
 
    Then read and copy it as in steps 2 to 4. The write calls (`ShareMgmt.set`, `SMB.setShare`, `NFS.setShare`,

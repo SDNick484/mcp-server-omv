@@ -45,8 +45,17 @@ DUMP_CALLS: tuple[tuple[str, str, Mapping[str, Any]], ...] = (
     ("Plugin", "enumeratePlugins", {}),
     ("DiskMgmt", "enumerateDevices", {}),
     ("Smart", "getScheduleList", {"start": 0, "limit": 100}),
+    ("Smart", "getList", {"start": 0, "limit": 100, "nocheck": "standby"}),
+    ("FileSystemMgmt", "enumerateFilesystems", {}),
+    ("ShareMgmt", "getList", {"start": 0, "limit": 100}),
+    ("ShareMgmt", "getCandidates", {}),
+    ("SMB", "getShareList", {"start": 0, "limit": 100}),
+    ("NFS", "getShareList", {"start": 0, "limit": 100}),
     *((spec.name, spec.probe_method, spec.probe_params) for spec in OPTIONAL_SERVICES),
 )
+
+# Read for one disk, chosen from Smart.getList's answer (see _smart_disk): one fixture file per method.
+DUMP_DISK_CALLS = ("getInformation", "getAttributes", "getSelfTestLogs")
 
 _STEP1 = "Run the first-contact ssh command from HARDWARE_VALIDATION.md step 1 by hand to see which layer fails."
 
@@ -76,7 +85,8 @@ _SSH_KEY = re.compile(
     r"[ \t]+[A-Za-z0-9+/=]{16,}(?:[ \t]+[^\s\"']+)?"
 )
 _BARE_KEY_BLOB = re.compile(r"AAAA[A-Za-z0-9+/]{40,}={0,3}")  # an SSH key's base64 body without its prefix
-_BY_ID = re.compile(r"/dev/disk/by-id/[^\s\"',;]+")  # the link names embed the serial number
+_BY_ID = re.compile(r"/dev/disk/by-id/[^\s\"',;()\[\]<>]+")  # the link names embed the serial number
+_PARTITION = re.compile(r"-part\d+$")
 _WWN = re.compile(r"\b(?:wwn|naa|eui)[-.](?:0x)?[0-9A-Fa-f]{12,}\b")
 _SERIAL_LINE = re.compile(
     r"(?im)\b(serial number|serial no\.?|unit serial number|lu wwn device id|wwn)([ \t]*[:=][ \t]*)[^\n]+"
@@ -100,9 +110,10 @@ class Scrubber:
       (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24, 2001:db8::/32, 00:00:5e:00:53:xx), the same one for the same
       original wherever it appears (use one Scrubber for every file of a dump, so relations stay visible).
       Loopback, ``0.0.0.0``, and netmasks are not identifying and stay.
-    - Serial numbers and WWNs: every value under a key that names one, every ``/dev/disk/by-id/`` link, ``wwn-``
-      and ``naa.`` identifiers, and ``Serial Number:`` lines in text, plus every other place a serial that
-      was seen under a key appears (call ``learn`` on all the data first).
+    - Serial numbers and WWNs: every value under a key that names one, every ``/dev/disk/by-id/`` link (each
+      becomes ``.../by-id/disk-<N>``, so two disks stay two), ``wwn-`` and ``naa.`` identifiers, and
+      ``Serial Number:`` lines in text, plus every other place a serial that was seen under a key appears (call
+      ``learn`` on all the data first).
     - E-mail addresses become ``user<N>@example.com``; SSH public keys, private keys, tokens, passwords, and
       anything the shared log redaction treats as a secret are masked. The host name becomes ``nas``.
     - UUIDs are kept: a filesystem UUID is not secret and the fixtures need them to join the lists.
@@ -114,6 +125,7 @@ class Scrubber:
         self._emails: dict[str, str] = {}
         self._serials: set[str] = set()
         self._hosts: dict[str, str] = {}
+        self._links: dict[str, str] = {}
 
     # --- pass 1: learn what must be removed everywhere ---------------------------------------
     def learn(self, value: Any) -> None:
@@ -154,6 +166,8 @@ class Scrubber:
 
     def text(self, text: str) -> str:
         """One string, scrubbed."""
+        # Before the serials: identical disks differ only by the serial in the link name.
+        text = _BY_ID.sub(lambda m: self._link(m.group(0)), text)
         for serial in sorted(self._serials, key=len, reverse=True):
             text = text.replace(serial, "<serial>")
         for host, replacement in sorted(self._hosts.items(), key=lambda kv: len(kv[0]), reverse=True):
@@ -161,7 +175,6 @@ class Scrubber:
         text = redact_secrets(text)  # PEM blocks, tokens, passwords, JWTs, URL credentials
         text = _SSH_KEY.sub("<ssh-public-key>", text)
         text = _BARE_KEY_BLOB.sub("<ssh-public-key>", text)
-        text = _BY_ID.sub("/dev/disk/by-id/<redacted>", text)
         text = _WWN.sub("<wwn>", text)
         text = _SERIAL_LINE.sub(r"\1\2<redacted>", text)
         text = _EMAIL.sub(lambda m: self._email(m.group(0)), text)
@@ -169,6 +182,12 @@ class Scrubber:
         text = _IPV6.sub(lambda m: self._ipv6(m.group(0)), text)
         text = _IPV4.sub(lambda m: self._ipv4(m.group(0)), text)
         return _BARE_MAC.sub(lambda m: "xxxxxxxx" + m.group(0)[-4:], text)
+
+    def _link(self, link: str) -> str:
+        part = _PARTITION.search(link)
+        suffix = part.group(0) if part else ""
+        disk = link.removesuffix(suffix)
+        return self._links.setdefault(disk, f"/dev/disk/by-id/disk-{len(self._links) + 1}") + suffix
 
     def _email(self, address: str) -> str:
         return self._emails.setdefault(address.lower(), f"user{len(self._emails) + 1}@example.com")
@@ -349,7 +368,14 @@ async def dump(client: OmvClient, directory: Path, version: str, warnings: list[
     major = parse_major(version)
     out_dir = directory / (f"omv{major}" if major is not None else "omv-unknown")
     recorded: list[tuple[str, str, bool, Any]] = []  # service, method, is_error, document
-    for service, method, params in DUMP_CALLS:
+    pending = [(service, method, params) for service, method, params in DUMP_CALLS]
+    seen: set[tuple[str, str]] = set()
+    while pending:
+        service, method, params = pending.pop(0)
+        # A probe of a method already listed with fuller params would overwrite its file with less.
+        if (service, method) in seen:
+            continue
+        seen.add((service, method))
         try:
             result = await client.call(service, method, params)
         except OmvRpcError as exc:
@@ -361,6 +387,8 @@ async def dump(client: OmvClient, directory: Path, version: str, warnings: list[
             warnings.append(f"{service}.{method} was not recorded: {exc}")
         else:
             recorded.append((service, method, False, result))
+            if (service, method) == ("Smart", "getList") and (disk := _smart_disk(result)) is not None:
+                pending += [("Smart", detail, {"devicefile": disk}) for detail in DUMP_DISK_CALLS]
 
     scrubber = Scrubber()  # one for the whole dump: the same address gets the same placeholder in every file
     for *_, document in recorded:
@@ -379,6 +407,15 @@ async def dump(client: OmvClient, directory: Path, version: str, warnings: list[
         path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         written.append(str(path))
     return written
+
+
+def _smart_disk(result: Any) -> str | None:
+    """The device file to read SMART detail from: a healthy disk's if there is one, else the first listed."""
+    data = result.get("data") if isinstance(result, dict) else None
+    rows = [row for row in data if isinstance(row, dict) and row.get("devicefile")] if isinstance(data, list) else []
+    for row in sorted(rows, key=lambda row: row.get("overallstatus") != "GOOD"):
+        return str(row["devicefile"])
+    return None
 
 
 # --- check: one line ---------------------------------------------------------------------------
