@@ -557,3 +557,11 @@ async def test_dump_reads_smart_detail_from_a_healthy_disk(fake_runner, tmp_path
     await run(fake_runner, dump_dir=tmp_path)
     for method in ("getInformation", "getAttributes", "getSelfTestLogs"):
         assert fake_runner.calls_to("Smart", method) == [{"devicefile": "/dev/sdb"}]
+
+
+def test_scrub_keeps_a_byte_count_of_twelve_digits():
+    # A digit string of that length looks like a MAC without separators; under a size key it is a byte count.
+    sizes = {"size": "137438953472", "available": "810000000000", "used": "805000000000", "blocks": "131524592123"}
+    out = doctor.scrub(sizes | {"bare": "adapter 001122334455 up"})
+    assert {key: out[key] for key in sizes} == sizes
+    assert "001122334455" not in out["bare"]

@@ -79,6 +79,8 @@ _SECRET_KEYS = (
     "email",
 )
 _HOSTNAME_KEYS = ("hostname", "fqdn", "domainname")
+# Byte and block counts OMV sends as digit strings: twelve digits of one is not a MAC without separators.
+_COUNT_KEYS = ("size", "available", "used", "blocks")
 
 _SSH_KEY = re.compile(
     r"\b(?:ssh-(?:rsa|ed25519|dss)|ecdsa-sha2-nistp\d+|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com)"
@@ -155,6 +157,8 @@ class Scrubber:
                 name = self.text(str(key))
                 if _is_secret_key(str(key)):
                     out[name] = "<redacted>"
+                elif str(key) in _COUNT_KEYS and isinstance(child, str) and child.isdigit():
+                    out[name] = child
                 else:
                     out[name] = self.scrub(child)
             return out
