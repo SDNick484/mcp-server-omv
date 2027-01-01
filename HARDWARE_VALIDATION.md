@@ -387,6 +387,14 @@ Confirms: **O-DISK-FIELDS**, **O-SMART-FIELDS**, **O-FS-FIELDS**, **O-MD-PLUGIN*
 - Not done: `smartctl -H` on a disk to show OMV maps "no SMART" to `BAD_STATUS`; a comparison with the web UI's Disks
   and File Systems pages by a person.
 
+**Observed (2027-01-01 UTC, OMV 8.8.1-1, the same virtual machine, now with three virtual disks; recorded with
+`doctor --dump` from the app host as the service account, then replayed through the tools in tests, not run as tool
+calls on the NAS).** The disk, SMART, and filesystem answers had the shapes above: by-id device files, `model`,
+string temperatures, `used` as a human string, and empty attribute and self-test lists. The replay found that
+`omv_list_filesystems` left `disk_model` out, because filesystems name their disk `/dev/sda` and the disk list's
+`devicefile` is a by-id path; fixed in the same change. Still not seen: healthy SMART data, an md array, an external
+drive, and a labelled filesystem.
+
 ---
 
 ## 4. Shared folders, SMB shares, and NFS shares
@@ -463,6 +471,10 @@ Confirms: **O-SHARE-FIELDS**, **O-SMB-LIST**, **O-NFS-LIST**.
   empty lists, and `omv_list_shares` reports `available` and `enabled` true for both services.
 - Not done: the optional SMB-off toggle (the NAS is in use, so "installed but disabled" is unobserved) and the NFS
   plugin-absent check. Not compared with the web UI by a person: the Shared Folders and Services pages.
+
+**Observed (2027-01-01 UTC, OMV 8.8.1-1; recorded with `doctor --dump` and replayed in tests).** Seven shared
+folders on three unlabelled filesystems, three SMB shares (one open to guests), and four NFS exports had every claimed
+field. No folder had two exports, and no filesystem had a label.
 
 ---
 
@@ -1650,8 +1662,8 @@ copied over the hand-built one of the same name.
 
 Run 1 recorded the nine files and **staged none of them**: `Plugin.enumeratePlugins` and `Apt.enumerateUpgraded` show the
 installed plugin set, `NFS.getSettings` the export's network and options, and the real `MdMgmt` answer is code 0, which
-broke tests that simulated 404 until issue #36 was fixed (they now simulate code 0). Issue #42 re-records the storage and share fixtures once
-the code fits the real answers. The one fixture changed is `omv8/System.noop.json` (a JSON string), by hand, from step 1.
+broke tests that simulated 404 until issue #36 was fixed (they now simulate code 0). Issue #42 recorded the storage and share reads on OMV 8.8.1 into `tests/fixtures/omv8-recorded/`, beside
+the hand-built files, which keep the paths that NAS does not have. The one fixture changed is `omv8/System.noop.json` (a JSON string), by hand, from step 1.
 
 1. **Record.** Step 2 runs `mcp-server-omv doctor --dump ./recorded`. It calls the reads in `DUMP_CALLS` (the
    system, plugin, and disk lists, every disk's `Smart.getList` row without waking a sleeping disk, the
@@ -1747,9 +1759,9 @@ registry's note says what was seen); `#n` is the issue that changes the code. St
 | `O-VERSION-STRING` | 2 | medium | verified on 8.2.7 and 8.8.1; OMV 7 not seen | the major is the digits before the first dot of `version` |
 | `O-PLUGIN-LIST` | 2 | medium | partial: only the plugin-absent half; `simulator-only` | `Plugin.enumeratePlugins` shape; `openmediavault-md` provides MdMgmt |
 | `O-404-MISSING` | 2 | medium | contradicted: every error is code 0 (#36) | a missing service or method is error code 0 with OMV's "not found" message (claim corrected; code fixed for #36, re-check pending); the probe methods exist when it is present |
-| `O-DISK-FIELDS` | 3 | low | partial: `devicefile` is a by-id path (#42); `simulator-only` | `DiskMgmt.enumerateDevices` fields and the size in bytes |
+| `O-DISK-FIELDS` | 3 | low | partial: by-id claim corrected and recorded (#42); `simulator-only` | `DiskMgmt.enumerateDevices` fields and the size in bytes |
 | `O-SMART-FIELDS` | 3 | low | partial: virtual disks have no SMART data (#41, #42); `simulator-only` | `Smart` list, information, attribute, and self-test fields; `treshold` spelling |
-| `O-FS-FIELDS` | 3 | medium | partial: `used` is a human string (#42); `simulator-only` | `FileSystemMgmt.enumerateFilesystems` fields, usage in bytes, the unmounted case |
+| `O-FS-FIELDS` | 3 | medium | partial: `used` claim corrected and recorded (#42); `simulator-only` | `FileSystemMgmt.enumerateFilesystems` fields, size and available in bytes, `used` as a string, the unmounted case |
 | `O-MD-PLUGIN` | 3 | medium | partial: no md plugin on this NAS; `simulator-only` | `MdMgmt.enumerateDevices` fields, and the service exists exactly with the plugin. A NAS without the md plugin confirms only the "not found" half; the fields need one with it |
 | `O-SHARE-FIELDS` | 4 | medium | partial: unlabelled descriptions differ, rows have no `mode` (#42, #44); `simulator-only` | `ShareMgmt.getList` fields (device, absolute path, in use) and `getCandidates` `{uuid, description}` |
 | `O-SMB-LIST` | 4 | medium | verified; SMB off not seen | `SMB.getShareList` fields and `SMB.getSettings` `enable` |

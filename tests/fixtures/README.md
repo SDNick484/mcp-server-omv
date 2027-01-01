@@ -11,12 +11,14 @@ What `FakeRunner` (in `tests/conftest.py`) answers with: one file per RPC call, 
   through the same parser the real runner uses.
 - A call with neither file, and no answer scripted in the test, fails the test and names the file to add.
 
-Fixtures are hand-built from the OpenMediaVault source until a hardware run replaces them; `_source` says which.
-The first hardware run recorded none (HARDWARE_VALIDATION.md, "Replacing the hand-built fixtures"). It did show
-where these files differ from a real OMV 8 NAS, and the issues below re-record or fix them, each in its own PR:
+`omv7/` and `omv8/` are hand-built from the OpenMediaVault source; `_source` says so. `omv8-recorded/` holds what a
+real OMV 8.8.1 NAS answered to the storage and share reads (#42), replayed by `tests/test_recorded.py`. The hand-built
+files stay because they cover what that NAS does not have: a healthy SMART disk, a sleeping disk, a labelled
+filesystem, an external drive, and attribute and self-test rows. Where the two differ, the recording is what OMV sends:
 
-- `DiskMgmt`, `Smart`, and `FileSystemMgmt` rows: `devicefile` is a by-id path, there is no `devicemodel`,
-  `temperature` is a string, and `used` is a human string (#42). `ShareMgmt.getList` rows have no `mode` (#44).
+- `devicefile` is a by-id path in `DiskMgmt` and `Smart` rows and a by-uuid path in `FileSystemMgmt` rows, `Smart` rows
+  have `model` and no `devicemodel`, `temperature` and sizes are strings, and `used` is a human string.
+- `ShareMgmt.getList` rows have no `mode` (#44).
 
 ## Index
 
@@ -101,3 +103,11 @@ list against the files.
 | `omv7/Apt.install.json` | hand-built, OMV 7.7.24 source; the status file of an install of named packages |
 | `omv8/Apt.upgrade.json` | hand-built, OMV 8.8.1 source; the status file of an upgrade of every package |
 | `omv8/Apt.install.json` | hand-built, OMV 8.8.1 source; the status file of an install of named packages |
+| `omv8-recorded/DiskMgmt.enumerateDevices.json` | recorded from OMV 8.8.1 on 2027-01-01; three virtual disks, by-id device files, sizes as digit strings |
+| `omv8-recorded/Smart.getList.json` | recorded from OMV 8.8.1 on 2027-01-01; the same disks, all `BAD_STATUS` with no SMART; `model`, and `temperature` a string |
+| `omv8-recorded/Smart.getInformation.json` | recorded from OMV 8.8.1 on 2027-01-01; the identity object of the system disk, SMART unavailable |
+| `omv8-recorded/FileSystemMgmt.enumerateFilesystems.json` | recorded from OMV 8.8.1 on 2027-01-01; three unlabelled ext4 filesystems, an EFI partition, and swap; `used` a human string |
+| `omv8-recorded/ShareMgmt.getCandidates.json` | recorded from OMV 8.8.1 on 2027-01-01; the three filesystems, each described by its device file |
+| `omv8-recorded/ShareMgmt.getList.json` | recorded from OMV 8.8.1 on 2027-01-01; seven shared folders, renamed by hand |
+| `omv8-recorded/SMB.getShareList.json` | recorded from OMV 8.8.1 on 2027-01-01; three SMB shares, one open to guests |
+| `omv8-recorded/NFS.getShareList.json` | recorded from OMV 8.8.1 on 2027-01-01; four NFS shares, client ranges replaced by hand |

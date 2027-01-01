@@ -1,0 +1,20 @@
+{
+  "_source": "Recorded by `mcp-server-omv doctor --dump` from OMV 8.8.1-1 (Synchrony) on 2027-01-01; addresses, serial numbers, keys, and e-mail addresses scrubbed.",
+  "devicefile": "/dev/sda",
+  "devicemodel": "",
+  "serialnumber": "<redacted>",
+  "wwn": "<redacted>",
+  "firmwareversion": "2.5+",
+  "usercapacity": "68,719,476,736 bytes [68.7 GB]",
+  "vendor": "QEMU",
+  "product": "QEMU HARDDISK",
+  "revision": "2.5+",
+  "compliance": "SPC-3",
+  "logicalblocksize": "512 bytes",
+  "devicetype": "disk",
+  "localtimeis": "Thu Dec 31 20:49:26 2026 PST",
+  "smartsupportis": "Unavailable - device lacks SMART capability.",
+  "currentdrivetemperature": "0 C",
+  "drivetriptemperature": "0 C",
+  "temperature": "0"
+}

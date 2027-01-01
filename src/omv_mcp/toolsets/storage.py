@@ -672,9 +672,9 @@ async def omv_list_filesystems(
     models: dict[str, str] = {}
     try:  # naming the disk under each filesystem is a convenience: the list stands without it
         for disk in await _disk_rows(client):
-            device, model = _primary_device(disk), _text(disk.get("model"))
-            if device is not None and model is not None:
-                models[device] = model
+            # Every spelling: a filesystem names its disk as /dev/sda where DiskMgmt's devicefile is a by-id path.
+            if (model := _text(disk.get("model"))) is not None:
+                models |= dict.fromkeys(_device_files(disk), model)
     except OmvRpcError as exc:
         notes.append(f"The disks under the filesystems could not be named: {exc}")
     filesystems: list[Filesystem] = []
