@@ -518,7 +518,7 @@ FIXTURE_NAME = re.compile(r"(?P<service>[A-Za-z0-9]+)\.(?P<method>[A-Za-z0-9]+)(
 
 
 def fixture_files() -> list[Path]:
-    return sorted(p for major in ("omv7", "omv8") for p in (FIXTURES / major).glob("*.json"))
+    return sorted(p for major in ("omv7", "omv8", "omv8-recorded") for p in (FIXTURES / major).glob("*.json"))
 
 
 def test_every_fixture_is_named_loadable_and_sourced():
@@ -532,5 +532,5 @@ def test_every_fixture_is_named_loadable_and_sourced():
 
 def test_the_fixture_index_lists_every_file():
     text = (FIXTURES / "README.md").read_text(encoding="utf-8")
-    listed = set(re.findall(r"^\| `(omv[78]/[^`]+)` \|", text, re.M))
+    listed = set(re.findall(r"^\| `(omv[78](?:-recorded)?/[^`]+)` \|", text, re.M))
     assert listed == {f"{p.parent.name}/{p.name}" for p in fixture_files()}

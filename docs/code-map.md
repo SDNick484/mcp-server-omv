@@ -79,6 +79,8 @@ One bullet per file or area, so a task adds its own line and touches no other.
   `release.yml` triggers only on a `v*` tag), `test_redaction.py` (the redactor every result passes through),
   and `test_instructions.py` (the server instructions, and the README's tool table, tier table, account setup,
   dash characters, and addresses). Async tests use anyio's plugin, not pytest-asyncio
+- `tests/fixtures/omv8-recorded/` and `tests/test_recorded.py`: what a real OMV 8.8.1 NAS answered to the storage
+  and share reads, replayed through the tools; names in them were replaced by hand
 - `tests/fixtures/`: `omv7/` and `omv8/`, `<Service>.<method>.json` and `.error.json`, each with `_source`; its
   `README.md` has the format and the index, one row per file. The NAS in them is `nas`: a system disk, two data disks,
   one external NVMe drive, SMB and NFS, and the md plugin on `omv7/` only, so both paths are tested. Extend these

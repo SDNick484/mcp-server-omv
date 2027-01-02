@@ -1,0 +1,46 @@
+{
+  "_source": "Recorded by `mcp-server-omv doctor --dump` from OMV 8.8.1-1 (Synchrony) on 2027-01-01; addresses, serial numbers, keys, and e-mail addresses scrubbed; share names, user names, comments, and client ranges replaced by hand.",
+  "total": 4,
+  "data": [
+    {
+      "uuid": "8efce5ff-516e-4f56-8919-04297b551a7d",
+      "sharedfolderref": "75a1769f-2ae3-4b5f-8e4e-8606cff46209",
+      "mntentref": "dc458d98-3923-45b6-8e4d-c4dec8f0b194",
+      "client": "192.0.2.0/24",
+      "options": "rw",
+      "comment": "",
+      "extraoptions": "all_squash,anonuid=1000,anongid=100,no_subtree_check,insecure",
+      "sharedfoldername": "roms"
+    },
+    {
+      "uuid": "215267d7-a354-4128-b0ce-d3aae3951b98",
+      "sharedfolderref": "d8186f5d-a216-4e17-b94d-375568bcaa1f",
+      "mntentref": "a8e9ce78-0d93-4537-a70c-a2bc473a7434",
+      "client": "198.51.100.10",
+      "options": "rw",
+      "comment": "",
+      "extraoptions": "no_subtree_check,all_squash,anonuid=1000,anongid=1000",
+      "sharedfoldername": "backups"
+    },
+    {
+      "uuid": "06d77572-2b03-4763-9fff-c8cc34a0eff4",
+      "sharedfolderref": "f69ac87f-fa0b-4da2-aaab-630545eedd49",
+      "mntentref": "f23cafd2-12c8-4bcd-a721-821a8155499d",
+      "client": "198.51.100.10",
+      "options": "rw",
+      "comment": "",
+      "extraoptions": "no_subtree_check",
+      "sharedfoldername": "documents"
+    },
+    {
+      "uuid": "b6229dae-2a5d-4cc8-8057-da6728dd20cb",
+      "sharedfolderref": "31f5e3ff-a991-4c23-bc42-fdc0c009008f",
+      "mntentref": "81e0f0d3-05cf-4e23-b81f-834fa20b5e06",
+      "client": "198.51.100.10",
+      "options": "ro",
+      "comment": "",
+      "extraoptions": "no_subtree_check",
+      "sharedfoldername": "media"
+    }
+  ]
+}

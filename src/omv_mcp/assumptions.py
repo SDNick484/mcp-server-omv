@@ -248,7 +248,9 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
             "filesystem starting with its device file (`/dev/sdb1 [EXT4, ...]`), not a label, and every "
             "filesystem here is unlabelled, so the labelled form was not seen; the tool shows the device file "
             "as the label. The list rows also have no `mode` (issue #44); omv_create_shared_folder no longer "
-            "compares it. Fixtures to re-record: issue #42."
+            "compares it. Fixtures recorded since: issue #42."
+            " Recorded 2027-01-01 on OMV 8.8.1: 7 folders with every claimed field, and 3 unlabelled candidates "
+            "described by device file."
         ),
     ),
     Assumption(
@@ -287,12 +289,15 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
             "field, and `NFS.getSettings` has a boolean `enable`, true, which Services.getStatus (`nfs` "
             "enabled) agreed with. Not seen: several exports on one folder (the claim's last sentence) and "
             "NFS switched off. Needs a second export on a folder, which changes the owner's NAS."
+            " Recorded 2027-01-01 on OMV 8.8.1: 4 exports with every claimed field, each on a folder of its own, "
+            "so several on one folder is still unseen."
         ),
     ),
     Assumption(
         "O-DISK-FIELDS",
         "`DiskMgmt.enumerateDevices` (no params) answers with a list (or the same under `data`) of the NAS's disks, "
-        "each an object with `devicefile` (such as `/dev/sda`), `canonicaldevicefile`, `devicename`, `vendor`, "
+        "each an object with `devicefile` (a `/dev/disk/by-id/` path), `canonicaldevicefile` (`/dev/sda`), "
+        "`devicename`, `vendor`, "
         "`model`, `serialnumber`, `size` (bytes, as a number or a digit string), `israid`, `isroot`, and "
         "`isreadonly`. omv_list_disks and omv_get_disk_health read each defensively and leave out what is missing.",
         "openmediavault source, rpc/diskmgmt.inc (7.x at 7.7.24 and master at 8.8.1), as read for docs/plans/v1.md "
@@ -304,14 +309,17 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
             "types (`size` a digit string of bytes, `isroot` true only on the system disk). But `devicefile` "
             "is a /dev/disk/by-id/ path and `/dev/sda` is `canonicaldevicefile`, so the claim's example is "
             "wrong and the hand-built fixtures (devicefile /dev/sda) disagree with the NAS; the code accepts "
-            "both fields. Not seen: a RAID member or an external drive. The storage fixtures to re-record: "
+            "both fields. Not seen: a RAID member or an external drive. The storage fixtures recorded since: "
             "issue #42."
+            " Recorded 2027-01-01 on OMV 8.8.1 (tests/fixtures/omv8-recorded, three virtual disks): every claimed "
+            "field again."
         ),
     ),
     Assumption(
         "O-SMART-FIELDS",
-        "`Smart.getList` rows carry `devicefile`, `canonicaldevicefile`, `devicemodel`, `serialnumber`, "
-        "`temperature` (degrees Celsius), `overallstatus` (`GOOD` when healthy), and `monitor` (bool). With "
+        "`Smart.getList` rows carry `devicefile`, `canonicaldevicefile`, `model`, `serialnumber`, "
+        "`temperature` (degrees Celsius, as a string), `overallstatus` (`GOOD` when healthy), and `monitor` "
+        "(bool). With "
         "`{devicefile}`, `Smart.getInformation` answers with an object of identity fields or with text, "
         "`Smart.getAttributes` with rows of `id`, `attrname`, `value`, `worst`, `treshold` (OMV's spelling), "
         "`whenfailed` (`-` when fine), and `rawvalue`, and `Smart.getSelfTestLogs` with rows of `num`, "
@@ -338,13 +346,16 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
             "omv_list_disks say SMART is not available for such a disk instead of reporting a failing one "
             "(issue #41); that has not been re-run on a NAS, and the wording of `smartsupportis` for a disk "
             "that does have SMART was never seen."
+            " Recorded 2027-01-01 on OMV 8.8.1: the same row and information shapes; attributes and self-tests "
+            "were empty lists again."
         ),
     ),
     Assumption(
         "O-FS-FIELDS",
         "`FileSystemMgmt.enumerateFilesystems` (no params) answers with a list of filesystems, each with `devicefile`, "
-        "`parentdevicefile` (the disk), `uuid`, `label`, `type`, `mounted` (bool), `mountpoint`, `size`, `used`, and "
-        "`available` (bytes, as numbers or digit strings; `-1` or absent when not mounted), `percentage`, and "
+        "`parentdevicefile` (the disk), `uuid`, `label`, `type`, `mounted` (bool), `mountpoint`, `size` and "
+        "`available` (bytes, as numbers or digit strings), `used` (a human string such as `49.81 GiB`, which the "
+        "tool leaves out; all three are `-1` or absent when not mounted), `percentage`, and "
         "`propreadonly`. An external drive's filesystem is in this list with its usage.",
         "openmediavault source, rpc/filesystemmgmt.inc (7.x at 7.7.24 and master at 8.8.1), as read for "
         "docs/plans/v1.md section 3, which lists the fields; the value types and the unmounted case are not checked",
@@ -357,6 +368,8 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
             "drops it silently; the claim is wrong for `used` and the fixtures use a number (issue #42). Not "
             "seen: an external drive's filesystem. Not compared with the web UI's File Systems page by a "
             "person."
+            " Recorded 2027-01-01 on OMV 8.8.1: the same shapes, `used` a human string on every mounted row. The "
+            "claim and the code's replay now say so."
         ),
     ),
     Assumption(

@@ -108,7 +108,7 @@ removed; `O-CATALOG` is back to `simulator-only`, partly seen), and #38 (`NFS.se
 `extraoptions`: `omv_create_nfs_share` sends its subtree choice there, the one value `policy.EXTRAOPTIONS` allows;
 `O-NFS-SET` is back to `simulator-only`), none yet re-run on a NAS. The run found no md plugin,
 SMART, labelled filesystem, or second NFS export to test, and OMV 7 was not seen. The hand-built fixtures still differ from
-a real NAS in the ways `tests/fixtures/README.md` lists (#42).
+a real NAS in the ways `tests/fixtures/README.md` lists (recorded for storage and shares in `omv8-recorded/`, #42).
 
 ## Releases
 

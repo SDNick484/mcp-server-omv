@@ -1,0 +1,17 @@
+{
+  "_source": "Recorded by `mcp-server-omv doctor --dump` from OMV 8.8.1-1 (Synchrony) on 2027-01-01; addresses, serial numbers, keys, and e-mail addresses scrubbed.",
+  "_result": [
+    {
+      "uuid": "488d5c5f-933f-40a7-91fe-063b807a1f73",
+      "description": "/dev/sdb1 [EXT4, 49.81 GiB (40%) used, 75.60 GiB available]"
+    },
+    {
+      "uuid": "79684322-3eac-11ea-a974-63a080abab18",
+      "description": "/dev/sda2 [EXT4, 6.02 GiB (11%) used, 50.71 GiB available]"
+    },
+    {
+      "uuid": "783ddff0-f266-4d16-8680-82c033038b8b",
+      "description": "/dev/sdc1 [EXT4, 749.59 GiB (87%) used, 119.63 GiB available]"
+    }
+  ]
+}

@@ -1,0 +1,169 @@
+{
+  "_source": "Recorded by `mcp-server-omv doctor --dump` from OMV 8.8.1-1 (Synchrony) on 2027-01-01; addresses, serial numbers, keys, and e-mail addresses scrubbed; share names, user names, comments, and client ranges replaced by hand.",
+  "total": 7,
+  "data": [
+    {
+      "uuid": "31f5e3ff-a991-4c23-bc42-fdc0c009008f",
+      "name": "media",
+      "comment": "",
+      "mntentref": "488d5c5f-933f-40a7-91fe-063b807a1f73",
+      "reldirpath": "media/",
+      "privileges": "",
+      "_used": true,
+      "device": "/dev/sdb1",
+      "description": "media [on /dev/sdb1, media/]",
+      "mntent": {
+        "devicefile": "/dev/sdb1",
+        "fsname": "/dev/disk/by-uuid/334f1e11-28d1-4541-a6b3-320466509093",
+        "dir": "/srv/dev-disk-by-uuid-334f1e11-28d1-4541-a6b3-320466509093",
+        "type": "ext4",
+        "posixacl": true
+      },
+      "snapshots": false,
+      "absdirpath": "/srv/dev-disk-by-uuid-334f1e11-28d1-4541-a6b3-320466509093/media/",
+      "status": "OK"
+    },
+    {
+      "uuid": "7a11aea2-0b30-4901-8fc1-49a6e3aee577",
+      "name": "appdata",
+      "comment": "",
+      "mntentref": "79684322-3eac-11ea-a974-63a080abab18",
+      "reldirpath": "appdata/",
+      "privileges": "",
+      "_used": true,
+      "device": "/dev/sda2",
+      "description": "appdata [on /dev/sda2, appdata/]",
+      "mntent": {
+        "devicefile": "/dev/sda2",
+        "fsname": "/dev/disk/by-uuid/0ef52b25-3ae6-4501-a3c1-b78808aa1db0",
+        "dir": "/",
+        "type": "ext4",
+        "posixacl": true
+      },
+      "snapshots": false,
+      "absdirpath": "/appdata/",
+      "status": "OK"
+    },
+    {
+      "uuid": "da92393e-986d-48bc-98d7-385e76a4cef7",
+      "name": "containers",
+      "comment": "",
+      "mntentref": "79684322-3eac-11ea-a974-63a080abab18",
+      "reldirpath": "containers/",
+      "privileges": "",
+      "_used": true,
+      "device": "/dev/sda2",
+      "description": "containers [on /dev/sda2, containers/]",
+      "mntent": {
+        "devicefile": "/dev/sda2",
+        "fsname": "/dev/disk/by-uuid/0ef52b25-3ae6-4501-a3c1-b78808aa1db0",
+        "dir": "/",
+        "type": "ext4",
+        "posixacl": true
+      },
+      "snapshots": false,
+      "absdirpath": "/containers/",
+      "status": "OK"
+    },
+    {
+      "uuid": "1e0c3daf-12d4-4c6f-8abc-819eec42b498",
+      "name": "photos",
+      "comment": "",
+      "mntentref": "783ddff0-f266-4d16-8680-82c033038b8b",
+      "reldirpath": "photos/",
+      "privileges": {
+        "privilege": [
+          {
+            "type": "user",
+            "name": "alex",
+            "perms": 7
+          }
+        ]
+      },
+      "_used": true,
+      "device": "/dev/sdc1",
+      "description": "photos [on /dev/sdc1, photos/]",
+      "mntent": {
+        "devicefile": "/dev/sdc1",
+        "fsname": "/dev/disk/by-uuid/317b781e-b966-473f-bdb0-a9d9c1a439d5",
+        "dir": "/srv/dev-disk-by-uuid-317b781e-b966-473f-bdb0-a9d9c1a439d5",
+        "type": "ext4",
+        "posixacl": true
+      },
+      "snapshots": false,
+      "absdirpath": "/srv/dev-disk-by-uuid-317b781e-b966-473f-bdb0-a9d9c1a439d5/photos/",
+      "status": "OK"
+    },
+    {
+      "uuid": "75a1769f-2ae3-4b5f-8e4e-8606cff46209",
+      "name": "roms",
+      "comment": "",
+      "mntentref": "783ddff0-f266-4d16-8680-82c033038b8b",
+      "reldirpath": "roms/",
+      "privileges": {
+        "privilege": [
+          {
+            "type": "user",
+            "name": "alex",
+            "perms": 7
+          }
+        ]
+      },
+      "_used": true,
+      "device": "/dev/sdc1",
+      "description": "roms [on /dev/sdc1, roms/]",
+      "mntent": {
+        "devicefile": "/dev/sdc1",
+        "fsname": "/dev/disk/by-uuid/317b781e-b966-473f-bdb0-a9d9c1a439d5",
+        "dir": "/srv/dev-disk-by-uuid-317b781e-b966-473f-bdb0-a9d9c1a439d5",
+        "type": "ext4",
+        "posixacl": true
+      },
+      "snapshots": false,
+      "absdirpath": "/srv/dev-disk-by-uuid-317b781e-b966-473f-bdb0-a9d9c1a439d5/roms/",
+      "status": "OK"
+    },
+    {
+      "uuid": "d8186f5d-a216-4e17-b94d-375568bcaa1f",
+      "name": "backups",
+      "comment": "nightly backups",
+      "mntentref": "783ddff0-f266-4d16-8680-82c033038b8b",
+      "reldirpath": "backups/",
+      "privileges": "",
+      "_used": true,
+      "device": "/dev/sdc1",
+      "description": "backups [nightly backups]",
+      "mntent": {
+        "devicefile": "/dev/sdc1",
+        "fsname": "/dev/disk/by-uuid/317b781e-b966-473f-bdb0-a9d9c1a439d5",
+        "dir": "/srv/dev-disk-by-uuid-317b781e-b966-473f-bdb0-a9d9c1a439d5",
+        "type": "ext4",
+        "posixacl": true
+      },
+      "snapshots": false,
+      "absdirpath": "/srv/dev-disk-by-uuid-317b781e-b966-473f-bdb0-a9d9c1a439d5/backups/",
+      "status": "OK"
+    },
+    {
+      "uuid": "f69ac87f-fa0b-4da2-aaab-630545eedd49",
+      "name": "documents",
+      "comment": "",
+      "mntentref": "488d5c5f-933f-40a7-91fe-063b807a1f73",
+      "reldirpath": "documents/",
+      "privileges": "",
+      "_used": true,
+      "device": "/dev/sdb1",
+      "description": "documents [on /dev/sdb1, documents/]",
+      "mntent": {
+        "devicefile": "/dev/sdb1",
+        "fsname": "/dev/disk/by-uuid/334f1e11-28d1-4541-a6b3-320466509093",
+        "dir": "/srv/dev-disk-by-uuid-334f1e11-28d1-4541-a6b3-320466509093",
+        "type": "ext4",
+        "posixacl": true
+      },
+      "snapshots": false,
+      "absdirpath": "/srv/dev-disk-by-uuid-334f1e11-28d1-4541-a6b3-320466509093/documents/",
+      "status": "OK"
+    }
+  ]
+}

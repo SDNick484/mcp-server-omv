@@ -440,7 +440,8 @@ async def test_dump_writes_scrubbed_fixtures_under_the_major(fake_runner, tmp_pa
     files = sorted(p.name for p in (tmp_path / "omv7").iterdir())
     assert "System.getInformation.json" in files and "Plugin.enumeratePlugins.json" in files
     assert "System.noop.json" in files and "Smart.getList.json" in files
-    assert set(files) == {f"{s}.{m}.json" for s, m, _ in doctor.DUMP_CALLS}
+    listed = {f"{s}.{m}.json" for s, m, _ in doctor.DUMP_CALLS}
+    assert set(files) == listed | {f"Smart.{method}.json" for method in doctor.DUMP_DISK_CALLS}
     text = "\n".join(p.read_text() for p in (tmp_path / "omv7").iterdir())
     for secret in ("secretnas", "10.20.30.40", "sam@example.org", "WD-WCC4N1234567", "50014ee2b1234567"):
         assert secret not in text, secret
@@ -498,5 +499,69 @@ async def test_dump_stops_if_the_connection_drops_part_way(fake_runner, tmp_path
 def test_every_dump_call_is_a_read_the_policy_allows():
     from omv_mcp import policy
 
-    for service, method, params in doctor.DUMP_CALLS:
+    detail = [("Smart", method, {"devicefile": "/dev/sda"}) for method in doctor.DUMP_DISK_CALLS]
+    for service, method, params in [*doctor.DUMP_CALLS, *detail]:
         assert policy.check(service, method, params, writes_enabled=False).kind == "read", (service, method)
+
+
+def test_scrub_keeps_by_id_links_distinct_and_stable():
+    # Two identical disks differ only in the serial inside the link name, so masking the serial must not merge them.
+    first = "/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi0"
+    second = "/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi1"
+    out = doctor.scrub(
+        {
+            "data": [
+                {"devicefile": first, "serialnumber": "drive-scsi0", "description": f"disk [{first}]"},
+                {"devicefile": second, "serialnumber": "drive-scsi1", "partition": f"{second}-part1"},
+            ]
+        }
+    )
+    one, two = out["data"]
+    assert one["devicefile"] == "/dev/disk/by-id/disk-1" and two["devicefile"] == "/dev/disk/by-id/disk-2"
+    assert one["description"] == "disk [/dev/disk/by-id/disk-1]"
+    assert two["partition"] == "/dev/disk/by-id/disk-2-part1"
+    assert "QEMU_HARDDISK" not in json.dumps(out) and "drive-scsi" not in json.dumps(out)
+
+
+async def test_dump_records_the_storage_and_share_reads(fake_runner, tmp_path):
+    await run(fake_runner, dump_dir=tmp_path)
+    files = {p.name for p in (tmp_path / "omv7").iterdir()}
+    for name in (
+        "FileSystemMgmt.enumerateFilesystems",
+        "ShareMgmt.getList",
+        "ShareMgmt.getCandidates",
+        "SMB.getShareList",
+        "NFS.getShareList",
+        "Smart.getInformation",
+        "Smart.getAttributes",
+        "Smart.getSelfTestLogs",
+    ):
+        assert f"{name}.json" in files, name
+    # every disk, not the probe's one row, and a sleeping disk is not spun up for it
+    assert fake_runner.calls_to("Smart", "getList")[-1] == {"start": 0, "limit": 100, "nocheck": "standby"}
+    assert len(load_fixture(tmp_path / "omv7" / "Smart.getList.json")["data"]) == 4
+
+
+async def test_dump_reads_smart_detail_from_a_healthy_disk(fake_runner, tmp_path):
+    fake_runner.answer(
+        "Smart",
+        "getList",
+        {
+            "total": 2,
+            "data": [
+                {"devicefile": "/dev/sda", "overallstatus": "BAD_STATUS"},
+                {"devicefile": "/dev/sdb", "overallstatus": "GOOD"},
+            ],
+        },
+    )
+    await run(fake_runner, dump_dir=tmp_path)
+    for method in ("getInformation", "getAttributes", "getSelfTestLogs"):
+        assert fake_runner.calls_to("Smart", method) == [{"devicefile": "/dev/sdb"}]
+
+
+def test_scrub_keeps_a_byte_count_of_twelve_digits():
+    # A digit string of that length looks like a MAC without separators; under a size key it is a byte count.
+    sizes = {"size": "137438953472", "available": "810000000000", "used": "805000000000", "blocks": "131524592123"}
+    out = doctor.scrub(sizes | {"bare": "adapter 001122334455 up"})
+    assert {key: out[key] for key in sizes} == sizes
+    assert "001122334455" not in out["bare"]

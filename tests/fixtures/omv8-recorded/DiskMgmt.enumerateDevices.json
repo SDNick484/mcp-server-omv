@@ -1,0 +1,71 @@
+{
+  "_source": "Recorded by `mcp-server-omv doctor --dump` from OMV 8.8.1-1 (Synchrony) on 2027-01-01; addresses, serial numbers, keys, and e-mail addresses scrubbed.",
+  "_result": [
+    {
+      "devicename": "sda",
+      "canonicaldevicefile": "/dev/sda",
+      "devicefile": "/dev/disk/by-id/disk-1",
+      "devicelinks": [
+        "/dev/disk/by-diskseq/1",
+        "/dev/disk/by-id/disk-1",
+        "/dev/disk/by-path/pci-0000:09:01.0-scsi-0:0:0:0"
+      ],
+      "model": "QEMU HARDDISK",
+      "size": "68719476736",
+      "description": "QEMU HARDDISK [/dev/sda, 64.00 GiB]",
+      "vendor": "QEMU",
+      "serialnumber": "<redacted>",
+      "wwn": "<redacted>",
+      "israid": false,
+      "isroot": true,
+      "isreadonly": false,
+      "powermode": "ACTIVE",
+      "temperature": "0",
+      "hotpluggable": false
+    },
+    {
+      "devicename": "sdb",
+      "canonicaldevicefile": "/dev/sdb",
+      "devicefile": "/dev/disk/by-id/disk-2",
+      "devicelinks": [
+        "/dev/disk/by-diskseq/2",
+        "/dev/disk/by-id/disk-2",
+        "/dev/disk/by-path/pci-0000:09:02.0-scsi-0:0:0:1"
+      ],
+      "model": "QEMU HARDDISK",
+      "size": "137438953472",
+      "description": "QEMU HARDDISK [/dev/sdb, 128.00 GiB]",
+      "vendor": "QEMU",
+      "serialnumber": "<redacted>",
+      "wwn": "<redacted>",
+      "israid": false,
+      "isroot": false,
+      "isreadonly": false,
+      "powermode": "ACTIVE",
+      "temperature": "0",
+      "hotpluggable": false
+    },
+    {
+      "devicename": "sdc",
+      "canonicaldevicefile": "/dev/sdc",
+      "devicefile": "/dev/disk/by-id/disk-3",
+      "devicelinks": [
+        "/dev/disk/by-diskseq/3",
+        "/dev/disk/by-id/disk-3",
+        "/dev/disk/by-path/pci-0000:09:03.0-scsi-0:0:0:2"
+      ],
+      "model": "QEMU HARDDISK",
+      "size": "1000204886016",
+      "description": "QEMU HARDDISK [/dev/sdc, 931.51 GiB]",
+      "vendor": "QEMU",
+      "serialnumber": "<redacted>",
+      "wwn": "<redacted>",
+      "israid": false,
+      "isroot": false,
+      "isreadonly": false,
+      "powermode": "ACTIVE",
+      "temperature": "0",
+      "hotpluggable": false
+    }
+  ]
+}
