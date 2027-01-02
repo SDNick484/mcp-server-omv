@@ -1653,6 +1653,46 @@ OMV 8.9.4 or later and a disk that spins down. **O-SMART-NOCHECK** stays `simula
 
 ---
 
+## 18. DLNA: read, share a scratch folder, apply, and browse it (CHANGES THE NAS)
+
+Needs the `openmediavault-minidlna` plugin installed, steps 4 and 7 to have passed, a DLNA client on the same network
+(a TV, or VLC's Universal Plug'n'Play browser), and nothing waiting in the web interface's "Apply changes" banner. Make
+a shared folder for this, `mcp-dlna`, and put one picture in it. DLNA has no login: put nothing private there, and do
+this on a network you trust. MiniDLNA must have no extra options (`omv_set_dlna` refuses then).
+
+```sh
+export OMV_HOST=nas.example.com OMV_SSH_KEY=~/.ssh/omv-mcp OMV_ALLOW_WRITES=1
+mcp-server-omv call omv_get_dlna
+mcp-server-omv call omv_set_dlna enabled=true
+mcp-server-omv call omv_create_dlna_share shared_folder=mcp-dlna content=images
+mcp-server-omv call omv_get_pending_changes
+```
+
+Expected: the first call matches the web interface (enabled, running, name, port, interface, folders, and their
+content). The next two say `staged` (or `unchanged` when already enabled and running), and pending lists `minidlna`.
+The DLNA client does not show the folder yet. Then apply from the same kind of call, passing `modules` and
+`staged_by_this_server` exactly as the pending changes showed them (each `call` is a new process, so the staged list
+may be empty), or use an MCP client. Then:
+
+```sh
+mcp-server-omv call omv_get_dlna
+mcp-server-omv call omv_list_shared_folders
+```
+
+Expected: `running` is true, `mcp-dlna` is listed with content `images` in both, and the DLNA client browses it and
+shows the picture. To check the start of a stopped daemon, on the NAS as an administrator run `sudo systemctl stop
+minidlna`, then `omv_get_dlna` (enabled, not running, with the note), `omv_set_dlna enabled=true` (staged, not
+unchanged), apply, and `omv_get_dlna` again: running. Turn it off and on once with `omv_set_dlna`, applying each time,
+and check the other settings in the web interface did not change. Finally remove the share in the web interface
+(Services, MiniDLNA), apply, delete the scratch folder, and restore the enable switch to what it was.
+
+If a field or its content word differs, **O-DLNA-LIST** is contradicted; if a set is refused, changes something else,
+or takes effect before the apply, **O-DLNA-SET**; if the stopped daemon stays stopped, **O-DLNA-START**.
+
+Confirms: **O-DLNA-LIST**, **O-DLNA-SET**, **O-DLNA-START**.
+
+---
+
 ## Replacing the hand-built fixtures with your NAS's answers
 
 `tests/fixtures/omv7/` and `omv8/` are hand-built from the OMV source (their README's index says so, one row per
@@ -1794,6 +1834,9 @@ registry's note says what was seen); `#n` is the issue that changes the code. St
 | `O-RSYNC-FIELDS` | 16 | medium | not run (added after run 1) | `Rsync.getList` fields, the cron fields and their every-N flags, and the three remote address forms. A remote job is needed for the address half |
 | `O-RSYNC-EXECUTE` | 16 | medium | not run (added after run 1) | `Rsync.execute {uuid}` as a job, a disabled job included, and its refusal while the `rsync` module is dirty |
 | `O-SMART-NOCHECK` | 17 | medium | partial on 2026-12-22: 8.8.1 accepts `nocheck` and adds no `powermode`; `simulator-only` | `Smart.getList` with `nocheck: standby` skips a sleeping disk (`powermode`, empty `temperature`, `overallstatus` false) and leaves it asleep, and an older OMV ignores the parameter. Needs OMV 8.9.4 or later and a disk that spins down |
+| `O-DLNA-LIST` | 18 | medium | not run (added after run 1) | `MiniDLNA.getSettings` and `getShareList` fields, the `mtype` letters, and the service name `minidlna`. Needs the MiniDLNA plugin |
+| `O-DLNA-SET` | 18 | low | not run (added after run 1) | `setShare` and `setSettings` fields, and that they only stage |
+| `O-DLNA-START` | 18 | low | not run (added after run 1) | an apply starts an enabled, stopped daemon even with unchanged settings |
 
 ## What to send back if something fails
 

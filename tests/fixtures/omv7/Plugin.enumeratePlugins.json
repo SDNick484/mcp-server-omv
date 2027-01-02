@@ -28,6 +28,13 @@
       "repository": "openmediavault"
     },
     {
+      "name": "openmediavault-minidlna",
+      "version": "7.1-1",
+      "installed": true,
+      "shortdescription": "DLNA media server",
+      "repository": "openmediavault"
+    },
+    {
       "name": "openmediavault-omvextrasorg",
       "version": "7.0.1",
       "installed": true,

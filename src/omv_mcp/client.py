@@ -88,6 +88,8 @@ OPTIONAL_SERVICES: tuple[OptionalService, ...] = (
     # does not spin them up (OMV reads every disk before it applies "limit"); older versions ignore the parameter.
     OptionalService("Smart", None, "getList", {"start": 0, "limit": 1, "nocheck": "standby"}),
     OptionalService("Apt", None, "enumerateUpgraded"),
+    # ASSUMPTION O-DLNA-LIST: MiniDLNA comes from openmediavault-minidlna
+    OptionalService("MiniDLNA", "openmediavault-minidlna", "getSettings"),
 )
 SERVICE_NAMES = tuple(spec.name for spec in OPTIONAL_SERVICES)
 

@@ -30,14 +30,14 @@ list against the files.
 | `omv7/System.noop.json` | hand-built, OMV 7.7.24 source |
 | `omv8/System.noop.json` | hand-built, OMV 8.8.1 source; the answer corrected from a hardware recording (OMV 8.2.7): a JSON string, not null |
 | `omv7/System.getInformation.json` | hand-built, OMV 7.7.24 source; the NAS `nas` (system disk, two data disks, one external NVMe drive) |
-| `omv7/Plugin.enumeratePlugins.json` | hand-built, OMV 7.7.24 source; the md plugin is installed here; also a plugin at its newest version with a `section` and no `repository`, and a bare name-and-flag row (`omv_list_plugins`, `O-PLUGIN-FIELDS`) |
+| `omv7/Plugin.enumeratePlugins.json` | hand-built, OMV 7.7.24 source; the md and minidlna plugins are installed here; also a plugin at its newest version with a `section` and no `repository`, and a bare name-and-flag row (`omv_list_plugins`, `O-PLUGIN-FIELDS`) |
 | `omv7/SMB.getSettings.json` | hand-built, OMV 7.7.24 source; a capability probe, SMB present |
 | `omv7/NFS.getSettings.json` | hand-built, OMV 7.7.24 source; a capability probe, NFS present |
 | `omv7/Rsyncd.getSettings.json` | hand-built, OMV 7.7.24 source; a capability probe, rsync server present and disabled |
 | `omv7/Smart.getList.json` | hand-built, OMV 7.7.24 source; a capability probe, the four disks of `nas` |
 | `omv7/Apt.enumerateUpgraded.json` | hand-built, OMV 7.7.24 source, rows shaped as OMV 8.2.7 sent them (`oldversion` is the installed version, #43); a capability probe, three upgradable packages |
 | `omv8/System.getInformation.json` | hand-built, OMV 8.8.1 source; the NAS `nas` (system disk, two data disks, one external NVMe drive), with changes pending: `dirtyModules` the object OMV 8.2.7 sent in hardware run 1 |
-| `omv8/Plugin.enumeratePlugins.json` | hand-built, OMV 8.8.1 source; the md plugin is absent here; also an installed plugin with a newer version available (`oldversion` is a guess, `O-PLUGIN-FIELDS`) and a bare name-and-flag row |
+| `omv8/Plugin.enumeratePlugins.json` | hand-built, OMV 8.8.1 source; the md plugin is absent here and minidlna installed; also an installed plugin with a newer version available (`oldversion` is a guess, `O-PLUGIN-FIELDS`) and a bare name-and-flag row |
 | `omv8/SMB.getSettings.json` | hand-built, OMV 8.8.1 source; a capability probe, SMB present |
 | `omv8/NFS.getSettings.json` | hand-built, OMV 8.8.1 source; a capability probe, NFS present |
 | `omv8/Rsyncd.getSettings.json` | hand-built, OMV 8.8.1 source; a capability probe, rsync server present and disabled |
@@ -45,8 +45,8 @@ list against the files.
 | `omv8/Apt.enumerateUpgraded.json` | hand-built, OMV 8.8.1 source; a capability probe, no upgradable packages |
 | `omv7/MdMgmt.enumerateDevices.json` | hand-built, OMV 7.7.24 source; the md plugin is installed, no arrays |
 | `omv8/MdMgmt.enumerateDevices.error.json` | hand-built in the shape OMV 8.2.7 answered in hardware run 1; the md plugin is absent, so error code 0, "not found" |
-| `omv7/Services.getStatus.json` | hand-built, OMV 7.7.24 source; seven services of `nas`: ssh, samba, nfs, and ntp running, rsyncd, snmp, and ftp off (SMB named `samba` as OMV 8.2.7 did; OMV 7 not seen) |
-| `omv8/Services.getStatus.json` | hand-built, OMV 8.8.1 source; seven services of `nas`: ssh, samba, nfs, and ntp running, rsyncd, snmp, and ftp off (SMB named `samba` as in hardware run 1) |
+| `omv7/Services.getStatus.json` | hand-built, OMV 7.7.24 source; eight services of `nas`: ssh, samba, nfs, ntp, and minidlna running, rsyncd, snmp, and ftp off (SMB named `samba` as OMV 8.2.7 did; OMV 7 not seen) |
+| `omv8/Services.getStatus.json` | hand-built, OMV 8.8.1 source; eight services of `nas`: ssh, samba, nfs, ntp, and minidlna running, rsyncd, snmp, and ftp off (SMB named `samba` as in hardware run 1) |
 | `omv7/SSH.get.json` | hand-built, OMV 7.7.24 source; SSH settings of `nas`: key-only login, no root login, no forwarding |
 | `omv8/SSH.get.json` | hand-built, OMV 8.8.1 source; SSH settings of `nas`: key-only login, no root login, no forwarding |
 | `omv7/ShareMgmt.getList.json` | hand-built, OMV 7.7.24 source; the shared folders of `nas`: media, backups, roms, and scratch (not shared) |
@@ -111,3 +111,11 @@ list against the files.
 | `omv8-recorded/ShareMgmt.getList.json` | recorded from OMV 8.8.1 on 2027-01-01; seven shared folders, renamed by hand |
 | `omv8-recorded/SMB.getShareList.json` | recorded from OMV 8.8.1 on 2027-01-01; three SMB shares, one open to guests |
 | `omv8-recorded/NFS.getShareList.json` | recorded from OMV 8.8.1 on 2027-01-01; four NFS shares, client ranges replaced by hand |
+| `omv7/MiniDLNA.getSettings.json` | hand-built, OMV 7.7.24, openmediavault-minidlna 8.1 source; DLNA enabled, no extra options (`O-DLNA-LIST`, `O-DLNA-SET`) |
+| `omv7/MiniDLNA.getShareList.json` | hand-built, OMV 7.7.24, openmediavault-minidlna 8.1 source; one DLNA share, media as video (`O-DLNA-LIST`, `O-DLNA-SET`) |
+| `omv7/MiniDLNA.setShare.json` | hand-built, OMV 7.7.24, openmediavault-minidlna 8.1 source; the stored object of a new DLNA share (`O-DLNA-LIST`, `O-DLNA-SET`) |
+| `omv7/MiniDLNA.setSettings.json` | hand-built, OMV 7.7.24, openmediavault-minidlna 8.1 source; the stored settings (`O-DLNA-LIST`, `O-DLNA-SET`) |
+| `omv8/MiniDLNA.getSettings.json` | hand-built, OMV 8.8.1, openmediavault-minidlna 8.1 source; DLNA enabled, no extra options (`O-DLNA-LIST`, `O-DLNA-SET`) |
+| `omv8/MiniDLNA.getShareList.json` | hand-built, OMV 8.8.1, openmediavault-minidlna 8.1 source; one DLNA share, media as video (`O-DLNA-LIST`, `O-DLNA-SET`) |
+| `omv8/MiniDLNA.setShare.json` | hand-built, OMV 8.8.1, openmediavault-minidlna 8.1 source; the stored object of a new DLNA share (`O-DLNA-LIST`, `O-DLNA-SET`) |
+| `omv8/MiniDLNA.setSettings.json` | hand-built, OMV 8.8.1, openmediavault-minidlna 8.1 source; the stored settings (`O-DLNA-LIST`, `O-DLNA-SET`) |

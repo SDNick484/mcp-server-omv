@@ -1,6 +1,6 @@
 {
   "_source": "Hand-built from the openmediavault source (master, 8.8.1): Services.getStatus; the element fields (name, title, enabled, running) as seen on OMV 8.2.7 in hardware run 1; SMB is named samba, as OMV 8.2.7 named it in hardware run 1 (O-SERVICES-STATUS). A made-up NAS named nas. Replace with a hardware recording (HARDWARE_VALIDATION.md step 5).",
-  "total": 7,
+  "total": 8,
   "data": [
     {
       "name": "ssh",
@@ -43,6 +43,12 @@
       "title": "FTP",
       "enabled": false,
       "running": false
+    },
+    {
+      "name": "minidlna",
+      "title": "MiniDLNA",
+      "enabled": true,
+      "running": true
     }
   ]
 }

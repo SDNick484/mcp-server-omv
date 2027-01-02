@@ -48,7 +48,7 @@ def fixture(major: int, name: str):
 async def test_services_report_enabled_and_running(fake_runner):
     answer = await ok("omv_list_services")
     services = by_name(answer)
-    assert answer["count"] == len(answer["services"]) == 7
+    assert answer["count"] == len(answer["services"]) == 8
     for name in ("ssh", "samba", "nfs"):
         assert services[name]["enabled"] is True and services[name]["running"] is True
     assert services["rsyncd"] == {"name": "rsyncd", "title": "Rsync", "enabled": False, "running": False}

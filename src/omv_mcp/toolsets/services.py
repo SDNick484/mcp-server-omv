@@ -83,6 +83,13 @@ _SMB = SettingsSource(
 )
 _NFS = SettingsSource("NFS", "getSettings", "NFS", ("enable", "numproc"))
 _RSYNCD = SettingsSource("Rsyncd", "getSettings", "Rsyncd", ("enable", "port"))
+# ASSUMPTION O-DLNA-LIST: never extraoptions (arbitrary configuration text).
+_MINIDLNA = SettingsSource(
+    "MiniDLNA",
+    "getSettings",
+    "MiniDLNA",
+    ("enable", "name", "port", "netinterface", "strict", "tivo", "widelinks", "rootcontainer", "loglevel"),
+)
 
 # ASSUMPTION O-SERVICES-STATUS: keyed by the name Services.getStatus uses, folded to lower case (OMV 8.2.7 names SMB
 # `samba`, and not every name is lower case). One per line.
@@ -91,14 +98,16 @@ SETTINGS: dict[str, SettingsSource] = {
     "samba": _SMB,
     "nfs": _NFS,
     "rsyncd": _RSYNCD,
+    "minidlna": _MINIDLNA,
 }
 # Other names for a service, folded to lower case: what a person may call it, or what another OMV may report. Each
 # maps to the name above. One per line.
 ALIASES: dict[str, str] = {
     "smb": "samba",  # the protocol, and the RPC service (SMB.getSettings); OMV 8.2.7 reports the service as samba
     "rsync": "rsyncd",  # in case OMV names it without the d
+    "dlna": "minidlna",  # the protocol
 }
-HAS_SETTINGS = ("ssh", "samba", "nfs", "rsyncd")  # for the tool's description
+HAS_SETTINGS = ("ssh", "samba", "nfs", "rsyncd", "minidlna")  # for the tool's description
 
 
 def canonical(name: str) -> str:
@@ -214,9 +223,9 @@ async def omv_list_services(
     Each has a name, a title, enabled (switched on in OMV's configuration), and running (the daemon is up now). A
     service that is enabled but not running needs a look; one that was just enabled may be waiting for pending
     changes to be applied (omv_get_status says). Names are the NAS's own (SMB is samba). Give name to see one
-    service's key settings (ssh, samba, nfs, or rsyncd; smb finds samba): a short allow-list such as enabled, port,
-    and whether password login is allowed. Free-text options and
-    anything secret are never shown; extra_options_set only says whether any are configured. Read only.
+    service's key settings (ssh, samba, nfs, rsyncd, or minidlna; smb finds samba, dlna finds minidlna): a short
+    allow-list such as enabled, port, and whether password login is allowed. Free-text options and anything secret
+    are never shown; extra_options_set only says whether any are configured. Read only.
     """
     client = get_client()
     result = await client.call("Services", "getStatus", {"start": 0, "limit": None})

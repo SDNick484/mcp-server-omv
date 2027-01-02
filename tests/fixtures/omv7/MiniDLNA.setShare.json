@@ -1,0 +1,6 @@
+{
+  "_source": "Hand-built for openmediavault-minidlna on OMV 7.7.24: MiniDLNA.setShare; field names as read in the plugin source (8.1), never seen on a NAS (O-DLNA-LIST, O-DLNA-SET). A made-up NAS named nas.",
+  "uuid": "d4000000-0000-4000-8000-000000000002",
+  "sharedfolderref": "a1000000-0000-4000-8000-000000000004",
+  "mtype": "P"
+}

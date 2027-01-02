@@ -39,7 +39,7 @@ class Memory(TypedDict, total=False):
 class CapabilitiesInfo(TypedDict):
     supported: bool  # the major is 7 or 8; on any other major reads may work but are untested
     plugins: list[str]  # installed plugin packages
-    services: dict[str, bool]  # optional services this NAS has: MdMgmt, SMB, NFS, Rsyncd, Smart, Apt
+    services: dict[str, bool]  # optional services this NAS has: MdMgmt, SMB, NFS, Rsyncd, Smart, Apt, MiniDLNA
 
 
 class Status(TypedDict):
@@ -155,7 +155,7 @@ async def omv_get_status() -> Status:
     Reports the OpenMediaVault version and major (7 or 8), host name, uptime, load, memory, whether configuration
     changes are staged and waiting to be applied (pending_changes, dirty_modules), whether a reboot is needed, how
     many package updates are waiting, and capabilities: the installed plugins and which optional services this NAS
-    has (MdMgmt for RAID, SMB, NFS, Rsyncd, Smart, Apt), found by looking and not by the version number.
+    has (MdMgmt for RAID, SMB, NFS, Rsyncd, Smart, Apt, MiniDLNA), found by looking and not by the version number.
     writes_enabled false means every write tool refuses until the person sets OMV_ALLOW_WRITES=1. dry_run true
     means write tools report what they would send instead of sending it. problems lists configuration mistakes,
     each with what to fix. If the NAS cannot be reached this still answers: error says why and what to check.
