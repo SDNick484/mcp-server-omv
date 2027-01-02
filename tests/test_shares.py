@@ -115,6 +115,7 @@ async def test_a_folder_the_nas_describes_thinly_still_lists(fake_runner):
         "comment": "",
         "smb_shares": [],
         "nfs_shares": [],
+        "dlna_shares": [],
     }
 
 

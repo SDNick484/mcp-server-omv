@@ -164,7 +164,8 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "'<method>' does not exist for the RPC service '<service>'.`, so only the message tells \"not found\" from a "
         "refusal. Any other answer from a service (a result, or any other error) means the service is there. The "
         "optional-service probes (SMB.getSettings, NFS.getSettings, Rsyncd.getSettings, Smart.getList, "
-        "Apt.enumerateUpgraded, MdMgmt.enumerateDevices) name methods that exist on the service when it is present.",
+        "Apt.enumerateUpgraded, MdMgmt.enumerateDevices, "
+        "MiniDLNA.getSettings) name methods that exist on the service when it is present.",
         "openmediavault source, the RPC dispatcher's 'RPC service not found' and 'method not found' exceptions "
         "(7.x and master), which led to the first claim (code 404); corrected to what hardware run 1 saw",
         "medium",
@@ -669,7 +670,8 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
         "The method catalog in catalog.py (served by omv_list_methods) names methods that exist under those exact "
         "names on OMV 7 and 8, with EnvVars, System.getCpuGovernors, MdMgmt.setSyncAction, and a few others on 8 "
         "only (EnvVars from 8.2.8 on: the catalog has no minor versions). It lists every method the OMV source "
-        "registers for the core services, the md plugin, and EnvVars, and none for other plugins; it is not a live "
+        "registers for the core services, the md plugin, and EnvVars, plus the seven methods of "
+        "the MiniDLNA plugin, and none for other plugins; it is not a live "
         "listing. The catalog never decides what omv_rpc may call; the call policy does.",
         "read from the OMV source, not from a NAS: every registerMethod() call in the RPC service classes (rpc/*.inc "
         "of deb/openmediavault, and deb/openmediavault-md) in openmediavault 7.x at 7.7.24 (commit fa3125f) and "
@@ -866,6 +868,38 @@ ASSUMPTIONS: tuple[Assumption, ...] = (
             "Partial. Step 17's last part, on 2026-12-22 on OMV 8.8.1 with virtual disks: `nocheck` was accepted "
             "(no retry note) and no row had a `powermode`. Not seen: OMV 8.9.4 or later, or a sleeping disk."
         ),
+    ),
+    Assumption(
+        "O-DLNA-LIST",
+        "The `openmediavault-minidlna` plugin (installed exactly when the service exists) provides the RPC service "
+        "`MiniDLNA`, on OMV 7 as on 8. `getSettings` returns `enable`, `name`, `port`, `netinterface`, `strict`, "
+        "`tivo`, `widelinks`, `rootcontainer`, `loglevel`, and `extraoptions`. `getShareList` is a list RPC whose rows "
+        "have `uuid`, `sharedfolderref`, `mtype` (`A` audio, `P` images, `V` video, empty for all media), and "
+        "`sharedfoldername`. Services.getStatus names the service `minidlna` and says whether it is running.",
+        "openmediavault-minidlna plugin source (8.1), engined RPC and datamodels, as summarised in issue #99; "
+        "not run on any NAS",
+        "medium",
+        status="simulator-only",
+    ),
+    Assumption(
+        "O-DLNA-SET",
+        "`MiniDLNA.setShare {uuid, sharedfolderref, mtype}` with the new-object uuid creates a share, and refuses a "
+        "second one for the same shared folder. `MiniDLNA.setSettings` takes all ten settings `getSettings` returns, "
+        "and saves them unchanged but for what the caller altered. Both only stage: they mark the module `minidlna` "
+        "dirty and nothing changes until the apply.",
+        "openmediavault-minidlna plugin source (8.1), engined RPC and datamodels, as summarised in issue #99; "
+        "not run on any NAS",
+        "low",
+        status="simulator-only",
+    ),
+    Assumption(
+        "O-DLNA-START",
+        "Applying the `minidlna` module with the service enabled starts a daemon that is enabled but stopped, also "
+        "when setSettings saved the same settings again.",
+        "openmediavault-minidlna plugin source (8.1), engined RPC and datamodels, as summarised in issue #99; "
+        "not run on any NAS",
+        "low",
+        status="simulator-only",
     ),
 )
 

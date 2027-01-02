@@ -44,6 +44,9 @@ TOOL_NAMES = {
     "omv_list_rsync_jobs",
     "omv_run_rsync_job",
     "omv_install_updates",
+    "omv_get_dlna",
+    "omv_create_dlna_share",
+    "omv_set_dlna",
 }
 
 # This server has no power-off tier (the shared remote.py knows it, but nothing here powers a device off).

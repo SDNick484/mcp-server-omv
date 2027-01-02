@@ -43,7 +43,7 @@ One bullet per file or area, so a task adds its own line and touches no other.
   tool modules use from it, instead of writing their own: `await client.capabilities()` (cached, detected from
   `System.getInformation`, `Plugin.enumeratePlugins`, and probes; `omv_major`, `plugins`, `services`, `supported`;
   read again after an SSH failure), `await client.has_service("MdMgmt")` (one of `OPTIONAL_SERVICES`: MdMgmt, SMB,
-  NFS, Rsyncd, Smart, Apt), and `await client.list_all(service, method, params)` (pages a `{start, limit}` list RPC
+  NFS, Rsyncd, Smart, Apt, MiniDLNA), and `await client.list_all(service, method, params)` (pages a `{start, limit}` list RPC
   and returns the `data` rows). `client.reachable` is what `/healthz` reads. Every result `call` returns has
   passed through `redact()` (secret-looking keys become `"[redacted]"`, empty values stay empty; `O-SECRET-KEYS`).
   `is_not_found(exc)` says whether an `OmvRpcError` means the called service or method does not exist (from OMV's
@@ -83,17 +83,18 @@ One bullet per file or area, so a task adds its own line and touches no other.
   and share reads, replayed through the tools; names in them were replaced by hand
 - `tests/fixtures/`: `omv7/` and `omv8/`, `<Service>.<method>.json` and `.error.json`, each with `_source`; its
   `README.md` has the format and the index, one row per file. The NAS in them is `nas`: a system disk, two data disks,
-  one external NVMe drive, SMB and NFS, and the md plugin on `omv7/` only, so both paths are tested. Extend these
+  one external NVMe drive, SMB, NFS, and MiniDLNA, and the md plugin on `omv7/` only, so both paths are tested. Extend these
   files rather than adding a second NAS
 - `tests/test_runner.py` (with `tests/stub_ssh.py`, the portable stand-in for `ssh`) and `tests/test_policy.py`
 - `src/omv_mcp/toolsets/services.py`: `omv_list_services` (`Services.getStatus`; one named service adds its settings, only
   the keys in that service's allow-list `SETTINGS`, never the raw object; `SETTINGS` is keyed by the NAS's own name,
   folded to lower case, so SMB is `samba`, and `ALIASES` maps another name such as `smb` to it) and `omv_list_updates`
   (`Apt.enumerateUpgraded`; read only, the hint points at `omv_start_job` kind `refresh_updates`). `tests/test_services.py`
-- `src/omv_mcp/toolsets/shares.py`: `omv_list_shared_folders` and `omv_list_shares` (SMB and NFS; an absent or disabled
+- `src/omv_mcp/toolsets/shares.py`: `omv_list_shared_folders` and `omv_list_shares` (SMB and NFS, and each folder's `dlna_shares`; an absent or disabled
   service is stated, never an error), and the reusable lookups `find_shared_folder` / `require_shared_folder` (by name)
   and `find_filesystem` (by label or device file, from `ShareMgmt.getCandidates`). NAS text stays in data fields.
   `tests/test_shares.py`
+- `src/omv_mcp/toolsets/dlna.py`: `omv_get_dlna`, `omv_create_dlna_share`, and `omv_set_dlna` (the MiniDLNA plugin; staged through `shares._stage`; `extraoptions` text is never returned or sent, and `omv_set_dlna` refuses when it is set; removing a share is denied by the policy; assumptions `O-DLNA-LIST`, `O-DLNA-SET`, `O-DLNA-START`); `tests/test_dlna.py`
 - `src/omv_mcp/toolsets/plugins.py`: `omv_list_plugins` (`Plugin.enumeratePlugins`, read only; every field from an allow-list, `installed_only`; install, remove, and upload stay in the deny list; assumption `O-PLUGIN-FIELDS`). `tests/test_plugins.py`
 - `src/omv_mcp/jobs.py`: background jobs: the job table (`get_table()`, one per client, so a restart starts empty)
   and one follower task per job (`spawn_task`) polling `Exec.getOutput` only, never `Exec.isRunning`. Other tools use
@@ -113,7 +114,7 @@ One bullet per file or area, so a task adds its own line and touches no other.
   `O-SMART-SCHEDULE-SET` and `O-SMART-SCHEDULE-RUN`); `tests/test_smart_schedule.py` (its `SmartNas` fake keeps the schedule list and dirty modules)
 - `src/omv_mcp/toolsets/rpc.py`: `omv_rpc` (always `Origin.RPC`; tier from the arguments; OMV's answer under `result`,
   a 64 KB cap on reads; each accepted write goes to `changes.record_staged`) and `omv_list_methods`; `src/omv_mcp/catalog.py`: the method catalog per OMV major, one
-  method per line in `_DATA` (`8` or `7` for one major only; `memory` marks a line the source does not confirm, none today). It is every `registerMethod` of the core services, `MdMgmt`, and `EnvVars` at 7.7.24 and 8.9.5, and the policy sorts each line (a new refusal is a `DENY` entry and a test). A
+  method per line in `_DATA` (`8` or `7` for one major only; `memory` marks a line the source does not confirm, none today). It is every `registerMethod` of the core services, `MdMgmt`, and `EnvVars` at 7.7.24 and 8.9.5, plus the MiniDLNA plugin's seven, and the policy sorts each line (a new refusal is a `DENY` entry and a test). A
   task whose tool calls a method not listed there adds its line; `tests/test_rpc.py` and `tests/test_catalog.py`
   (which scans `src/omv_mcp/` and the fixtures for the methods tools call)
 - `src/omv_mcp/toolsets/accounts.py`: `omv_list_users` (`UserMgmt.getUserList`, primary group names from

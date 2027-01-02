@@ -9,10 +9,10 @@ only thing it can run there is `omv-rpc`.
 
 > **Status: v1 feature-complete, run once on a real NAS.** Every tool below exists. The first hardware run
 > (2026-12-01 and 2026-12-02: one OpenMediaVault NAS in a virtual machine, OMV 8.2.7 and then 8.8.1) checked the 31
-> OMV details the code then depended on (see [Verification status](#verification-status)). With the 12 added since
-> for the tools that came after v1, 11 of the 43 held (6 of them after the claim was corrected), 0 did not, and
-> 32 are not confirmed yet, mostly because that NAS had no md plugin, no SMART data, one NFS export, and no
-> external drive, and the 12 new ones came after the run. Five did not hold at first; they are filed as
+> OMV details the code then depended on (see [Verification status](#verification-status)). With the 15 added since
+> for the tools that came after v1, 11 of the 46 held (6 of them after the claim was corrected), 0 did not, and
+> 35 are not confirmed yet, mostly because that NAS had no md plugin, no SMART data, one NFS export, and no
+> external drive, and the 15 new ones came after the run. Five did not hold at first; they are filed as
 > issues [#36](https://github.com/SDNick484/mcp-server-omv/issues/36) to
 > [#40](https://github.com/SDNick484/mcp-server-omv/issues/40), are fixed in the code, and wait for a hardware
 > re-check, and two of them (`O-NFS-SET` and `O-CATALOG`) are back to not confirmed. Of the run's other findings,
@@ -398,10 +398,10 @@ in `config.json` is the variable's name without `OMV_`, in lower case (`ssh_user
 | Tool | What it does |
 | ---- | ------------ |
 | `omv_get_status` | Start here: whether a NAS is configured and reachable, its OpenMediaVault version, host name, uptime, load, memory, pending changes, reboot and update counts, which plugins and optional services it has, whether writes and dry run are on, and configuration problems |
-| `omv_list_services` | The NAS's services (SMB, NFS, SSH, the rsync server, and the rest) with enabled and running; name one (ssh, samba, nfs, rsyncd; OMV names SMB `samba`, and `smb` finds it too) for its key settings, from a fixed allow-list that never includes free-text options or secrets |
+| `omv_list_services` | The NAS's services (SMB, NFS, SSH, the rsync server, and the rest) with enabled and running; name one (ssh, samba, nfs, rsyncd, minidlna; OMV names SMB `samba`, and `smb` finds it too, as `dlna` finds `minidlna`) for its key settings, from a fixed allow-list that never includes free-text options or secrets |
 | `omv_list_plugins` | The OpenMediaVault plugins, installed or not: package name, installed, installed and available versions and whether an upgrade is available (when OMV sends them), a one-line summary, and the repository; `installed_only` narrows it. Read only: installing, removing, and uploading plugins are not offered, since a plugin is a Debian package whose scripts run as root, and `omv_rpc` refuses them too |
 | `omv_list_updates` | The upgradable packages with their installed (OMV's `oldversion`) and candidate versions, and the count, as of the NAS's last package index refresh. Read only: it neither refreshes the index nor installs anything |
-| `omv_list_shared_folders` | The shared folders: name, filesystem, relative and absolute path, comment, and the SMB and NFS shares that reference each one (an NFS entry has the client, OMV's `options`, and `export_options`, `other_options_set`, and `concerns`, as under NFS share options below) |
+| `omv_list_shared_folders` | The shared folders: name, filesystem, relative and absolute path, comment, and the SMB, NFS, and DLNA shares that reference each one (an NFS entry has the client, OMV's `options`, and `export_options`, `other_options_set`, and `concerns`, as under NFS share options below) |
 | `omv_list_shares` | The SMB and NFS shares with the settings that decide who can reach them (enabled, guest access, read-only, browseable, NFS client, OMV's `options` field, and `export_options`, the known option words from `options` and `extraoptions` together, with `other_options_set` and `concerns`; see NFS share options below), and whether each service is installed and enabled; an absent or disabled service is stated, not an error |
 | `omv_list_disks` | The physical disks: model, size, serial (masked unless asked), temperature, and SMART's overall verdict; `smart_unavailable` marks a disk SMART seems to have no data on, whose status is probably no verdict (`omv_get_disk_health` confirms). On OMV 8.9.4 and later a disk in standby or sleep is left asleep and shown with `power_mode` and no SMART fields, unless `wake_sleeping` is true |
 | `omv_get_disk_health` | One disk's SMART information, attributes, and self-test log, with the concerns in plain sentences; says SMART is not available (a note, not a concern) for a disk it cannot read; refuses a device the disk list does not have. It reads the disk, so it spins up one that is asleep |
@@ -424,6 +424,9 @@ in `config.json` is the variable's name without `OMV_`, in lower case (`ssh_user
 | `omv_list_rsync_jobs` | The NAS's rsync jobs: uuid, enabled, type (local, push, pull), source and destination (a shared folder by name, or a remote end with its `user@host` masked unless `show_remote`), the schedule in words, the comment, the rsync options from OMV's check boxes, `deletes_at_destination`, and `extra_options_set`; never a password or the extra options themselves |
 | `omv_run_rsync_job` | Run one existing rsync job now, chosen by uuid or comment (exact or ignoring case), as a background job; refuses a disabled job unless `run_disabled`, and refuses while rsync changes are pending. Needs writes on |
 | `omv_install_updates` | Install the pending package upgrades, every one (OMV's Install updates) or only the named ones `omv_list_updates` lists, as a job followed to its end or returned as a job id; says `reboot_required` once it has ended; refuses when nothing is upgradable; cannot be stopped. Needs `OMV_ALLOW_WRITES=1`, and a person confirms it |
+| `omv_get_dlna` | The DLNA media server (the MiniDLNA plugin): whether it is there, enabled, and running, its server name, port, and network interface, `extra_options_set` (never their text), and each folder served with its content (`audio`, `images`, `video`, or `all`) |
+| `omv_create_dlna_share` | Serve a shared folder over DLNA as audio, images, video, or all media. DLNA has no login, so anyone on the network can browse it; a folder already served with other content is refused, and removing a share is not offered. Staged |
+| `omv_set_dlna` | Turn MiniDLNA on or off, changing only that switch; when it is enabled but stopped, saves the same settings so the apply starts it; refused when it has extra options. Staged |
 
 ### Changing shares: stage, review, apply
 
@@ -657,6 +660,9 @@ token, if you admit one, gets only `MCP_AUTOMATION_TIERS`. The tiers are `read`,
 | `omv_list_rsync_jobs` | `read` |
 | `omv_run_rsync_job` | `costly` |
 | `omv_install_updates` | `costly` |
+| `omv_get_dlna` | `read` |
+| `omv_create_dlna_share` | `everyday` |
+| `omv_set_dlna` | `everyday` |
 
 ## Troubleshooting
 
@@ -774,6 +780,9 @@ issue that changes the code; the rest are read in the OMV source only, and a not
 | `O-APT-UPGRADE` | medium | simulator-only |
 | `O-APT-UPGRADE-RESTART` | low | simulator-only |
 | `O-SMART-NOCHECK` | medium | simulator-only |
+| `O-DLNA-LIST` | medium | simulator-only |
+| `O-DLNA-SET` | low | simulator-only |
+| `O-DLNA-START` | low | simulator-only |
 
 `test_assumptions.py` fails if this table and `assumptions.py` disagree.
 

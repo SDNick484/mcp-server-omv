@@ -184,6 +184,7 @@ DENY: tuple[Deny, ...] = (
     Deny("destruction", "ShareMgmt", "setSnapshotLifecycle"),  # turns on the hourly deletion of old snapshots
     Deny("destruction", "SMB", "deleteShare"),
     Deny("destruction", "NFS", "deleteShare"),
+    Deny("destruction", "MiniDLNA", "deleteShare"),
     Deny("destruction", "SMB", "emptyRecycleBin"),
     Deny("destruction", "LogFile", "clear"),
     Deny("destruction", "Quota", "set"),

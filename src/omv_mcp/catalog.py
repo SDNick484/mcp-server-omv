@@ -5,12 +5,13 @@ ASSUMPTION O-CATALOG: it was read from the OpenMediaVault source, not from a NAS
 in the RPC service classes (``engined/rpc/`` in ``deb/openmediavault``, plus ``deb/openmediavault-md`` for the md
 plugin's ``MdMgmt``), in openmediavault 7.x at 7.7.24 (commit fa3125f, 2026-03-24) and master at 8.9.5 (commit
 2bdfecb, 2026-12-22). Only method names were taken, with the major each one is registered on. The catalog covers the
-core services, the md plugin, and ``EnvVars`` (core since OMV 8); other plugins' services are not in it. It was not
-generated from a NAS, and HARDWARE_VALIDATION.md step 6 compares it with one. Hardware run 1 did, on OMV 8.2.7 and
-8.8.1: five lines it found missing were not in the source either (``Apt.getSettings``, ``Apt.setSettings``,
-``FileSystemMgmt.mount``, ``FileSystemMgmt.umount``, ``FsTab.getList``) and were removed (issue #40). ``EnvVars``
-came in OMV 8.2.8, so on 8.0 to 8.2.7 its lines name methods the NAS lacks; the catalog has no minor versions, and
-``omv_rpc`` refuses every ``EnvVars`` call anyway.
+core services, the md plugin, ``EnvVars`` (core since OMV 8), and the MiniDLNA plugin's seven methods (from
+openmediavault-minidlna 8.1, listed on both majors; ASSUMPTION O-DLNA-LIST); other plugins' services are not in it.
+It was not generated from a NAS, and HARDWARE_VALIDATION.md step 6 compares it with one. Hardware run 1 did, on OMV
+8.2.7 and 8.8.1: five lines it found missing were not in the source either (``Apt.getSettings``,
+``Apt.setSettings``, ``FileSystemMgmt.mount``, ``FileSystemMgmt.umount``, ``FsTab.getList``) and were removed (issue
+#40). ``EnvVars`` came in OMV 8.2.8, so on 8.0 to 8.2.7 its lines name methods the NAS lacks; the catalog has no
+minor versions, and ``omv_rpc`` refuses every ``EnvVars`` call anyway.
 
 ``omv_list_methods`` serves it, filtered by the services the NAS has, and says what it is. Nothing here decides
 whether a call is allowed: that is ``policy.check`` alone, and a method missing from the catalog is not refused
@@ -150,6 +151,13 @@ MdMgmt.getSlaves
 MdMgmt.grow
 MdMgmt.remove
 MdMgmt.setSyncAction  8
+MiniDLNA.deleteShare
+MiniDLNA.doRescan
+MiniDLNA.getSettings
+MiniDLNA.getShare
+MiniDLNA.getShareList
+MiniDLNA.setSettings
+MiniDLNA.setShare
 NFS.deleteShare
 NFS.getSettings
 NFS.getShare

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- DLNA, through the `openmediavault-minidlna` plugin: `omv_get_dlna` (state and folders served), `omv_create_dlna_share` (serve a shared folder; staged), and `omv_set_dlna` (turn the service on or off; staged). `omv_list_shared_folders` gains `dlna_shares`, `omv_list_services` shows MiniDLNA's settings (`dlna` finds it), the status tool reports the service, and the call policy denies `MiniDLNA.deleteShare`. Nothing of it has been run on a NAS (`O-DLNA-LIST`, `O-DLNA-SET`, `O-DLNA-START`; HARDWARE_VALIDATION.md step 18).
+
 ### Fixed
 
 - `omv_list_filesystems` now fills `disk_model` on a NAS whose disk list uses `/dev/disk/by-id/` paths, as OMV 8

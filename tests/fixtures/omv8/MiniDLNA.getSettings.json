@@ -1,0 +1,13 @@
+{
+  "_source": "Hand-built for openmediavault-minidlna on OMV 8.8.1: MiniDLNA.getSettings; field names as read in the plugin source (8.1), never seen on a NAS (O-DLNA-LIST, O-DLNA-SET). A made-up NAS named nas.",
+  "enable": true,
+  "name": "nas",
+  "port": 8200,
+  "netinterface": "",
+  "strict": false,
+  "tivo": false,
+  "widelinks": false,
+  "rootcontainer": ".",
+  "loglevel": "error",
+  "extraoptions": ""
+}

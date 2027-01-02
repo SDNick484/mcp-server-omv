@@ -30,6 +30,7 @@ from tests.conftest import FIXTURES, FakeRunner, load_fixture
 pytestmark = pytest.mark.anyio
 
 PROBES = [(spec.name, spec.probe_method) for spec in OPTIONAL_SERVICES]
+PLUGIN_ONLY = {spec.name for spec in OPTIONAL_SERVICES if spec.plugin}  # the plugin list decides these
 
 
 async def get_status() -> dict:
@@ -115,7 +116,11 @@ async def test_a_plugin_that_is_absent_is_not_probed(fake_runner):
     assert fake_runner.calls == [
         ("System", "getInformation", {}),
         ("Plugin", "enumeratePlugins", {}),
-        *((s, m, dict(next(sp.probe_params for sp in OPTIONAL_SERVICES if sp.name == s))) for s, m in PROBES[1:]),
+        *(
+            (s, m, dict(next(sp.probe_params for sp in OPTIONAL_SERVICES if sp.name == s)))
+            for s, m in PROBES
+            if s not in PLUGIN_ONLY
+        ),
     ]
 
 
@@ -348,7 +353,7 @@ async def test_status_is_a_read_whatever_the_writes_switch_says(fake_runner, mon
     assert {(s, m) for s, m, _ in fake_runner.calls} == {
         ("System", "getInformation"),
         ("Plugin", "enumeratePlugins"),
-    } | set(PROBES[1:])
+    } | {probe for probe in PROBES if probe[0] not in PLUGIN_ONLY}
 
 
 async def test_every_detection_call_is_a_read_the_policy_allows():

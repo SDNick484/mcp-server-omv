@@ -147,9 +147,10 @@ def test_the_omv8_only_methods_from_the_plan_are_only_on_8():
 
 
 # Counted from the OpenMediaVault source for issue #86 (openmediavault 7.x at 7.7.24 and master at 8.9.5): the
-# registerMethod() calls of the core services, MdMgmt, and EnvVars. A dropped or doubled line changes the count.
-LINES = {7: 266, 8: 277}
-SERVICE_COUNT = {7: 32, 8: 33}
+# registerMethod() calls of the core services, MdMgmt, and EnvVars, plus the seven MiniDLNA
+# plugin methods. A dropped or doubled line changes the count.
+LINES = {7: 273, 8: 284}
+SERVICE_COUNT = {7: 33, 8: 34}
 
 
 @pytest.mark.parametrize("major", MAJORS)

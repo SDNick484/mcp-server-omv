@@ -321,6 +321,7 @@ PLAN_DENY = [
     ("destruction", "ShareMgmt", "setSnapshotLifecycle"),  # issue 86: an hourly job deletes old snapshots
     ("destruction", "SMB", "deleteShare"),
     ("destruction", "NFS", "deleteShare"),
+    ("destruction", "MiniDLNA", "deleteShare"),
     ("destruction", "SMB", "emptyRecycleBin"),
     ("destruction", "LogFile", "clear"),
     ("destruction", "Quota", "set"),
@@ -497,6 +498,7 @@ def test_omv_rpc_writes_on_the_list_need_the_switch(service, method):
     [
         ("SMB", "deleteShare", "destruction"),
         ("NFS", "deleteShare", "destruction"),
+        ("MiniDLNA", "deleteShare", "destruction"),
         ("SMB", "emptyRecycleBin", "destruction"),
         ("ShareMgmt", "delete", "destruction"),
         ("ShareMgmt", "setFileACL", "destruction"),
